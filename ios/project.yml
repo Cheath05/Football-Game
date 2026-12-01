@@ -1,0 +1,47 @@
+# Adapted from footsim ios/project.yml @124b08b
+# The iOS host app. Generate the Xcode project with `xcodegen generate` in this folder (or
+# `just ios-bundle`); the .xcodeproj isn't in git. The Apple team id lives in
+# Config/Local.xcconfig (git-ignored): copy Config/Local.xcconfig.example and fill it in.
+name: CFBCoach
+options:
+  bundleIdPrefix: com.alexbenton
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+configFiles:
+  Debug: Config/Local.xcconfig
+  Release: Config/Local.xcconfig
+settings:
+  base:
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "5.10"
+    ENABLE_USER_SCRIPT_SANDBOXING: "NO"  # the Python build phase writes into the bundle
+    MARKETING_VERSION: "0.1"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  CFBCoach:
+    type: application
+    platform: iOS
+    sources:
+      - path: CFBCoach
+    dependencies:
+      - framework: support/Python.xcframework
+        embed: true
+        codeSign: true
+    settings:
+      base:
+        # The personal build: the user's own world (it holds EA's ratings), on their own
+        # devices, never uploaded.
+        PRODUCT_BUNDLE_IDENTIFIER: com.alexbenton.cfbcoach.personal
+        PRODUCT_NAME: CFBCoach
+        INFOPLIST_FILE: CFBCoach/Info.plist
+        SWIFT_OBJC_BRIDGING_HEADER: CFBCoach/CFBCoach-Bridging-Header.h
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        HEADER_SEARCH_PATHS: "$(BUILT_PRODUCTS_DIR)/Python.framework/Headers"
+    postCompileScripts:
+      - name: Install the game and Python libraries
+        basedOnDependencyAnalysis: false
+        script: |
+          set -e
+          "$PROJECT_DIR/scripts/install_into_bundle.sh"

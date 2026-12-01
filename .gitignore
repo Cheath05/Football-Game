@@ -1,0 +1,45 @@
+# OS / editors
+.DS_Store
+.vscode/
+.idea/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+*.egg-info/
+
+# Node
+node_modules/
+frontend/dist/
+frontend/test-results/
+
+# Data that must never be committed: EA's ratings (their IP; this repo is public), anything
+# fetched from CollegeFootballData, built worlds and reports.
+data/raw/
+data/worlds/
+data/reports/
+reports/
+.env
+
+# Career saves
+saves/*
+!saves/.gitkeep
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# Measurement worktrees (calibration batches run from a pinned commit)
+.worktrees/
+
+# iOS: build output, the Python packages and support package (copied or built), the generated
+# Xcode project, and the signing settings (Config/Local.xcconfig holds the Apple team id)
+ios/wheelhouse/
+ios/support/
+ios/build/
+ios/CFBCoach.xcodeproj/
+ios/Config/Local.xcconfig

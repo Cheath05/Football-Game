@@ -1,0 +1,44 @@
+import type { SaveMeta } from '../api/types'
+import { longDate } from './format'
+
+// What a save's metadata says about its career, for the slot cards and the header. Careers arrive
+// in M3 and the fields aren't settled yet, so each is looked for under its likely names and left
+// out when it isn't there.
+
+function text(value: unknown): string | null {
+  if (typeof value === 'string') return value.trim() || null
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value)
+  return null
+}
+
+function first(meta: SaveMeta, ...keys: string[]): string | null {
+  for (const key of keys) {
+    const found = text(meta[key])
+    if (found) return found
+  }
+  return null
+}
+
+/** The school the career coaches, when the save says. */
+export function careerSchool(meta: SaveMeta): string | null {
+  return first(meta, 'school', 'team', 'team_name', 'program')
+}
+
+/** The school, or "Career" while the save doesn't say. */
+export function careerName(meta: SaveMeta): string {
+  return careerSchool(meta) ?? 'Career'
+}
+
+/** A short form of it for a crest, when the save has one ("OSU"). */
+export function careerAbbr(meta: SaveMeta): string | null {
+  return first(meta, 'abbr', 'abbreviation', 'school_abbr', 'team_abbr')
+}
+
+/** One line about it: the coach, the season, the record and the date, as far as the save says. */
+export function careerDetail(meta: SaveMeta): string {
+  const coach = first(meta, 'coach', 'coach_name')
+  const season = first(meta, 'season')
+  const record = first(meta, 'record')
+  const date = first(meta, 'game_date', 'date')
+  return [coach, season && `${season} season`, record, date && longDate(date)].filter(Boolean).join(' · ')
+}

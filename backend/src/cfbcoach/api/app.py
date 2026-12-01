@@ -1,0 +1,110 @@
+# Adapted from footsim backend/src/footsim/api/app.py @124b08b
+"""FastAPI application: the /api routes plus, when built, the frontend itself.
+
+Presentation layer only: no simulation logic lives here. Every error is JSON
+``{"detail": "..."}``, so the pages can always show what went wrong.
+"""
+
+from pathlib import Path
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.convertors import Convertor, register_url_convertor
+
+from cfbcoach import __version__
+from cfbcoach.api.routes import router
+from cfbcoach.api.session import CareerSession, NoCareer, default_session
+from cfbcoach.core.build_info import build_info
+from cfbcoach.core.paths import REPO_ROOT
+from cfbcoach.persistence.database import SchemaMismatch
+from cfbcoach.persistence.saves import NoSave, SaveError
+
+FRONTEND_DIST = REPO_ROOT / "frontend" / "dist"
+
+
+class _PagePath(Convertor[str]):
+    """Any path outside /api. The page's route never matches an /api path, so an unknown one
+    is a JSON 404 whatever the method, just as when no page is built."""
+
+    regex = r"(?!api(?:/|$)).*"
+
+    def convert(self, value: str) -> str:
+        return value
+
+    def to_string(self, value: str) -> str:
+        return value
+
+
+register_url_convertor("page", _PagePath())
+
+
+def _error(status: int, detail: str) -> JSONResponse:
+    return JSONResponse(status_code=status, content={"detail": detail})
+
+
+def create_app(session: CareerSession | None = None,
+               frontend: Path | None = FRONTEND_DIST) -> FastAPI:
+    """The app around ``session`` (tests, the phone), else around the configured one: saves in
+    ``saves_dir()``, the base world under ``data_dir()``."""
+    build_info()  # read git now, so the build reported is the code this process loaded
+    app = FastAPI(title="CFB Coach", version=__version__)
+    app.state.session = session if session is not None else default_session()
+
+    @app.exception_handler(NoCareer)
+    def _no_career(_request: Request, exc: NoCareer) -> JSONResponse:
+        return _error(409, str(exc))
+
+    @app.exception_handler(SchemaMismatch)
+    def _schema(_request: Request, exc: SchemaMismatch) -> JSONResponse:
+        return _error(409, str(exc))
+
+    @app.exception_handler(NoSave)
+    def _no_save(_request: Request, exc: NoSave) -> JSONResponse:
+        return _error(404, str(exc))
+
+    @app.exception_handler(SaveError)
+    def _save_error(_request: Request, exc: SaveError) -> JSONResponse:
+        return _error(400, str(exc))  # a slot out of range, or a save that failed its check
+
+    @app.exception_handler(RequestValidationError)
+    def _invalid(_request: Request, exc: RequestValidationError) -> JSONResponse:
+        # One sentence like every other error, rather than FastAPI's list of objects.
+        problems = "; ".join(f"{' '.join(str(part) for part in e['loc'])}: {e['msg']}"
+                             for e in exc.errors())
+        return _error(422, problems or "invalid request")
+
+    @app.exception_handler(Exception)
+    def _crash(_request: Request, exc: Exception) -> JSONResponse:
+        return _error(500, f"internal error ({type(exc).__name__}: {exc})")
+
+    app.include_router(router)
+
+    if frontend is not None and (frontend / "index.html").exists():
+        if (frontend / "assets").is_dir():  # a missing asset is a 404, never the page
+            app.mount("/assets", StaticFiles(directory=frontend / "assets"), name="assets")
+
+        @app.get("/{path:page}", include_in_schema=False)
+        def page(path: str) -> FileResponse:
+            candidate = (frontend / path).resolve()
+            if path and candidate.is_file() and frontend.resolve() in candidate.parents:
+                return FileResponse(candidate)
+            return FileResponse(frontend / "index.html")
+
+    return app
+
+
+_app: FastAPI | None = None
+
+
+def __getattr__(name: str) -> FastAPI:
+    """``cfbcoach.api.app:app`` (uvicorn, the justfile): the configured app, built the first
+    time it is asked for. Importing this module builds nothing, so the phone
+    (cfbcoach.phone.main) and the tests can make their own with ``create_app``."""
+    global _app
+    if name != "app":
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    if _app is None:
+        _app = create_app()
+    return _app

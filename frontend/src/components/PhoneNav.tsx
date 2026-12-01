@@ -1,0 +1,136 @@
+// Adapted from footsim frontend/src/components/PhoneNav.tsx @124b08b
+import { Drawer, Stack } from '@mantine/core'
+import type { ReactNode } from 'react'
+
+// The phone's navigation: tabs at the thumb, and a sheet for the rest of the pages.
+
+const stroke = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' } as const
+const icon = (children: ReactNode) => (
+  <svg viewBox="0 0 24 24" aria-hidden="true" {...stroke}>
+    {children}
+  </svg>
+)
+
+const ICONS = {
+  home: icon(<><path d="M4 11.5 12 4l8 7.5" /><path d="M6.5 10v9h11v-9" /><path d="M10 19v-5h4v5" /></>),
+  // A helmet side on, facing right: shell, ear hole and face mask.
+  roster: icon(<><path d="M13 19.1H7.8a4 4 0 0 1-4.1-4A10.2 10.2 0 0 1 13.9 4.9a7.7 7.7 0 0 1 7.4 5.5h-7.7l-1 3.5" /><path d="M12.6 13.9h8.7M13.7 17.1h6.7M21.3 10.4v3.5l-.9 3.2" /><circle cx="9.2" cy="12.9" r="1.5" /></>),
+  schedule: icon(<><rect x="4" y="5.5" width="16" height="14.5" rx="2" /><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" /></>),
+  recruiting: icon(<><circle cx="10" cy="8" r="3.2" /><path d="M4 19c.6-3.4 3-5 6-5 1.6 0 3 .5 4 1.3" /><path d="M18 13v6M15 16h6" /></>),
+  // A play drawn on the board: an O running a route past an X.
+  playbook: icon(<><circle cx="6" cy="18" r="2.2" /><path d="M6 15.3V9.5a3 3 0 0 1 3-3h7.5" /><path d="m14.5 4.3 2.2 2.2-2.2 2.2" /><path d="m15.5 14.5 4 4M19.5 14.5l-4 4" /></>),
+  // A podium with the 1 on top.
+  rankings: icon(<><path d="M3 20h18" /><path d="M9 20V9h6v11" /><path d="M4 20v-6.5h5M15 12.5h5V20" /><path d="m11.2 12.3 1.3-.8V16" /></>),
+  trophy: icon(<><path d="M8 4h8v5a4 4 0 0 1-8 0z" /><path d="M8 6H5c0 3 1.5 4.5 3.5 4.5M16 6h3c0 3-1.5 4.5-3.5 4.5" /><path d="M12 13v4M8.5 20h7M9.5 17h5" /></>),
+  settings: icon(<><path d="M4 7h10M18 7h2M4 12h4M12 12h8M4 17h12M20 17h0" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="17" r="2" /></>),
+  saves: icon(<><path d="M5 4.5h11l3 3V19.5H5z" /><path d="M8 4.5v5h7v-5M8 19.5v-6h8v6" /></>),
+  more: icon(<><circle cx="5.5" cy="12" r="1.3" /><circle cx="12" cy="12" r="1.3" /><circle cx="18.5" cy="12" r="1.3" /></>),
+} as const
+
+export type NavIcon = keyof typeof ICONS
+
+export interface NavItem<To extends string = string> {
+  to: To
+  label: string
+  icon: NavIcon
+  active: boolean
+}
+
+/** A page's icon on its own, for the side menu. */
+export function NavGlyph({ icon }: { icon: NavIcon }) {
+  return <span className="cc-nav-glyph">{ICONS[icon]}</span>
+}
+
+export function TabBar<To extends string>({ items, moreActive, onPick, onMore }: {
+  items: NavItem<To>[]
+  moreActive: boolean
+  onPick: (to: To) => void
+  onMore: () => void
+}) {
+  return (
+    <nav className="cc-tabbar" aria-label="Main">
+      {items.map((item) => (
+        <button
+          key={item.to}
+          type="button"
+          className="cc-tab"
+          data-active={item.active || undefined}
+          aria-current={item.active ? 'page' : undefined}
+          onClick={() => onPick(item.to)}
+        >
+          {ICONS[item.icon]}
+          {item.label}
+        </button>
+      ))}
+      <button type="button" className="cc-tab" data-active={moreActive || undefined} aria-haspopup="dialog" onClick={onMore}>
+        {ICONS.more}
+        More
+      </button>
+    </nav>
+  )
+}
+
+export function MoreSheet<To extends string>({ opened, onClose, items, onPick, footer }: {
+  opened: boolean
+  onClose: () => void
+  items: NavItem<To>[]
+  onPick: (to: To) => void
+  footer?: ReactNode
+}) {
+  return (
+    <Drawer
+      opened={opened}
+      onClose={onClose}
+      position="bottom"
+      size="auto"
+      title="More"
+      radius="lg"
+      styles={{
+        inner: { alignItems: 'flex-end' },
+        content: { height: 'auto', maxHeight: '85dvh', borderBottomLeftRadius: 0, borderBottomRightRadius: 0, background: 'var(--cc-surface)' },
+        header: { background: 'var(--cc-surface)' },
+        title: { fontFamily: 'var(--cc-heading)', fontWeight: 700, fontSize: '1.4rem', textTransform: 'uppercase' },
+        body: {
+          paddingBottom: 'calc(16px + env(safe-area-inset-bottom))',
+          paddingInline: 'calc(var(--mantine-spacing-md) + env(safe-area-inset-left)) calc(var(--mantine-spacing-md) + env(safe-area-inset-right))',
+        },
+      }}
+    >
+      <Stack gap="md">
+        <div className="cc-more-grid">
+          {items.map((item) => (
+            <button
+              key={item.to}
+              type="button"
+              className="cc-more-item"
+              data-active={item.active || undefined}
+              aria-current={item.active ? 'page' : undefined}
+              onClick={() => onPick(item.to)}
+            >
+              {ICONS[item.icon]}
+              {item.label}
+            </button>
+          ))}
+        </div>
+        {footer}
+      </Stack>
+    </Drawer>
+  )
+}
+
+/** A school's initials on a disc, where its logo would be: its own short form when it has one
+ * ("OSU"), else the first letters of its name ("Ohio State" → "OS"). */
+export function Crest({ name, abbr, size = 36, mine = false }: { name: string; abbr?: string | null; size?: number; mine?: boolean }) {
+  const words = name.replace(/\b(University|College|of|the|at)\b/gi, '').trim().split(/\s+/).filter(Boolean)
+  const initials = (abbr || (words.length >= 2 ? words[0][0] + words[1][0] : (words[0] ?? name).slice(0, 2))).toUpperCase().slice(0, 4)
+  return (
+    <span
+      className="cc-crest"
+      data-mine={mine || undefined}
+      style={{ width: size, height: size, fontSize: size * (initials.length > 2 ? 0.34 : 0.42) }}
+      aria-hidden="true"
+    >
+      {initials}
+    </span>
+  )
+}

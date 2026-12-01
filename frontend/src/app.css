@@ -1,0 +1,290 @@
+/* Adapted from footsim frontend/src/app.css @124b08b */
+/* The app's own look on top of Mantine (theme.ts): surfaces, the phone's tab bar, the start page,
+   small helpers. */
+:root {
+  --cc-bg: #0b0f14;
+  --cc-surface: #151c25;
+  --cc-surface-2: #1f2935;
+  --cc-border: #2a3644;
+  --cc-accent: #ffc107;
+  --cc-accent-text: #ffca28; /* the accent as text on the dark background */
+  --cc-ink: #0b0f14; /* text on the accent */
+  --cc-dim: #8f9bab;
+  --cc-good: #2f9e44;
+  --cc-heading: "Barlow Condensed", "Arial Narrow", -apple-system, system-ui, sans-serif;
+  --cc-tabbar: 58px;
+  --cc-page: 1040px; /* the start page's width on a computer */
+  --cc-gutter: 16px;
+}
+@media (min-width: 48em) {
+  :root { --cc-gutter: 24px; }
+}
+
+html, body {
+  background: var(--cc-bg);
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+body {
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* Cards sit on the page as raised surfaces, not outlined boxes. */
+.mantine-Card-root, .mantine-Paper-root[data-with-border] {
+  background: var(--cc-surface);
+  border-color: var(--cc-border);
+}
+.mantine-Table-table { --table-border-color: var(--cc-border); }
+.mantine-AppShell-header, .mantine-AppShell-navbar, .mantine-AppShell-footer {
+  background: rgba(11, 15, 20, 0.97);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-color: var(--cc-border);
+}
+/* Edge to edge in the iPhone app: in landscape the side menu clears the notch. */
+.mantine-AppShell-navbar { padding-left: calc(var(--mantine-spacing-sm) + env(safe-area-inset-left)); }
+
+/* On a touch screen everything that can be tapped is at least 44 px. */
+@media (pointer: coarse) {
+  .mantine-Button-root, .mantine-NavLink-root { min-height: 44px; }
+  .mantine-ActionIcon-root, .mantine-CloseButton-root { min-width: 44px; min-height: 44px; }
+}
+
+/* Numbers that line up, in the heading face: scores, ratings, records. */
+.cc-num {
+  font-family: var(--cc-heading);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+/* A small label above a figure or a card's content. */
+.cc-label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--cc-dim);
+}
+.cc-accent { color: var(--cc-accent-text); }
+
+/* A card that leads its screen: stadium light over a dark field. */
+.cc-hero {
+  background:
+    radial-gradient(120% 140% at 100% 0%, rgba(255, 193, 7, 0.2) 0%, rgba(255, 193, 7, 0) 60%),
+    linear-gradient(160deg, #18292a 0%, #121922 100%);
+  border: 1px solid var(--cc-border);
+}
+
+/* A school's initials on a disc, where its logo would be. */
+.cc-crest {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--cc-surface-2);
+  border: 1px solid var(--cc-border);
+  font-family: var(--cc-heading);
+  font-weight: 700;
+  color: #e8edf3;
+}
+.cc-crest[data-mine] { background: var(--cc-accent); border-color: var(--cc-accent); color: var(--cc-ink); }
+
+/* Rows you can tap. */
+.cc-row { border-radius: 10px; transition: background 0.12s; }
+.cc-row:active { background: var(--cc-surface-2); }
+
+/* The phone's tab bar. */
+.cc-tabbar {
+  display: flex;
+  height: var(--cc-tabbar); /* the footer itself pads for the home indicator */
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+}
+.cc-tab {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  min-height: 48px;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--cc-dim);
+  font: inherit;
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.cc-tab svg { width: 24px; height: 24px; }
+.cc-tab[data-active] { color: var(--cc-accent-text); }
+.cc-tab:active { opacity: 0.6; }
+
+/* A page's icon in the side menu. */
+.cc-nav-glyph { display: inline-flex; width: 20px; height: 20px; }
+.cc-nav-glyph svg { width: 20px; height: 20px; }
+
+/* The More sheet's grid of pages. */
+.cc-more-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.cc-more-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 84px;
+  border-radius: 14px;
+  background: var(--cc-surface-2);
+  border: 1px solid var(--cc-border);
+  color: #e8edf3;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.cc-more-item svg { width: 24px; height: 24px; color: var(--cc-accent-text); }
+.cc-more-item:active { background: var(--cc-border); }
+.cc-more-item[data-active] { border-color: var(--cc-accent); }
+
+/* The start page: the name over a football field drawn faintly under stadium light. It runs edge
+   to edge, under the status bar in the iPhone app; its content keeps clear of the notch, the
+   rounded corners and the home indicator. */
+.cc-start { min-height: 100dvh; }
+.cc-start-hero {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+  min-height: calc(236px + env(safe-area-inset-top));
+  padding:
+    calc(28px + env(safe-area-inset-top))
+    calc(var(--cc-gutter) + env(safe-area-inset-right))
+    28px
+    calc(var(--cc-gutter) + env(safe-area-inset-left));
+  /* Top to bottom of the stack: a stadium light in the corner, the fade into the page, and the
+     turf, green on the left going to navy (the app icon's field). */
+  background:
+    radial-gradient(70% 110% at 96% -8%, rgba(255, 193, 7, 0.38) 0%, rgba(255, 179, 0, 0.12) 42%, rgba(255, 179, 0, 0) 72%),
+    linear-gradient(180deg, rgba(11, 15, 20, 0) 35%, var(--cc-bg) 100%),
+    linear-gradient(110deg, #1b3a2b 0%, #15291f 45%, #111a20 100%);
+}
+.cc-start-field {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: rgba(214, 255, 230, 0.12);
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(180deg, #000 35%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 35%, transparent 100%);
+}
+.cc-start-hero-inner { position: relative; width: 100%; max-width: var(--cc-page); margin-inline: auto; }
+.cc-start-title { font-size: 4rem; line-height: 0.9; }
+.cc-start-tagline { max-width: 34rem; font-size: 1.05rem; line-height: 1.4; color: #d5dde6; }
+@media (min-width: 48em) {
+  .cc-start-hero { min-height: calc(300px + env(safe-area-inset-top)); padding-bottom: 40px; }
+  .cc-start-title { font-size: 5.5rem; }
+  .cc-start-tagline { max-width: 46rem; font-size: 1.2rem; }
+}
+.cc-start-body {
+  max-width: calc(var(--cc-page) + 2 * var(--cc-gutter));
+  margin-inline: auto;
+  padding:
+    8px
+    calc(var(--cc-gutter) + env(safe-area-inset-right))
+    0
+    calc(var(--cc-gutter) + env(safe-area-inset-left));
+}
+.cc-start-footer {
+  padding:
+    36px
+    calc(var(--cc-gutter) + env(safe-area-inset-right))
+    calc(24px + env(safe-area-inset-bottom))
+    calc(var(--cc-gutter) + env(safe-area-inset-left));
+}
+
+/* A career save slot: a dashed outline while it is empty. */
+.cc-slot { display: flex; flex-direction: column; gap: 14px; height: 100%; }
+.cc-slot[data-empty] { background: rgba(21, 28, 37, 0.45); border-style: dashed; }
+.cc-slot-disc {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1.5px dashed var(--cc-border);
+  color: var(--cc-dim);
+  font-family: var(--cc-heading);
+  font-weight: 700;
+  font-size: 1.3rem;
+}
+.cc-slot-disc[data-filled] { border: 0; background: var(--cc-accent); color: var(--cc-ink); }
+
+/* Facts in a grid: a label over each value. */
+.cc-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+.cc-facts > div { min-width: 0; }
+.cc-facts > [data-wide] { grid-column: 1 / -1; }
+@media (min-width: 48em) {
+  .cc-facts { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2.2fr); }
+  .cc-facts > [data-wide] { grid-column: auto; }
+}
+
+/* The roadmap: milestones down a line, each on a disc coloured by how far along it is. */
+.cc-roadmap { list-style: none; margin: 0; padding: 0; }
+.cc-milestone {
+  position: relative;
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  column-gap: 12px;
+  padding: 8px 0;
+}
+.cc-milestone::before {
+  content: "";
+  position: absolute;
+  left: 18.5px;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--cc-border);
+}
+.cc-milestone:first-child::before { top: 27px; }
+.cc-milestone:last-child::before { bottom: auto; height: 27px; }
+.cc-milestone-id {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--cc-surface-2);
+  border: 1px solid var(--cc-border);
+  color: var(--cc-dim);
+  font-family: var(--cc-heading);
+  font-weight: 700;
+  font-size: 1rem;
+  letter-spacing: 0.02em;
+}
+.cc-milestone[data-status="done"] .cc-milestone-id { background: var(--cc-good); border-color: var(--cc-good); color: #fff; }
+.cc-milestone[data-status="current"] .cc-milestone-id {
+  background: var(--cc-accent);
+  border-color: var(--cc-accent);
+  color: var(--cc-ink);
+  box-shadow: 0 0 0 4px rgba(255, 193, 7, 0.16), 0 0 18px rgba(255, 193, 7, 0.35);
+}
+.cc-milestone-text { padding-top: 7px; min-width: 0; }
+.cc-milestone[data-status="planned"] .cc-milestone-title { color: #c5ceda; }
+.cc-milestone-summary { font-size: 0.8125rem; }
+@media (min-width: 48em) {
+  .cc-milestone { padding: 9px 0; }
+  .cc-milestone-summary { font-size: var(--mantine-font-size-sm); }
+}
