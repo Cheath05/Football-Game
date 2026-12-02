@@ -312,6 +312,8 @@ Each milestone adds an entry: the commit, what was done, what was tested, what r
   - `just check`: ruff clean, strict mypy clean (21 files), **80 tests passed**, oxlint 0 warnings, frontend build OK.
   - e2e smoke and phone runs pass on a throwaway :8465 server.
   - Simulator (iPhone 17 Pro Max): **BUILD SUCCEEDED**, the embedded server answers `/api/health` on 47681, and the start page renders.
+  - **iPhone 17 Pro Max:** built and signed for the team (wildcard team profile), installed with `devicectl` next to Footsim,
+    and launched. 25 seconds of console output showed no Python start-up errors.
 - **Notes for later:**
   - The JS bundle is 548 kB (mostly Mantine), so code-split when pages grow.
   - `frontend/src/lib/career.ts` guesses the save-meta field names (`school`, `abbr`, `coach`, `season`, `record`, `game_date`).
