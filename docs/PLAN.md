@@ -357,6 +357,8 @@ Each milestone adds an entry: the commit, what was done, what was tested, what r
   overall within ±2 for 99.8% (target 90%), the world is 3.1 MB (target ≤ 30 MB), and every roster is within 85–105 with its floors.
 - **Tested:** `just check`: ruff and strict mypy clean (38 files), **200 tests passed**, oxlint clean, build OK. e2e smoke and phone pass
   on the real world (/world → Miami → Darian Mensah) on a throwaway :8465 server.
+- **Phone:** the app bundles the world (3 MB). In the simulator it starts, says the world is built and browses Teams from the
+  bundled world. It is built, signed and installed on the iPhone 17 Pro Max.
 - **Known gaps:**
   - EA's page sort isn't stable, so 3 players showed up twice and about 3 were missed. Fetching per team would get them all.
   - TE is the weakest fit (98.5% within ±2), because EA sends `release` as 0.
