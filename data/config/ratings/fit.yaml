@@ -1,0 +1,26 @@
+# How `cfbcoach fit-overall` fits our overall to EA's (ratings/fit.py), and hand-made formulas for
+# the positions EA doesn't rate. The fit writes overall.yaml (the model the game rates players
+# with) and profiles.yaml (what a --generated world's players are made from).
+
+max_styles: 6          # the most styles (EA's archetypes: one formula each) a position may have
+restarts: 5            # random starting splits tried for each number of styles
+min_style_players: 25  # a style must be the best formula for at least this many EA players...
+min_style_share: 0.05  # ...and this share of the position's (no style fitted to a few odd players)
+holdout: 0.2           # the share of players held out to choose how many styles a position gets
+standard_errors: 1.0   # fewer styles win when their held-out overalls' MAE is within this many
+                       # standard errors of the best number of styles' (the one-SE rule)
+patience: 2           # more styles stop being tried once this many in a row fail to beat the best
+min_weight: 0.02       # weights under this are dropped and the formula fitted again without them
+weight_decimals: 4
+max_rounds: 60         # regroupings before a start is taken as it stands
+seed: 27               # the random starts' and the hold-out's streams
+
+hand_made:
+  LS:
+    note: EA doesn't rate long snappers. Snapping isn't one of the ratings, so a snapper is rated
+      on what else the job asks (blocking on punts and kicks, then covering them) and his awareness.
+    styles:
+      - name: ls-1
+        intercept: -8.0
+        weights: {awareness: 0.3, pass_block: 0.2, run_block: 0.1, strength: 0.15, toughness: 0.1,
+                  speed: 0.1, tackle: 0.1}

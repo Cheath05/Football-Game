@@ -11,6 +11,7 @@ import { Crest } from '../components/PhoneNav'
 import VersionTag from '../components/VersionTag'
 import { careerAbbr, careerDetail, careerName, careerSchool } from '../lib/career'
 import { longDate, recently } from '../lib/format'
+import { count, ratingsSource } from '../lib/players'
 
 // The milestone that brings new careers. Until then every slot is empty.
 const CAREERS_ARRIVE = 'M3'
@@ -297,10 +298,12 @@ function TrashIcon() {
   )
 }
 
-/** The world every career starts from: built or not, and where its ratings come from. */
+/** The world every career starts from: built or not, where its ratings come from, how many teams
+ * and players it has, and the way in to browse them. */
 function World({ offline }: { offline: boolean }) {
   const world = useWorld()
   const game = useGame()
+  const navigate = useNavigate()
   const error = world.error ?? game.error
 
   if (offline && !(world.data && game.data)) return null
@@ -334,20 +337,64 @@ function World({ offline }: { offline: boolean }) {
                 </Badge>
               )}
             </Group>
-            <Text size="sm" c="dark.1">
-              {world.data.built
-                ? `Every new career starts from this world (${world.data.file}).`
-                : 'M1 brings all 138 FBS teams with real CFB 27 ratings and the FCS schools.'}
-            </Text>
-            <div className="cc-facts">
-              <Fact label="First season" value={String(game.data.first_season)} />
-              <Fact label="Careers start" value={longDate(game.data.career_start)} />
-              <Fact label="Ratings" value={game.data.ratings_source} wide />
-            </div>
+            {world.data.built ? (
+              <>
+                <div className="cc-world-counts">
+                  <Count label="FBS teams" value={world.data.teams_fbs} />
+                  <Count label="FCS teams" value={world.data.teams_fcs} />
+                  <Count label="Players" value={world.data.players} />
+                </div>
+                <div>
+                  <div className="cc-label">Ratings</div>
+                  <Text size="sm" fw={600} mt={2}>
+                    {ratingsSource(world.data) ?? game.data.ratings_source}
+                  </Text>
+                </div>
+                <Text size="sm" c="dark.1">
+                  Every new career starts from this world, on {longDate(game.data.career_start)}.
+                </Text>
+                <Button size="md" className="cc-world-browse" onClick={() => void navigate({ to: '/world' })} rightSection={<ArrowGlyph />}>
+                  Browse teams
+                </Button>
+              </>
+            ) : (
+              <>
+                <Text size="sm" c="dark.1">
+                  M1 brings all 138 FBS teams with real CFB 27 ratings and the FCS schools.
+                </Text>
+                <div className="cc-facts">
+                  <Fact label="First season" value={String(game.data.first_season)} />
+                  <Fact label="Careers start" value={longDate(game.data.career_start)} />
+                  <Fact label="Ratings" value={game.data.ratings_source} wide />
+                </div>
+              </>
+            )}
           </Stack>
         )}
       </Card>
     </Stack>
+  )
+}
+
+/** One of the world's counts, big: "138 / FBS teams". */
+function Count({ label, value }: { label: string; value: number | null }) {
+  return (
+    <div>
+      <Text className="cc-num" fz={30} lh={1}>
+        {value === null ? '–' : count(value)}
+      </Text>
+      <div className="cc-label" style={{ marginTop: 4 }}>
+        {label}
+      </div>
+    </div>
+  )
+}
+
+function ArrowGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M5 12h13M13 6.5l5.5 5.5-5.5 5.5" />
+    </svg>
   )
 }
 

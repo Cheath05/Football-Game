@@ -23,6 +23,18 @@ lint:
 check: lint test
     cd {{frontend}} && npm run lint && npm run build
 
+# Download EA SPORTS College Football 27's ratings into data/raw (local only, never committed)
+fetch-ratings iteration="1-base":
+    cd {{backend}} && uv run cfbcoach fetch-ratings --iteration {{iteration}}
+
+# Fit our overall formula to EA's overalls (writes data/config/ratings/)
+fit-overall:
+    cd {{backend}} && uv run cfbcoach fit-overall
+
+# Build the base world every career starts from: data/worlds/base-2026.sqlite (pass --force to rebuild)
+build-world *args:
+    cd {{backend}} && uv run cfbcoach build-world {{args}}
+
 # Build the interface and play: http://127.0.0.1:8400
 play:
     cd {{frontend}} && npm run build

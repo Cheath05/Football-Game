@@ -59,6 +59,18 @@ live in the app's own storage and survive app updates.
 
 ## Data
 
-The player ratings come from EA SPORTS College Football 27 (from M1 on). They are EA's, so they
-stay on your own machine: `data/raw/` and the built worlds are git-ignored and never committed,
-and this personal build is only for your own devices.
+The player ratings come from EA SPORTS College Football 27: all 138 FBS rosters, about 11,700
+players with 53 ratings each, read from EA's public ratings site. They are EA's, so they stay on
+your own machine: `data/raw/` and the built worlds are git-ignored and never committed, and this
+personal build is only for your own devices.
+
+```sh
+just fetch-ratings   # once: download the launch ratings into data/raw (about 2 minutes)
+just fit-overall     # fit the game's overall formula to EA's (writes data/config/ratings/)
+just build-world     # build data/worlds/base-2026.sqlite, the world every career starts from
+```
+
+`just build-world --generated` builds a complete world with made-up players instead, without
+any EA data. The tests use it.
+
+Teams, conferences (the 2026 alignment) and the FCS schools are in `data/config/world/`.

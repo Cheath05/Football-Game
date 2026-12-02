@@ -288,3 +288,439 @@ body {
   .cc-milestone { padding: 9px 0; }
   .cc-milestone-summary { font-size: var(--mantine-font-size-sm); }
 }
+
+/* ---- The world's pages (M1): teams, rosters, players ---------------------------------------- */
+
+/* Without a career: a slim bar (back or home, and the page's title) over the page. */
+.cc-browse { min-height: 100dvh; }
+.cc-browse-bar {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  background: rgba(11, 15, 20, 0.97);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--cc-border);
+}
+.cc-browse-bar-inner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 56px;
+  max-width: calc(var(--cc-page) + 2 * var(--cc-gutter));
+  margin-inline: auto;
+  padding-inline: calc(var(--cc-gutter) - 10px); /* the buttons' glyphs line up with the page's edge */
+}
+.cc-browse-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-family: var(--cc-heading);
+  font-weight: 700;
+  font-size: 1.4rem;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cc-bar-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: #e8edf3;
+  cursor: pointer;
+}
+.cc-bar-button:hover { background: var(--cc-surface-2); }
+.cc-bar-button:active { background: var(--cc-border); }
+.cc-browse-body {
+  max-width: calc(var(--cc-page) + 2 * var(--cc-gutter));
+  margin-inline: auto;
+  padding:
+    16px
+    calc(var(--cc-gutter) + env(safe-area-inset-right))
+    calc(40px + env(safe-area-inset-bottom))
+    calc(var(--cc-gutter) + env(safe-area-inset-left));
+}
+@media (min-width: 48em) {
+  .cc-browse-body { padding-top: 24px; }
+}
+
+/* A choice of one, as buttons (components/Segmented.tsx): a pill track, or separate chips. */
+.cc-seg {
+  display: inline-flex;
+  gap: 4px;
+  max-width: 100%;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--cc-surface);
+  border: 1px solid var(--cc-border);
+}
+.cc-seg[data-grow] { display: flex; }
+.cc-seg[data-grow] .cc-seg-option { flex: 1 1 0; }
+.cc-seg-option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--cc-dim);
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.cc-seg-option:hover { color: #e8edf3; }
+.cc-seg-option[data-active] { background: var(--cc-accent); color: var(--cc-ink); }
+.cc-seg-count { font-size: 0.75rem; font-weight: 600; opacity: 0.7; font-variant-numeric: tabular-nums; }
+.cc-seg[data-variant="chips"] { gap: 8px; padding: 0; background: none; border: 0; border-radius: 0; }
+.cc-seg[data-variant="chips"] .cc-seg-option {
+  padding: 0 14px;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-surface);
+  color: #c5ceda;
+}
+.cc-seg[data-variant="chips"] .cc-seg-option[data-active] {
+  background: rgba(255, 193, 7, 0.14);
+  border-color: var(--cc-accent);
+  color: var(--cc-accent-text);
+}
+@media (max-width: 47.99em) {
+  .cc-seg[data-variant="chips"] { gap: 6px; }
+  .cc-seg[data-variant="chips"] .cc-seg-option { padding: 0 8px; }
+  .cc-seg[data-variant="chips"] .cc-seg-count { display: none; }
+}
+
+/* The teams page: the division switch and the search, then a card per conference. */
+.cc-world-controls { display: grid; gap: 10px; }
+.cc-search .mantine-Input-input { min-height: 46px; }
+.cc-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--cc-dim);
+  cursor: pointer;
+}
+.cc-clear:hover { color: #e8edf3; }
+@media (min-width: 48em) {
+  .cc-world-controls { grid-template-columns: 220px minmax(0, 360px); align-items: center; }
+}
+.cc-conf-grid { display: grid; gap: 16px; }
+@media (min-width: 62em) {
+  .cc-conf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+}
+.cc-conf {
+  background: var(--cc-surface);
+  border: 1px solid var(--cc-border);
+  border-radius: 16px;
+  overflow: hidden;
+}
+.cc-conf-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 14px 10px;
+}
+.cc-conf-title { font-size: 1.6rem; line-height: 1.05; margin-top: 2px; }
+/* The ratings' columns: OVR OFF DEF on FBS, one rating on FCS. The header's labels and the rows'
+   numbers share the widths, so they line up. */
+.cc-rating-cols {
+  display: grid;
+  grid-template-columns: 44px 34px 34px;
+  flex-shrink: 0;
+  text-align: center;
+}
+.cc-rating-cols[data-single] { grid-template-columns: 44px; }
+.cc-conf-head .cc-rating-cols {
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--cc-dim);
+}
+.cc-team-row {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--cc-border);
+  color: inherit;
+  text-decoration: none;
+  transition: background 0.12s;
+}
+.cc-team-row:hover { background: var(--cc-surface-2); }
+.cc-team-row:active { background: var(--cc-border); }
+.cc-team-row:focus-visible, .cc-roster-row:focus-visible, .cc-team-link:focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: -2px;
+}
+.cc-team-row-name { display: flex; flex-direction: column; min-width: 0; }
+.cc-team-row-school { font-weight: 700; font-size: 1rem; line-height: 1.2; overflow-wrap: anywhere; }
+.cc-team-row-nickname {
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  color: var(--cc-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cc-team-row-ratings span { font-size: 1.05rem; line-height: 1; }
+.cc-team-row-ratings span[data-main] { font-size: 1.45rem; }
+
+/* A school's crest disc (components/TeamCrest.tsx). */
+.cc-team-crest {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 50%;
+  font-family: var(--cc-heading);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-shadow: none;
+}
+
+/* A team's page: the banner in its colours, its ratings, its roster. */
+.cc-team-banner {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 18px 24px;
+  border-radius: 18px;
+  overflow: hidden;
+}
+.cc-team-banner-text { min-width: 0; flex: 1; }
+.cc-team-banner-eyebrow {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+.cc-team-banner-school { font-size: 2.1rem; line-height: 1; margin-top: 4px; overflow-wrap: anywhere; color: inherit; }
+.cc-team-banner-nickname { font-family: var(--cc-heading); font-weight: 600; font-size: 1.3rem; line-height: 1.15; text-transform: uppercase; letter-spacing: 0.02em; }
+.cc-team-banner-where { margin-top: 8px; font-size: 0.875rem; line-height: 1.4; overflow-wrap: anywhere; }
+@media (min-width: 48em) {
+  .cc-team-banner { gap: 22px; padding: 24px 26px 30px; }
+  .cc-team-banner-school { font-size: 3rem; }
+  .cc-team-banner-nickname { font-size: 1.6rem; }
+}
+.cc-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.cc-tiles[data-single] { grid-template-columns: minmax(0, 1fr); max-width: 220px; }
+.cc-tile {
+  padding: 10px 6px 12px;
+  border-radius: 14px;
+  background: var(--cc-surface);
+  border: 1px solid var(--cc-border);
+  text-align: center;
+}
+.cc-tile-value {
+  margin-top: 4px;
+  font-family: var(--cc-heading);
+  font-weight: 700;
+  font-size: 2.1rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.cc-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+
+/* The roster: one row per player, a link to his page. A phone sees the number, the name (with the
+   position and class under it) and the overall; a computer gets columns for all of it. */
+.cc-roster {
+  background: var(--cc-surface);
+  border: 1px solid var(--cc-border);
+  border-radius: 16px;
+  overflow: hidden;
+}
+.cc-roster-row {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) 40px;
+  align-items: center;
+  gap: 10px;
+  min-height: 54px;
+  padding: 6px 14px;
+  border-top: 1px solid rgba(42, 54, 68, 0.6);
+  color: inherit;
+  text-decoration: none;
+  transition: background 0.12s;
+}
+a.cc-roster-row:hover { background: var(--cc-surface-2); }
+a.cc-roster-row:active { background: var(--cc-border); }
+.cc-roster-cols {
+  min-height: 0;
+  padding-block: 10px;
+  border-top: 0;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cc-dim);
+}
+.cc-roster-group {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px 14px 6px;
+  border-top: 1px solid var(--cc-border);
+  font-family: var(--cc-heading);
+  font-weight: 700;
+  font-size: 1.05rem;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--cc-accent-text);
+}
+.cc-roster-group-count { font-size: 0.85rem; color: var(--cc-dim); }
+.cc-jersey { font-family: var(--cc-heading); font-weight: 700; font-size: 1.05rem; color: var(--cc-dim); font-variant-numeric: tabular-nums; }
+.cc-roster-name { display: flex; flex-direction: column; min-width: 0; }
+.cc-roster-player { font-weight: 600; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cc-roster-sub { font-size: 0.78rem; color: var(--cc-dim); line-height: 1.3; }
+.cc-ovr { text-align: right; }
+.cc-roster-row .cc-ovr.cc-num { font-size: 1.35rem; line-height: 1; }
+.cc-ea-pos { font-size: 0.85em; opacity: 0.8; }
+.cc-rs { margin-left: 3px; font-size: 0.62rem; font-weight: 700; letter-spacing: 0.04em; color: var(--cc-dim); vertical-align: super; }
+.cc-dim { color: var(--cc-dim); }
+.cc-ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cc-wide { display: none; }
+@media (min-width: 48em) {
+  .cc-roster-row { grid-template-columns: 34px minmax(0, 2fr) 104px 56px 104px minmax(0, 1.6fr) 44px; gap: 12px; min-height: 48px; }
+  .cc-roster-cols { min-height: 0; }
+  .cc-wide { display: block; min-width: 0; font-size: 0.875rem; }
+  .cc-roster-cols .cc-wide { font-size: inherit; }
+  .cc-narrow { display: none; }
+}
+
+/* A player's page: who he is, in his team's colours, his overall in a box, and his ratings. */
+.cc-player-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 14px 16px;
+  padding: 18px;
+  border-radius: 18px;
+  border: 1px solid var(--cc-border);
+}
+.cc-player-id { min-width: 0; }
+.cc-player-jersey { color: #e8edf3; margin-right: 8px; letter-spacing: 0.04em; }
+.cc-player-name { font-size: 2.2rem; line-height: 1; margin: 6px 0 8px; overflow-wrap: anywhere; }
+.cc-player-first { color: #c5ceda; }
+.cc-player-line { font-size: 0.9rem; line-height: 1.45; }
+.cc-ovr-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 84px;
+  height: 92px;
+  border-radius: 16px;
+  border: 2px solid currentColor;
+  background: rgba(11, 15, 20, 0.6);
+}
+.cc-ovr-value { font-family: var(--cc-heading); font-weight: 700; font-size: 2.9rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.cc-ovr-label { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.1em; color: var(--cc-dim); margin-top: 2px; }
+.cc-player-facts {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--cc-border);
+}
+.cc-player-facts > [data-wide] { grid-column: 1 / -1; }
+.cc-team-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  min-height: 44px;
+  margin-top: 10px;
+  padding: 4px 12px 4px 6px;
+  border-radius: 999px;
+  background: rgba(11, 15, 20, 0.45);
+  border: 1px solid var(--cc-border);
+  color: #e8edf3;
+  font-weight: 700;
+  text-decoration: none;
+}
+.cc-team-link span:not(.cc-team-crest) { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cc-team-link:hover { border-color: var(--cc-dim); }
+@media (min-width: 48em) {
+  .cc-player-head { padding: 24px 26px; gap: 16px 24px; }
+  .cc-player-name { font-size: 3rem; }
+  .cc-ovr-box { width: 108px; height: 116px; }
+  .cc-ovr-value { font-size: 3.8rem; }
+  .cc-player-facts { grid-template-columns: 140px 140px minmax(0, 1fr); }
+  .cc-player-facts > [data-wide] { grid-column: auto; }
+}
+/* The rating groups flow down two columns on a computer (the short ones leave no holes), one on a
+   phone. */
+@media (min-width: 48em) {
+  .cc-attr-grid { column-count: 2; column-gap: 12px; }
+}
+.cc-attr-card {
+  break-inside: avoid;
+  margin-bottom: 12px;
+  padding: 12px 14px 10px;
+  border-radius: 16px;
+  background: var(--cc-surface);
+  border: 1px solid var(--cc-border);
+}
+.cc-attr-card[data-key] { border-color: rgba(255, 193, 7, 0.4); }
+.cc-attr-title {
+  margin: 0 0 6px;
+  font-family: var(--cc-heading);
+  font-weight: 700;
+  font-size: 1.1rem;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.cc-attr-card[data-key] .cc-attr-title { color: var(--cc-accent-text); }
+.cc-attr-list { list-style: none; margin: 0; padding: 0; }
+.cc-attr-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) 30px;
+  align-items: center;
+  gap: 10px;
+  min-height: 28px;
+}
+.cc-attr-label { font-size: 0.85rem; line-height: 1.2; color: #d5dde6; }
+.cc-attr-abbr { display: none; margin-left: 6px; font-size: 0.66rem; font-weight: 700; letter-spacing: 0.06em; color: var(--cc-dim); }
+@media (min-width: 48em) { .cc-attr-abbr { display: inline; } }
+.cc-bar { position: relative; height: 6px; border-radius: 3px; background: var(--cc-surface-2); overflow: hidden; }
+.cc-bar-fill { position: absolute; inset: 0 auto 0 0; border-radius: 3px; }
+.cc-attr-value { text-align: right; font-size: 1.05rem; line-height: 1; }
+
+/* The start page's world card, once built: its counts and the way in. */
+.cc-world-counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 47.99em) {
+  .cc-world-browse { width: 100%; }
+}
+@media (min-width: 48em) {
+  .cc-world-browse { align-self: flex-start; }
+}

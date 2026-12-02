@@ -18,11 +18,19 @@ from collections.abc import Callable
 from sqlalchemy import Connection, Engine
 
 from cfbcoach.persistence.database import SchemaMismatch, read_meta
-from cfbcoach.persistence.schema import SCHEMA_VERSION, game_meta
+from cfbcoach.persistence.schema import SCHEMA_VERSION, WORLD_TABLES, game_meta
 
-# Target version -> the step that upgrades from the version before it. Empty until the schema
-# first changes after v1.
-MIGRATIONS: dict[int, Callable[[Connection], None]] = {}
+
+def _v2_world_tables(conn: Connection) -> None:
+    """v2 (M1): the world's tables. A v1 database had none, so they start empty."""
+    for table in WORLD_TABLES:
+        table.create(conn, checkfirst=True)
+
+
+# Target version -> the step that upgrades from the version before it.
+MIGRATIONS: dict[int, Callable[[Connection], None]] = {
+    2: _v2_world_tables,
+}
 
 
 def _record_version(conn: Connection, version: int) -> None:

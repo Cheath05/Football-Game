@@ -326,3 +326,41 @@ Each milestone adds an entry: the commit, what was done, what was tested, what r
   - `cfbcoach build-world` writing `data/worlds/base-2026.sqlite` plus a report.
   - The team and roster pages.
 - **Play-test:** the iPhone app, or `just play` (http://127.0.0.1:8400).
+
+### M1 — The world (done, 2 Dec 2026)
+- **Commit:** `M1: the world` on `main`.
+- **Done:**
+  - **Data:** `cfbcoach fetch-ratings` reads EA's CFB 27 ratings site (100 players a page from `__NEXT_DATA__`, one request a second,
+    resumable) into the git-ignored `data/raw/ea_cfb27/1-base/`: 11,730 launch-rating players.
+  - **Shared definitions:** 53 attributes (`domain/attributes.py`); 16 positions with EA's mapped onto them (`domain/positions.py`);
+    schema v2 (season, conference, team, membership, player, player_attr) with a v1→v2 migration; the world YAML models with
+    cross-checks (`defs/world.py`); team ratings from a base lineup (`world/team_ratings.py`).
+  - **Teams:** `data/config/world/`:
+    - 138 FBS teams in the 2026 alignment (EA ids, colors, stadiums, prestige);
+    - 128 FCS teams in 14 conferences, each with a strength rating;
+    - the roster rules (105 max, 85 min, floors per position, the rating lineup).
+  - **Importer and fit:**
+    - `importers/ea_cfb.py` validates every player.
+    - `ratings/fit.py` fits **our overall formula: a few "styles" per position** (like EA's archetypes; a player's overall is his best
+      style's). It lands within ±2 of EA's for **99.8%** of players (MAE 0.18). The long snapper has a hand-made formula.
+  - **Eligibility:** `world/eligibility.py`, the 5-in-5 rule: years in the program from class plus an earlier redshirt; last season = enrolled + 4.
+  - **Generation:** `world/generate.py`, the walk-ons and long snappers EA lacks, each made to hit an exact overall, plus potential and dev traits
+    (65/25/8/2%). `--generated` builds a whole world with no EA data (the tests use it).
+  - **`cfbcoach build-world`:** writes `data/worlds/base-2026.sqlite` (3.1 MB, about 1.5 s): 12,155 players (11,727 EA, 428 generated),
+    with rosters of 86–91. It reports to `data/reports/world-ea-1-base.md`.
+  - **API:** `/api/conferences`, `/api/teams/{key}`, `/api/players/{id}` and an extended `/api/world`. They read the base world read-only when no
+    career is loaded. Potential and dev traits stay hidden.
+  - **Pages:** Teams (FBS and FCS, search, conference sections with OVR/OFF/DEF), team pages in the team's colors (rating tiles, roster by
+    position with filters) and player pages (eligibility, 8 rating groups as bars). They work without a career, in a browse shell.
+    The start page gained "Browse teams".
+- **Acceptance (all PASS):** 138 FBS teams in the right conferences, 0 unmapped EA labels, the fewest EA players on a team is 84 (target 70),
+  overall within ±2 for 99.8% (target 90%), the world is 3.1 MB (target ≤ 30 MB), and every roster is within 85–105 with its floors.
+- **Tested:** `just check`: ruff and strict mypy clean (38 files), **200 tests passed**, oxlint clean, build OK. e2e smoke and phone pass
+  on the real world (/world → Miami → Darian Mensah) on a throwaway :8465 server.
+- **Known gaps:**
+  - EA's page sort isn't stable, so 3 players showed up twice and about 3 were missed. Fetching per team would get them all.
+  - TE is the weakest fit (98.5% within ±2), because EA sends `release` as 0.
+  - FCS prestige is derived from the FCS rating.
+  - The JS bundle is about 590 kB.
+- **Next task: M2, the game engine** (suggested effort: Max): the snap resolver with the full rules, core playbooks, AI coordinators,
+  an exhibition screen with box score and play-by-play, and the calibration harness against `game_targets.yaml`.

@@ -71,3 +71,9 @@ checking the pins match) and `Config/Local.xcconfig.example`.
 Also taken from footsim, as JSON with no header: `package.json` (adapted), `package-lock.json` (footsim's lock,
 then zustand and react-table dropped), `.oxlintrc.json`, `tsconfig*.json`, `public/manifest.webmanifest`.
 New: `src/nav.ts`, `src/api/types.ts`, `src/lib/career.ts`, `src/pages/ComingSoonPage.tsx`, `public/favicon.svg`.
+
+## M1
+
+No new code was copied from footsim. The walk-on generator copies a real player's ratings at the same
+position near the wanted overall and then shifts them. That idea is footsim's (`world/college/roster.py`,
+`Templates`); the code is new, and the docstring says where the idea came from.

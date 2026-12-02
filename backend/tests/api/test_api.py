@@ -16,6 +16,7 @@ from cfbcoach.api.app import create_app
 from cfbcoach.api.session import CareerSession
 from cfbcoach.core.build_info import build_info
 from cfbcoach.persistence.database import create_database, open_database, write_meta
+from cfbcoach.persistence.schema import SCHEMA_VERSION
 from cfbcoach.phone import main as phone
 
 EMPTY_SLOT: dict[str, Any] = {"has_save": False, "has_autosave": False, "saved_at": None,
@@ -70,7 +71,10 @@ def test_game(client: TestClient) -> None:
 def test_world_not_built(client: TestClient) -> None:
     response = client.get("/api/world")
     assert response.status_code == 200
-    assert response.json() == {"built": False, "file": "base-2026.sqlite", "season": 2026}
+    # What a built world holds is null until there is one (tests/api/test_world_api.py).
+    assert response.json() == {"built": False, "file": "base-2026.sqlite", "season": 2026,
+                               "source": None, "iteration": None, "teams_fbs": None,
+                               "teams_fcs": None, "players": None, "built_at": None}
 
 
 def test_a_built_world_is_seen(client: TestClient, base_world: Path) -> None:
@@ -113,8 +117,8 @@ def test_a_career_loads_saves_and_is_deleted(client: TestClient, session: Career
     assert client.post("/api/saves/1/load").json() == {"ok": True}
     career = client.get("/api/career")
     assert career.status_code == 200
-    assert career.json() == {"slot": 1, "meta": {"schema_version": 1, "game_date": "2026-07-01",
-                                                 "school": "Michigan"}}
+    assert career.json() == {"slot": 1, "meta": {"schema_version": SCHEMA_VERSION,
+                                                 "game_date": "2026-07-01", "school": "Michigan"}}
     assert client.post("/api/career/save").json() == {"ok": True}
     first = client.get("/api/saves").json()["slots"][0]
     assert first["has_save"] and first["saved_at"] and first["meta"]["school"] == "Michigan"

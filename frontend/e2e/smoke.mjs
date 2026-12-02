@@ -1,6 +1,7 @@
 // Adapted from footsim frontend/e2e/smoke.mjs @124b08b
 // The start page on a computer (1400×900): the game's name, the three career slots, the world and
-// the roadmap M0–M9, with no browser errors. Saves a full-page screenshot.
+// the roadmap M0–M9, with no browser errors. Saves a full-page screenshot. Then, once the world is
+// built, its pages (browse.mjs): the teams, a team and its roster, a player, an FCS team.
 // Usage: node e2e/smoke.mjs [base url] [screenshot dir]
 // (defaults: the throwaway server on :8465, and the system's temporary folder)
 import os from 'node:os'
@@ -8,6 +9,7 @@ import path from 'node:path'
 
 import { chromium } from 'playwright'
 
+import { browseWorld } from './browse.mjs'
 import { target } from './target.mjs'
 
 const base = await target(process.argv[2])
@@ -60,9 +62,13 @@ try {
   const shot = path.join(out, 'cfbcoach-smoke-desktop.png')
   await page.screenshot({ path: shot, fullPage: true })
   console.log(`screenshot: ${shot}`)
+
+  // The world's pages, when there is a world.
+  const shots = await browseWorld({ page, base, out, prefix: 'cfbcoach-desktop', check })
+  if (shots.length) console.log(`screenshots: ${shots.join(' ')}`)
 } catch (e) {
   errors.push(e instanceof Error ? e.message : String(e))
 }
 await browser.close()
-console.log(errors.length ? `ERRORS:\n${errors.join('\n')}` : 'start page OK, no browser errors')
+console.log(errors.length ? `ERRORS:\n${errors.join('\n')}` : 'start page (and the world, if built) OK, no browser errors')
 if (errors.length) process.exit(1)

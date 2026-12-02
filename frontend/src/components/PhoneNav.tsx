@@ -17,6 +17,8 @@ const ICONS = {
   roster: icon(<><path d="M13 19.1H7.8a4 4 0 0 1-4.1-4A10.2 10.2 0 0 1 13.9 4.9a7.7 7.7 0 0 1 7.4 5.5h-7.7l-1 3.5" /><path d="M12.6 13.9h8.7M13.7 17.1h6.7M21.3 10.4v3.5l-.9 3.2" /><circle cx="9.2" cy="12.9" r="1.5" /></>),
   schedule: icon(<><rect x="4" y="5.5" width="16" height="14.5" rx="2" /><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" /></>),
   recruiting: icon(<><circle cx="10" cy="8" r="3.2" /><path d="M4 19c.6-3.4 3-5 6-5 1.6 0 3 .5 4 1.3" /><path d="M18 13v6M15 16h6" /></>),
+  // A school's shield with a stripe down it: every team in the world.
+  teams: icon(<><path d="M12 3.5 5 6v5.6c0 4.1 2.9 7.3 7 8.9 4.1-1.6 7-4.8 7-8.9V6z" /><path d="M12 3.5v17" /><path d="M5 11h14" /></>),
   // A play drawn on the board: an O running a route past an X.
   playbook: icon(<><circle cx="6" cy="18" r="2.2" /><path d="M6 15.3V9.5a3 3 0 0 1 3-3h7.5" /><path d="m14.5 4.3 2.2 2.2-2.2 2.2" /><path d="m15.5 14.5 4 4M19.5 14.5l-4 4" /></>),
   // A podium with the 1 on top.

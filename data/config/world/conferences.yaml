@@ -1,0 +1,35 @@
+# Conferences for the season below, with how many teams each has (checked against the team files).
+# FBS conferences carry ea_group, EA's id for them in its ratings site's filters.
+# 2026 realignment: the Pac-12 rebuilt (8), the Mountain West adds North Dakota State, Northern Illinois
+# and UTEP, the MAC adds Sacramento State, the Sun Belt adds Louisiana Tech. 138 FBS teams.
+season: 2026
+conferences:
+  # --- FBS: Power Four ---
+  - {key: acc, name: Atlantic Coast Conference, short_name: ACC, level: FBS, tier: P4, ea_group: ACC, teams: 17}
+  - {key: big-ten, name: Big Ten Conference, short_name: Big Ten, level: FBS, tier: P4, ea_group: Big 10, teams: 18}
+  - {key: big-12, name: Big 12 Conference, short_name: Big 12, level: FBS, tier: P4, ea_group: Big 12, teams: 16}
+  - {key: sec, name: Southeastern Conference, short_name: SEC, level: FBS, tier: P4, ea_group: SEC, teams: 16}
+  # --- FBS: Group of Six ---
+  - {key: american, name: American Conference, short_name: American, level: FBS, tier: G6, ea_group: AAC, teams: 14}
+  - {key: cusa, name: Conference USA, short_name: C-USA, level: FBS, tier: G6, ea_group: CUSA, teams: 10}
+  - {key: mac, name: Mid-American Conference, short_name: MAC, level: FBS, tier: G6, ea_group: MAC, teams: 13}
+  - {key: mountain-west, name: Mountain West Conference, short_name: Mountain West, level: FBS, tier: G6, ea_group: MW, teams: 10}
+  - {key: pac-12, name: Pac-12 Conference, short_name: Pac-12, level: FBS, tier: G6, ea_group: PAC 12, teams: 8}
+  - {key: sun-belt, name: Sun Belt Conference, short_name: Sun Belt, level: FBS, tier: G6, ea_group: Sun Belt, teams: 14}
+  # --- FBS: independents ---
+  - {key: fbs-independents, name: FBS Independents, short_name: Independents, level: FBS, tier: IND, ea_group: Independent, teams: 2}
+  # --- FCS ---
+  - {key: big-sky, name: Big Sky Conference, short_name: Big Sky, level: FCS, tier: FCS, teams: 13}
+  - {key: caa, name: Coastal Athletic Association, short_name: CAA, level: FCS, tier: FCS, teams: 13}
+  - {key: ivy, name: Ivy League, short_name: Ivy, level: FCS, tier: FCS, teams: 8}
+  - {key: meac, name: Mid-Eastern Athletic Conference, short_name: MEAC, level: FCS, tier: FCS, teams: 6}
+  - {key: mvfc, name: Missouri Valley Football Conference, short_name: MVFC, level: FCS, tier: FCS, teams: 9}
+  - {key: nec, name: Northeast Conference, short_name: NEC, level: FCS, tier: FCS, teams: 8}
+  - {key: ovc, name: Ohio Valley Conference, short_name: OVC, level: FCS, tier: FCS, teams: 8}
+  - {key: patriot, name: Patriot League, short_name: Patriot, level: FCS, tier: FCS, teams: 10}
+  - {key: pioneer, name: Pioneer Football League, short_name: Pioneer, level: FCS, tier: FCS, teams: 11}
+  - {key: socon, name: Southern Conference, short_name: SoCon, level: FCS, tier: FCS, teams: 10}
+  - {key: southland, name: Southland Conference, short_name: Southland, level: FCS, tier: FCS, teams: 10}
+  - {key: swac, name: Southwestern Athletic Conference, short_name: SWAC, level: FCS, tier: FCS, teams: 12}
+  - {key: uac, name: United Athletic Conference, short_name: UAC, level: FCS, tier: FCS, teams: 8}
+  - {key: fcs-independents, name: FCS Independents, short_name: Independents, level: FCS, tier: FCS, teams: 2}

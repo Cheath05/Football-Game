@@ -8,15 +8,18 @@ import { ApiError, errorText } from '../api/client'
 import { useCareer, useSaveCareer } from '../api/hooks'
 import { careerAbbr, careerDetail, careerName, careerSchool } from '../lib/career'
 import { useDevice } from '../lib/device'
-import { NAV, type NavPath } from '../nav'
+import { NAV, isBrowsePath, type NavPath } from '../nav'
 import StartPage from '../pages/StartPage'
+import BrowseShell from './BrowseShell'
 import { Crest, MoreSheet, NavGlyph, type NavItem, TabBar } from './PhoneNav'
 import VersionTag from './VersionTag'
 
 // The frame around every page. With no career loaded (the server answers 409), or at /start, it is
-// the start page alone. With one, a computer gets a header and a side menu; a phone gets a compact
-// header, the tab bar at the bottom and a More sheet for the other pages. The pages run edge to
-// edge in the iPhone app, so the header clears the status bar and the tab bar the home indicator.
+// the start page alone, except for the world's pages (teams and players), which have a light frame
+// of their own (BrowseShell). With a career, a computer gets a header and a side menu; a phone gets
+// a compact header, the tab bar at the bottom and a More sheet for the other pages. The pages run
+// edge to edge in the iPhone app, so the header clears the status bar and the tab bar the home
+// indicator.
 export default function Layout() {
   const [moreOpened, { toggle: toggleMore, close: closeMore }] = useDisclosure()
   const { phone } = useDevice()
@@ -34,6 +37,8 @@ export default function Layout() {
     )
   }
   const noCareer = career.error instanceof ApiError && career.error.status === 409
+  // Without a career the world's pages still work (if the server can't be reached, they say so).
+  if (isBrowsePath(path) && !career.data) return <BrowseShell />
   if (noCareer || path === '/start' || !career.data) {
     return <StartPage hasCareer={!noCareer && !!career.data} error={noCareer ? null : career.error} />
   }
@@ -43,7 +48,7 @@ export default function Layout() {
   const detail = careerDetail(meta)
   // The school's short form on the crest; the slot's number while the save doesn't name a school.
   const crest = careerAbbr(meta) ?? (careerSchool(meta) ? null : String(slot))
-  const at = (to: NavPath) => (to === '/' ? path === '/' : path.startsWith(to))
+  const at = (to: NavPath) => (to === '/' ? path === '/' : to === '/world' ? isBrowsePath(path) : path.startsWith(to))
   const go = (to: NavPath) => {
     closeMore()
     void navigate({ to })

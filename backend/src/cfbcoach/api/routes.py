@@ -1,6 +1,7 @@
 # Adapted from footsim backend/src/footsim/api/routes.py @124b08b
 """REST endpoints. Thin: validation and orchestration only. The frontend codes against exactly
-these shapes; every error is JSON ``{"detail": "..."}`` (api/app.py)."""
+these shapes; every error is JSON ``{"detail": "..."}`` (api/app.py). The world's own endpoints
+(/api/world, conferences, teams, players) are in api/world.py."""
 
 from typing import Annotated, Any
 
@@ -33,12 +34,6 @@ class HealthOut(BaseModel):
     default_saves: bool
     world_built: bool
     in_use: bool
-
-
-class WorldOut(BaseModel):
-    built: bool
-    file: str
-    season: int
 
 
 class SlotOut(BaseModel):
@@ -77,13 +72,6 @@ def health(session: Session) -> HealthOut:
 def game() -> GameDef:
     """The game's name, first season, ratings source and build roadmap (data/config/game.yaml)."""
     return load_game()
-
-
-@router.get("/world")
-def world(session: Session) -> WorldOut:
-    """Whether the base world, the database every career starts from, has been built."""
-    return WorldOut(built=session.base_world.exists(), file=session.base_world.name,
-                    season=load_game().first_season)
 
 
 @router.get("/saves")

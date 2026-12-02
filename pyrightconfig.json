@@ -1,8 +1,18 @@
 {
-  "include": ["backend/src", "backend/tests"],
-  "exclude": ["**/__pycache__", "**/node_modules", "backend/.venv"],
+  "include": [
+    "backend/src",
+    "backend/tests"
+  ],
+  "exclude": [
+    "**/__pycache__",
+    "**/node_modules",
+    "backend/.venv"
+  ],
   "venvPath": "backend",
   "venv": ".venv",
   "pythonVersion": "3.13",
-  "typeCheckingMode": "basic"
+  "typeCheckingMode": "basic",
+  "extraPaths": [
+    "backend/src"
+  ]
 }

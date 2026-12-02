@@ -1,0 +1,14 @@
+# Roster rules. The NCAA's limit is 105 players (from 2025, any number on scholarship). EA's rosters
+# run about 80 deep; the world build adds generated walk-ons (and a long snapper, which EA doesn't
+# rate) until every team has min_players and at least `floor` at each position.
+max_players: 105
+min_players: 85
+floor: {QB: 3, RB: 4, FB: 1, WR: 8, TE: 4, OT: 6, OG: 6, C: 3, EDGE: 6, DT: 6, LB: 7, CB: 7, S: 6, K: 1, P: 1, LS: 1}
+
+# The starters a team rating averages (the best at each position by overall), and how the units
+# mix into the team overall. A plain base set: 11 on offense, 11 on defense, the kicker and punter.
+lineup:
+  offense: {QB: 1, RB: 1, WR: 3, TE: 1, OT: 2, OG: 2, C: 1}
+  defense: {EDGE: 2, DT: 2, LB: 3, CB: 2, S: 2}
+  special: {K: 1, P: 1}
+weights: {offense: 0.47, defense: 0.47, special: 0.06}

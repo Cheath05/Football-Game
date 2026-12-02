@@ -1,0 +1,94 @@
+# How the world build (world/build.py, world/generate.py) makes the players nobody rated: walk-ons
+# and long snappers on every roster, and with `build-world --generated` every player. Also every
+# player's hidden potential and development trait.
+#
+# A generated player is made for a position and an overall wanted. In an EA world his ratings are
+# copied from one of the EA players of his position nearest that overall (each rating moved a
+# little); in a --generated world they come from ratings/profiles.yaml. Then they all move
+# together until our overall formula gives exactly the overall wanted.
+
+template_pool: 12        # EA world: the template is one of this many EA players nearest the overall
+template_noise: 2.0      # ...and each of its ratings moves by a normal draw of this sd first
+physique_noise: {height: 1.0, weight: 6.0}  # a template's height (in) and weight (lb) move this much
+physique_bounds: {height: [66, 82], weight: [155, 400]}
+redshirt_share: 0.45     # a generated player in his 2nd-4th year had a redshirt year this often
+                         # (one in his 5th year always did, one in his 1st never)
+
+# A typical roster before walk-ons (about EA's average): the shape of a --generated team, and the
+# shape a roster short of roster.yaml's min_players is filled towards. Long snappers come apart.
+roster_shape: {QB: 4, RB: 5, FB: 1, WR: 10, TE: 6, OT: 6, OG: 6, C: 3, EDGE: 8, DT: 7, LB: 9,
+               CB: 8, S: 8, K: 2, P: 1}
+
+long_snappers:
+  like: TE               # EA rates no long snappers: they take a tight end's shape of ratings
+  height: {mean: 73.5, sd: 1.2}
+  weight: {mean: 236, sd: 9}
+  base: 58               # a long snapper's overall before his team and class move it
+  second: 0.5            # a team carries a second long snapper this often (always at least one)
+
+# Walk-ons fill every roster to roster.yaml's floors at each position and its min_players.
+walk_ons:
+  base: p10              # a walk-on starts from this point of his position's overalls (profiles.yaml)
+  drop: 2.0              # ...less this
+  team_factor: 0.5       # a team whose players average above the league's lifts its walk-ons by this share
+  sd: 3.0
+  min_overall: 40
+  class_years: {1: 0.35, 2: 0.25, 3: 0.2, 4: 0.12, 5: 0.08}  # years in the program, as weights
+  home_state_share: 0.7  # walk-ons are mostly local: from the team's own state this often
+
+# --generated: every FBS roster is made up, its level from the team's prestige.
+generated:              # (calibrated on the EA world: team ratings average 78, sd 3.6)
+  prestige_mid: 45       # a team of this prestige is the league's average...
+  per_prestige: 0.15     # ...and each point of prestige above it adds this to its players' overalls
+  team_sd: 1.5           # each team's own luck in recruiting
+  player_sd: 5.0         # players about their team, position and class
+  min_overall: 40
+  class_years: {1: 0.15, 2: 0.21, 3: 0.235, 4: 0.22, 5: 0.185}  # EA's rosters, by years in the program
+  home_state_share: 0.4
+
+# Overall by years in the program, about the position's average (EA: freshmen about 3.5 below the
+# middle, fifth-years about 3.5 above). Walk-ons and generated rosters both use it.
+class_offset: {1: -3.5, 2: -2.0, 3: 0.0, 4: 2.0, 5: 3.5}
+
+# Where players come from when not from the team's own state (weights: about EA's rosters').
+hotbeds: {TX: 124, FL: 100, GA: 86, CA: 82, OH: 45, AL: 38, LA: 31, NC: 31, IL: 27, PA: 26, VA: 25,
+          MS: 25, MI: 24, MD: 23, NJ: 23, TN: 22, SC: 19, IN: 18, MO: 16, AZ: 15, UT: 13, OK: 13,
+          WA: 11, NY: 10, CO: 10, HI: 9, KY: 9, IA: 9, KS: 9, NV: 9, MN: 9, WI: 9, AR: 8, NE: 7,
+          MA: 7, OR: 6, CT: 5, WV: 4, DE: 4, NM: 3, ID: 3, DC: 2, ND: 2, MT: 2, SD: 2, NH: 1, RI: 1,
+          WY: 1, AK: 1, ME: 1, VT: 1}
+
+name_suffixes: {"Jr.": 0.025, "II": 0.01, "III": 0.008}
+
+# Jersey numbers by position (inclusive ranges): a generated player takes a free one, if any.
+jerseys:
+  QB: [[1, 19]]
+  RB: [[1, 49]]
+  FB: [[30, 49]]
+  WR: [[1, 19], [80, 89]]
+  TE: [[80, 89], [40, 49]]
+  OT: [[50, 79]]
+  OG: [[50, 79]]
+  C: [[50, 79]]
+  EDGE: [[90, 99], [40, 59]]
+  DT: [[90, 99], [50, 79]]
+  LB: [[1, 59]]
+  CB: [[1, 39]]
+  S: [[1, 49]]
+  K: [[1, 49], [90, 99]]
+  P: [[1, 49], [90, 99]]
+  LS: [[40, 69]]
+
+# Hidden potential: the overall plus room to grow, more for younger players (by years in the
+# program), give or take room_sd; never below the overall, never above 99.
+potential:
+  room: {1: 13.0, 2: 10.0, 3: 7.0, 4: 4.0, 5: 2.0}
+  room_sd: 4.5
+
+# Development traits (how fast a player grows, from M6): shares across all players, tilted towards
+# the rarer traits for players with more room than is usual for their year (tilt per sd of room).
+dev_traits:
+  shares: {normal: 0.65, impact: 0.25, star: 0.08, elite: 0.02}
+  tilt: {normal: 0.0, impact: 0.5, star: 1.0, elite: 1.5}
+
+# FCS teams have no stored roster; their prestige (the program's standing) follows their rating.
+fcs_prestige: {intercept: -25.0, per_rating: 0.75}

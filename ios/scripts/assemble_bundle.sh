@@ -24,9 +24,10 @@ rm -rf "$OUT"
 mkdir -p "$OUT/backend/src" "$OUT/data/worlds" "$OUT/frontend"
 
 # Build-only importers are excluded once they exist (rsync ignores patterns that match nothing).
+# importers/ only turns outside data into the base world (fetch-ratings, build-world): the
+# phone plays from the built world, so it doesn't carry them.
 rsync -a --exclude '__pycache__' --exclude 'calibration/' --exclude 'cli.py' \
-    --exclude 'importers/build_world.py' --exclude 'importers/csv_source.py' \
-    --exclude 'importers/cfbd.py' --exclude 'importers/ea_ratings.py' \
+    --exclude 'importers/' \
     "$ROOT/backend/src/cfbcoach" "$OUT/backend/src/"
 
 rsync -a "$ROOT/data/config" "$OUT/data/"

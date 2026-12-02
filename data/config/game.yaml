@@ -12,7 +12,7 @@ roadmap:
   - id: M1
     title: The world
     summary: All 138 FBS teams with real CFB 27 rosters, plus the FCS schools.
-    status: planned
+    status: done
   - id: M2
     title: The game engine
     summary: Play-by-play games with box scores, calibrated to real college football.

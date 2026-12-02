@@ -2,7 +2,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { ApiError, api } from './client'
-import type { Career, GameInfo, Health, Ok, SaveSlots, WorldInfo } from './types'
+import type { Career, Conferences, GameInfo, Health, Ok, PlayerDetail, SaveSlots, TeamDetail, WorldInfo } from './types'
 
 // Refetched on focus once stale, so a page left open across an update notices the new server.
 export const useHealth = () =>
@@ -12,6 +12,23 @@ export const useHealth = () =>
 export const useGame = () => useQuery({ queryKey: ['game'], queryFn: () => api.get<GameInfo>('/game'), staleTime: Infinity })
 
 export const useWorld = () => useQuery({ queryKey: ['world'], queryFn: () => api.get<WorldInfo>('/world') })
+
+// The world as the pages browse it. It changes only when a career is loaded or closed (which
+// refetches everything) or the game moves on, so it is kept a while. An answer such as a 404 (no
+// such team) or a 409 (no world yet) isn't retried.
+const answered = (count: number, error: Error) => !(error instanceof ApiError && error.answered && error.status < 500) && count < 2
+const BROWSE = { staleTime: 5 * 60_000, retry: answered }
+
+/** This season's conferences and their teams. */
+export const useConferences = () => useQuery({ queryKey: ['conferences'], queryFn: () => api.get<Conferences>('/conferences'), ...BROWSE })
+
+/** A team and its roster. */
+export const useTeam = (key: string) =>
+  useQuery({ queryKey: ['team', key], queryFn: () => api.get<TeamDetail>(`/teams/${encodeURIComponent(key)}`), ...BROWSE })
+
+/** A player and his ratings. */
+export const usePlayer = (id: number) =>
+  useQuery({ queryKey: ['player', id], queryFn: () => api.get<PlayerDetail>(`/players/${id}`), ...BROWSE, enabled: Number.isInteger(id) && id > 0 })
 
 /** The three save slots, in order. */
 export const useSaves = () =>
