@@ -1,0 +1,291 @@
+"""``cfbcoach sim-season``: a career's seasons played in a temporary save (postseason and
+rollover included), timed and checked, with a report per season (data/reports/season-<year>.md,
+never committed): scoring, the home edge, FBS against FCS, the spread of margins, unbeaten and
+winless teams, the AP top 25, the conference leaders, how well team ratings predict wins, the
+postseason, and the checks (138 FBS teams, the playoff's size, title games, bowls, rosters after
+the rollover).
+
+The budget is a whole regular season in ``BUDGET_SECONDS`` on the Mac (docs/SEASON.md).
+"""
+
+import math
+import statistics
+import tempfile
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from sqlalchemy import Connection, Float, cast, func, select
+
+from cfbcoach.career import history, queries
+from cfbcoach.career.loop import advance
+from cfbcoach.career.meta import read_career
+from cfbcoach.career.new import start_career, world_season
+from cfbcoach.career.polls import season_results
+from cfbcoach.career.teams import Teams, load_teams_info
+from cfbcoach.core.paths import data_dir
+from cfbcoach.defs.loader import load_world
+from cfbcoach.defs.postseason import load_postseason
+from cfbcoach.persistence.database import check_schema, open_database
+from cfbcoach.persistence.migrations import migrate
+from cfbcoach.persistence.saves import SaveManager
+from cfbcoach.persistence.schema import game, membership, player, team
+
+BUDGET_SECONDS = 15.0
+REAL = {"points": 26.2, "home_win": "about 57-60%", "fcs": "92-95%", "margin_sd": "15-16"}
+
+
+@dataclass
+class SimSeason:
+    season: int
+    team: str
+    seed: int
+    start_seconds: float  # the career's start, or the rollover into this season
+    weeks: list[tuple[int, int, float]] = field(default_factory=list)  # week, games, seconds
+    postseason_seconds: float = 0.0
+    checks: list[tuple[str, bool, str]] = field(default_factory=list)  # name, passed, detail
+    lines: list[str] = field(default_factory=list)  # the report, markdown
+    report: Path | None = None
+
+    @property
+    def season_seconds(self) -> float:
+        """The regular season's."""
+        return sum(s for _, _, s in self.weeks)
+
+    @property
+    def within_budget(self) -> bool:
+        return self.season_seconds <= BUDGET_SECONDS
+
+    @property
+    def passed(self) -> bool:
+        return self.within_budget and all(ok for _, ok, _ in self.checks)
+
+
+def sim_season(*, world: Path, seed: int, team: str | None = None, seasons: int = 1,
+               log: Callable[[str], None] = print) -> list[SimSeason]:
+    """Start a career from ``world`` in a temporary folder and play ``seasons`` whole seasons,
+    postseason and rollover included, checking each (``season_checks``) and writing its report
+    (data/reports/season-<year>.md)."""
+    runs: list[SimSeason] = []
+    with tempfile.TemporaryDirectory(prefix="cfbcoach-sim-") as tmp:
+        working = SaveManager(Path(tmp)).new_career(1, world)
+        engine = open_database(working)
+        try:
+            migrate(engine)
+            check_schema(engine)
+            began = time.perf_counter()
+            with engine.connect() as conn:
+                chosen = team or _default_team(conn)
+                meta = start_career(conn, mode="classic", team=chosen, coach="Sim Season",
+                                    seed=seed)
+                conn.commit()
+            started = time.perf_counter() - began
+            log(f"career started in {started:.2f}s: {meta.school}, seed {seed}")
+            roster_checks: list[tuple[str, bool, str]] = []
+            for n in range(seasons):
+                with engine.connect() as conn:
+                    year = read_career(conn).season
+                    run = SimSeason(year, chosen, seed, started, checks=list(roster_checks))
+                    advance(conn, "week")  # the preseason: to the first game week
+                    while True:
+                        began = time.perf_counter()
+                        step = advance(conn, "week")
+                        seconds = time.perf_counter() - began
+                        for week in step.weeks_played:
+                            games = _games_in(conn, year, week)
+                            run.weeks.append((week, games, seconds))
+                        if step.phase != "regular":
+                            break
+                    log(f"{year}: regular season {run.season_seconds:.1f}s")
+                    run.lines = health_report(conn, run)
+                    began = time.perf_counter()
+                    advance(conn, "season_end")
+                    run.postseason_seconds = time.perf_counter() - began
+                    run.checks += season_checks(conn, year)
+                    run.lines += postseason_report(conn, run)
+                    log(f"{year}: postseason {run.postseason_seconds:.1f}s; checks "
+                        f"{'PASS' if all(ok for _, ok, _ in run.checks) else 'FAIL'}")
+                    runs.append(run)
+                    if n + 1 < seasons:
+                        began = time.perf_counter()
+                        advance(conn, "next_season")
+                        started = time.perf_counter() - began
+                        roster_checks = rollover_checks(conn, year + 1)
+                        log(f"rollover to {year + 1} in {started:.1f}s")
+        finally:
+            engine.dispose()
+    for run in runs:
+        path = data_dir() / "reports" / f"season-{run.season}.md"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("\n".join(run.lines) + "\n")
+        run.report = path
+    return runs
+
+
+def season_checks(conn: Connection, year: int) -> list[tuple[str, bool, str]]:
+    """The finished season against the rules it was played under."""
+    out: list[tuple[str, bool, str]] = []
+    fbs = conn.execute(select(func.count()).select_from(membership)
+                       .join(team, team.c.id == membership.c.team_id)
+                       .where(membership.c.season == year, team.c.level == "FBS")).scalar()
+    out.append(("138 FBS teams", fbs == 138, f"{fbs}"))
+    post = history.postseason(conn, year)
+    want = 12 if year < 2027 else 24
+    size = post["cfp"]["teams"] if post["cfp"] else 0
+    out.append((f"a {want}-team playoff", size == want, f"{size} teams, champion "
+                f"{post['cfp']['champion'] if post['cfp'] else None}"))
+    titles = {g["home"]["conference"] for g in post["title_games"]}
+    p4 = sorted(titles & {"acc", "big-ten", "big-12", "sec"})
+    if year >= 2027:
+        out.append(("no Power Four title games", not p4, ", ".join(p4) or "none"))
+    else:
+        out.append(("Power Four title games", len(p4) == 4, ", ".join(p4)))
+    bowls = post["bowls"]
+    lineup = len(load_postseason().bowls.lineup_for(year).bowls)
+    wins: dict[str, int] = {}
+    for r in conn.execute(select(game).where(game.c.season == year, game.c.kind != "bowl",
+                                             game.c.kind != "cfp", game.c.status == "final")):
+        winner = r.home_id if r.home_score > r.away_score else r.away_id
+        wins[str(winner)] = wins.get(str(winner), 0) + 1
+    ids = {r.key: str(r.id) for r in conn.execute(select(team.c.key, team.c.id))}
+    short = [s["key"] for b in bowls for s in (b["home"], b["away"])
+             if wins.get(ids[s["key"]], 0) < 6]
+    out.append(("every bowl filled", len(bowls) == lineup, f"{len(bowls)} of {lineup}"))
+    out.append(("bowl teams eligible (6 wins; 5-win fill-ins allowed)",
+                all(wins.get(ids[k], 0) >= 5 for k in short),
+                f"{len(short)} five-win fill-ins"))
+    return out
+
+
+def rollover_checks(conn: Connection, year: int) -> list[tuple[str, bool, str]]:
+    """Rosters after the rollover into ``year``: within the limits, the floors kept, and nobody
+    past his last season."""
+    rules = load_world().roster
+    rows = conn.execute(select(player.c.team_id, player.c.position, func.count())
+                        .where(player.c.status == "active", player.c.team_id.is_not(None))
+                        .group_by(player.c.team_id, player.c.position)).all()
+    size: dict[int, int] = {}
+    below = 0
+    for tid, position, n in rows:
+        size[tid] = size.get(tid, 0) + n
+        below += n < rules.floor[position]
+    stale = conn.execute(select(func.count()).select_from(player).where(
+        player.c.status == "active", player.c.last_season < year)).scalar()
+    low, high = min(size.values()), max(size.values())
+    return [(f"rosters within {rules.min_players}-{rules.max_players} after the rollover",
+             rules.min_players <= low and high <= rules.max_players, f"{low}-{high}"),
+            ("position floors kept", below == 0, f"{below} short"),
+            ("5-in-5: nobody past his last season", stale == 0, f"{stale}")]
+
+
+def postseason_report(conn: Connection, run: SimSeason) -> list[str]:
+    post = history.postseason(conn, run.season)
+    champs = post["champions"]
+    lines = ["", "## Postseason", "",
+             f"National champion: **{champs['national']['school'] if champs['national'] else '-'}**"
+             f"; FCS champion: {champs['fcs']['school'] if champs['fcs'] else '-'}.", ""]
+    if post["cfp"]:
+        lines.append(f"CFP ({post['cfp']['format']}): " + ", ".join(
+            f"{e['seed']}. {e['team']['school']}" for e in post["cfp"]["field"]))
+    lines += ["", f"Title games {len(post['title_games'])}, bowls {len(post['bowls'])}; "
+              f"postseason {run.postseason_seconds:.1f}s.", "", "## Checks", "",
+              "| Check | Result | Detail |", "|---|---|---|"]
+    lines += [f"| {name} | {'PASS' if ok else 'FAIL'} | {detail} |"
+              for name, ok, detail in run.checks]
+    return lines
+
+
+def _default_team(conn: Connection) -> str:
+    """The FBS program with the highest prestige (its games keep full reports)."""
+    teams = load_teams_info(conn, world_season(conn))
+    return max((t for t in teams.by_key.values() if t.level == "FBS"),
+               key=lambda t: (t.prestige, t.key)).key
+
+
+def _games_in(conn: Connection, season: int, week: int) -> int:
+    return int(conn.execute(select(func.count()).select_from(game).where(
+        game.c.season == season, game.c.week == week, game.c.status == "final")).scalar() or 0)
+
+
+def health_report(conn: Connection, run: SimSeason) -> list[str]:
+    teams: Teams = load_teams_info(conn, run.season)
+    results = season_results(conn, run.season, teams)
+    level = {k: t.level for k, t in teams.by_key.items()}
+    fbs_games = [r for r in results if level[r.home] == level[r.away] == "FBS"]
+    mixed = [r for r in results if {level[r.home], level[r.away]} == {"FBS", "FCS"}]
+    points = statistics.fmean([p for r in fbs_games for p in (r.home_points, r.away_points)]) \
+        if fbs_games else 0.0
+    at_home = [r for r in fbs_games if not r.neutral]
+    home_win = sum(r.winner == r.home for r in at_home) / len(at_home) if at_home else 0.0
+    fbs_win = sum(level[r.winner] == "FBS" for r in mixed) / len(mixed) if mixed else 0.0
+    margins = [r.home_points - r.away_points for r in fbs_games]
+    margin_sd = statistics.pstdev(margins) if margins else 0.0
+    overtime = float(conn.execute(select(func.avg(cast(game.c.overtimes > 0, Float))).where(
+        game.c.season == run.season, game.c.status == "final")).scalar() or 0.0)
+
+    records: dict[str, list[int]] = {k: [0, 0] for k, t in teams.by_key.items()
+                                     if t.level == "FBS"}
+    for r in results:
+        for key in (r.home, r.away):
+            if key in records:
+                records[key][0 if r.winner == key else 1] += 1
+    unbeaten = sorted(k for k, (won, lost) in records.items() if lost == 0 and won > 0)
+    winless = sorted(k for k, (won, lost) in records.items() if won == 0 and lost > 0)
+    rated = [(float(rating), float(won)) for k, (won, _) in records.items()
+             if (rating := teams.by_key[k].overall) is not None]
+    correlation = _pearson([x for x, _ in rated], [y for _, y in rated])
+
+    lines = [f"# Season health: {run.season} (seed {run.seed})", "",
+             f"A career's regular season on the snap engine, {run.team}'s save, "
+             f"{len(results)} games ({len(fbs_games)} FBS against FBS, {len(mixed)} FBS against "
+             f"FCS, the rest FCS against FCS on the score model).", "",
+             "## The games", "", "| Measure | This season | Real |", "|---|---|---|",
+             f"| Points per team-game (FBS v FBS) | {points:.1f} | {REAL['points']} |",
+             f"| Home win % (FBS v FBS, not neutral) | {home_win:.1%} | {REAL['home_win']} |",
+             f"| FBS beats FCS | {fbs_win:.1%} | {REAL['fcs']} |",
+             f"| Margin SD (FBS v FBS) | {margin_sd:.1f} | {REAL['margin_sd']} |",
+             f"| Overtime games | {overtime:.1%} | 4-6% |",
+             f"| Team rating against wins (Pearson r, FBS) | {correlation:.2f} | |", "",
+             f"**Unbeaten ({len(unbeaten)}):** "
+             + (", ".join(f"{teams.by_key[k].school} {records[k][0]}-0" for k in unbeaten)
+                or "none"),
+             "",
+             f"**Winless ({len(winless)}):** "
+             + (", ".join(f"{teams.by_key[k].school} 0-{records[k][1]}" for k in winless)
+                or "none"), ""]
+
+    ranking = queries.rankings(conn, run.season, None, "ap")
+    lines += [f"## Final AP Top 25 (poll week {ranking['week']})", "",
+              "| # | Team | Record | Points | 1st |", "|---|---|---|---|---|"]
+    lines += [f"| {row['rank']} | {row['team']['school']} | {row['team']['record']} | "
+              f"{row['points']} | {row['first_place']} |" for row in ranking["rows"]]
+    standings = queries.standings(conn, run.season, None)
+    lines += ["", "## Conference leaders", "", "| Conference | Leader | Conf | Overall |",
+              "|---|---|---|---|"]
+    for table in standings["tables"]:
+        seen: set[str | None] = set()
+        for row in table["rows"]:  # the first of the table, or of each division
+            if row["division"] in seen:
+                continue
+            seen.add(row["division"])
+            label = table["name"] + (f" ({row['division']})" if row["division"] else "")
+            lines.append(f"| {label} | {row['team']['school']} | {row['conf_w']}-{row['conf_l']} "
+                         f"| {row['w']}-{row['l']} |")
+    budget = "PASS" if run.within_budget else "OVER"
+    lines += ["", "## Time", "",
+              f"Career start {run.start_seconds:.2f}s; the regular season "
+              f"{run.season_seconds:.1f}s ({budget}: the budget is {BUDGET_SECONDS:.0f}s).", "",
+              "| Week | Games | Seconds |", "|---|---|---|"]
+    lines += [f"| {w} | {n} | {s:.2f} |" for w, n, s in run.weeks]
+    return lines
+
+
+def _pearson(xs: list[float], ys: list[float]) -> float:
+    if len(xs) < 2:
+        return 0.0
+    mx, my = statistics.fmean(xs), statistics.fmean(ys)
+    sxy = sum((x - mx) * (y - my) for x, y in zip(xs, ys, strict=True))
+    sxx = sum((x - mx) ** 2 for x in xs)
+    syy = sum((y - my) ** 2 for y in ys)
+    return sxy / math.sqrt(sxx * syy) if sxx > 0 and syy > 0 else 0.0

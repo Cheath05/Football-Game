@@ -13,6 +13,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     MetaData,
     PrimaryKeyConstraint,
     SmallInteger,
@@ -22,12 +23,13 @@ from sqlalchemy import (
 
 from cfbcoach.domain.attributes import ATTRIBUTE_KEYS
 
-SCHEMA_VERSION = 2  # bump on any schema change and add a step to persistence/migrations.py
+SCHEMA_VERSION = 5  # bump on any schema change and add a step to persistence/migrations.py
 
 metadata = MetaData()
 
 # The game's own metadata: schema version, and for a built world where it came from (ratings
-# source and iteration, build time); a career adds its own state here in M3.
+# source and iteration, build time). A career keeps its state in the row "career" (CareerMeta,
+# docs/SEASON.md).
 game_meta = Table(
     "game_meta",
     metadata,
@@ -132,3 +134,238 @@ player_attr = Table(
 )
 
 WORLD_TABLES = (season, conference, team, membership, player, player_attr)
+
+
+# --- Careers (v3, M3): games, their stats and reports, polls, schemes, player state, news ----
+
+game = Table(
+    "game",
+    metadata,
+    Column("id", Integer, primary_key=True),
+    # Content key, which names the game's random streams: "2026-W05-michigan@ohio-state"
+    # ("vs" instead of "@" at a neutral site).
+    Column("key", Text, nullable=False, unique=True),
+    Column("season", Integer, nullable=False),
+    Column("week", SmallInteger, nullable=False),  # the calendar's week, 0-based
+    Column("date", Text, nullable=False),
+    Column("kind", Text, nullable=False),  # regular; later title, bowl, cfp, fcs_playoff
+    Column("name", Text),  # a rivalry's or bowl's name
+    Column("home_id", Integer, ForeignKey("team.id"), nullable=False),  # nominal when neutral
+    Column("away_id", Integer, ForeignKey("team.id"), nullable=False),
+    Column("neutral", Boolean, nullable=False, default=False),
+    Column("conference_game", Boolean, nullable=False, default=False),
+    Column("site", Text),  # a neutral site
+    Column("status", Text, nullable=False, default="scheduled"),  # scheduled or final
+    Column("home_score", SmallInteger),
+    Column("away_score", SmallInteger),
+    Column("overtimes", SmallInteger, nullable=False, default=0),
+    Column("periods", Text),  # JSON: {"home": [Q1, Q2, Q3, Q4, OT...], "away": [...]}
+)
+Index("ix_game_week", game.c.season, game.c.week)
+Index("ix_game_home", game.c.home_id, game.c.season)
+Index("ix_game_away", game.c.away_id, game.c.season)
+
+# A team's box score in a game (docs/ENGINE.md, TeamStats); none for score-model games.
+team_game_stat = Table(
+    "team_game_stat",
+    metadata,
+    Column("game_id", Integer, ForeignKey("game.id", ondelete="CASCADE"), nullable=False),
+    Column("team_id", Integer, ForeignKey("team.id"), nullable=False),
+    Column("stats", Text, nullable=False),  # JSON
+    PrimaryKeyConstraint("game_id", "team_id"),
+)
+
+# A real player's lines in a game (generated FCS players, with negative ids, aren't kept): a
+# column per stat group, each the line from docs/ENGINE.md's PlayerLines as JSON, NULL when he
+# has none.
+STAT_GROUPS = ("passing", "rushing", "receiving", "defense", "kicking", "punting", "returns")
+player_game_stat = Table(
+    "player_game_stat",
+    metadata,
+    Column("game_id", Integer, ForeignKey("game.id", ondelete="CASCADE"), nullable=False),
+    Column("player_id", Integer, ForeignKey("player.id"), nullable=False),
+    Column("team_id", Integer, ForeignKey("team.id"), nullable=False),
+    *(Column(group, Text) for group in STAT_GROUPS),
+    PrimaryKeyConstraint("game_id", "player_id"),
+)
+Index("ix_player_game_stat_player", player_game_stat.c.player_id)
+
+# The full GameReport of the user's games, zlib-compressed JSON (docs/ENGINE.md).
+game_report = Table(
+    "game_report",
+    metadata,
+    Column("game_id", Integer, ForeignKey("game.id", ondelete="CASCADE"), primary_key=True),
+    Column("report", LargeBinary, nullable=False),
+)
+
+# Polls and rankings: "ap", "coaches" and "cfp". ``week`` is the week the poll looks ahead to,
+# as the AP numbers them: the preseason poll is week 0, the one after week 0's games week 1.
+# Others receiving votes have no rank.
+poll = Table(
+    "poll",
+    metadata,
+    Column("season", Integer, nullable=False),
+    Column("week", SmallInteger, nullable=False),
+    Column("poll", Text, nullable=False),
+    Column("rank", SmallInteger),
+    Column("team_id", Integer, ForeignKey("team.id"), nullable=False),
+    Column("points", Integer),
+    Column("first_place", SmallInteger),
+    PrimaryKeyConstraint("season", "poll", "week", "team_id"),
+)
+
+# Each team's playbooks and game plan (engine.playbook_catalog() keys; the plan as JSON).
+team_scheme = Table(
+    "team_scheme",
+    metadata,
+    Column("team_id", Integer, ForeignKey("team.id"), primary_key=True),
+    Column("offense", Text, nullable=False),
+    Column("defense", Text, nullable=False),
+    Column("plan", Text, nullable=False),
+)
+
+# What changes about a player during a career (M6 adds morale and the rest). A row only once
+# something happened to him.
+player_state = Table(
+    "player_state",
+    metadata,
+    Column("player_id", Integer, ForeignKey("player.id"), primary_key=True),
+    Column("injury", Text),  # what it is ("knee sprain"), NULL when healthy
+    Column("injury_weeks", SmallInteger, nullable=False, default=0),  # games still to miss
+    # v5 (M6):
+    Column("season_ending", Boolean, nullable=False, default=False),  # out past the season
+    Column("morale", SmallInteger, nullable=False, default=70),  # 0-100
+    Column("dev_points", Float, nullable=False, default=0.0),  # practice: toward the next point
+)
+PLAYER_STATE_V5 = {"season_ending": "BOOLEAN NOT NULL DEFAULT 0",
+                   "morale": "SMALLINT NOT NULL DEFAULT 70",
+                   "dev_points": "FLOAT NOT NULL DEFAULT 0"}
+
+news = Table(
+    "news",
+    metadata,
+    Column("id", Integer, primary_key=True),
+    Column("date", Text, nullable=False),
+    Column("season", Integer, nullable=False),
+    Column("kind", Text, nullable=False),  # result, ranking, upset, injury, career, season
+    Column("team_id", Integer, ForeignKey("team.id")),
+    Column("headline", Text, nullable=False),
+    Column("body", Text, nullable=False),
+)
+Index("ix_news_season", news.c.season, news.c.id)
+
+CAREER_TABLES = (game, team_game_stat, player_game_stat, game_report, poll, team_scheme,
+                 player_state, news)
+
+
+# --- History (v4, M5): each season's results, champions and players' season totals -----------
+
+# A team's season, written when the season ends.
+team_season = Table(
+    "team_season",
+    metadata,
+    Column("season", Integer, nullable=False),
+    Column("team_id", Integer, ForeignKey("team.id"), nullable=False),
+    Column("wins", SmallInteger, nullable=False),
+    Column("losses", SmallInteger, nullable=False),
+    Column("conf_wins", SmallInteger, nullable=False),
+    Column("conf_losses", SmallInteger, nullable=False),
+    Column("ap_rank", SmallInteger),  # the final AP poll
+    Column("cfp_rank", SmallInteger),  # the committee's final (selection-day) ranking
+    Column("conference_champion", Boolean, nullable=False, default=False),
+    Column("bowl", Text),  # the bowl's name
+    Column("bowl_result", Text),  # W or L
+    Column("cfp_seed", SmallInteger),
+    Column("cfp_result", Text),  # "champion", or the round it went out in ("quarterfinals")
+    PrimaryKeyConstraint("season", "team_id"),
+)
+
+# Champions: kind "national" (the CFP), "fcs" (the FCS playoff), or a conference's key.
+champion = Table(
+    "champion",
+    metadata,
+    Column("season", Integer, nullable=False),
+    Column("kind", Text, nullable=False),
+    Column("team_id", Integer, ForeignKey("team.id"), nullable=False),
+    PrimaryKeyConstraint("season", "kind"),
+)
+
+# A player's season totals for a team (game lines summed; "long" the longest), kept when the
+# season's game lines are pruned at the rollover.
+player_season_stat = Table(
+    "player_season_stat",
+    metadata,
+    Column("season", Integer, nullable=False),
+    Column("player_id", Integer, ForeignKey("player.id"), nullable=False),
+    Column("team_id", Integer, ForeignKey("team.id"), nullable=False),
+    Column("games", SmallInteger, nullable=False),
+    *(Column(group, Text) for group in STAT_GROUPS),
+    PrimaryKeyConstraint("season", "player_id", "team_id"),
+)
+Index("ix_player_season_stat_player", player_season_stat.c.player_id)
+
+HISTORY_TABLES = (team_season, champion, player_season_stat)
+
+
+# --- Management (v5, M6): depth charts, staff, team state ------------------------------------
+
+# A team's depth chart: per engine position (and "KR", "PR"), its player ids best first.
+depth_chart = Table(
+    "depth_chart",
+    metadata,
+    Column("team_id", Integer, ForeignKey("team.id"), nullable=False),
+    Column("position", Text, nullable=False),
+    Column("players", Text, nullable=False),  # JSON list of player ids
+    PrimaryKeyConstraint("team_id", "position"),
+)
+
+# Coaches: the head coach (the user, or the AI), coordinators, position coaches, the recruiting
+# coordinator and the strength coach; with no team, a free agent. Ratings 0-100.
+staff = Table(
+    "staff",
+    metadata,
+    Column("id", Integer, primary_key=True),
+    Column("key", Text, nullable=False, unique=True),  # content key: "staff-2026-0123"
+    Column("first_name", Text, nullable=False),
+    Column("last_name", Text, nullable=False),
+    Column("team_id", Integer, ForeignKey("team.id")),
+    Column("role", Text, nullable=False),  # HC, OC, DC, STC, QB, RB, WR, TE, OL, DL, LB, DB, RC, SC
+    Column("is_user", Boolean, nullable=False, default=False),
+    Column("play_calling", SmallInteger, nullable=False),
+    Column("development", SmallInteger, nullable=False),
+    Column("recruiting", SmallInteger, nullable=False),
+    Column("discipline", SmallInteger, nullable=False),
+    Column("offense", Text),  # preferred playbooks
+    Column("defense", Text),
+    Column("age", SmallInteger, nullable=False),
+    Column("salary", Integer, nullable=False),  # US cents a year
+    Column("contract_years", SmallInteger, nullable=False),
+    Column("status", Text, nullable=False, default="active"),  # active or retired
+)
+Index("ix_staff_team", staff.c.team_id, staff.c.role)
+
+# What happened to a coach: hired, fired, poached, retired, and each season coached.
+staff_history = Table(
+    "staff_history",
+    metadata,
+    Column("id", Integer, primary_key=True),
+    Column("staff_id", Integer, ForeignKey("staff.id"), nullable=False),
+    Column("season", Integer, nullable=False),
+    Column("team_id", Integer, ForeignKey("team.id")),
+    Column("role", Text, nullable=False),
+    Column("event", Text, nullable=False),  # coached, hired, fired, poached, retired
+    Column("note", Text),
+)
+Index("ix_staff_history_staff", staff_history.c.staff_id)
+
+# A team's own state: its staff budget, chemistry and the user's practice focus.
+team_state = Table(
+    "team_state",
+    metadata,
+    Column("team_id", Integer, ForeignKey("team.id"), primary_key=True),
+    Column("staff_budget", Integer, nullable=False, default=0),  # US cents a year
+    Column("chemistry", SmallInteger, nullable=False, default=50),  # 0-100
+    Column("practice", Text),  # the weekly practice focus (the user's team)
+)
+
+MANAGEMENT_TABLES = (depth_chart, staff, staff_history, team_state)

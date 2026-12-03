@@ -13,10 +13,21 @@ from sqlalchemy.engine.interfaces import DBAPIConnection
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.pool import ConnectionPoolEntry, QueuePool
 
+from cfbcoach.career.meta import CareerMeta, CareerMode, CareerSettings
+from cfbcoach.career.new import start_career
+from cfbcoach.career.sim import Simulator
 from cfbcoach.core.paths import data_dir, saves_dir
-from cfbcoach.persistence.database import check_schema, open_database
+from cfbcoach.persistence.database import (
+    SchemaMismatch,
+    check_schema,
+    open_database,
+    read_meta,
+)
 from cfbcoach.persistence.migrations import migrate
-from cfbcoach.persistence.saves import SaveManager
+from cfbcoach.persistence.saves import CAREER, WORKING, SaveError, SaveManager
+from cfbcoach.persistence.schema import SCHEMA_VERSION
+
+OLDEST_WORLD = 2  # the oldest schema whose world tables the pages can browse (v2: M1)
 
 
 class NoCareer(Exception):
@@ -69,27 +80,39 @@ def open_read_only(path: Path, immutable: bool = True) -> Engine:
 
 
 class CareerSession:
-    """Starting a career (``new_career``) arrives in M3, when there is a world to pick a school
-    from; until then a career can only be loaded from a slot that already has one.
+    """The career being played: started in an empty slot (``new_career``) or loaded from one.
 
     The pages browse the world either way: the loaded career's, else the base world, opened read
     only and kept open until the file changes (``read_world``)."""
 
-    def __init__(self, saves_root: Path, base_world: Path, keep_backups: int = 5) -> None:
+    def __init__(self, saves_root: Path, base_world: Path, keep_backups: int = 5,
+                 sim: Simulator | None = None) -> None:
         self.saves = SaveManager(saves_root, keep_backups=keep_backups)
         self.base_world = base_world
+        self.sim = sim  # what plays the games (None: the engine; tests pass a fake)
         self.slot: int | None = None
         self._engine: Engine | None = None
         self._base: Engine | None = None
         self._base_signature: _Signature | None = None
         # Writes are serialised; SQLite has one writer anyway.
         self.lock = threading.RLock()
+        self._busy = False
 
     @property
     def busy(self) -> bool:
-        """A game is being watched or simulated, so the career mustn't be swapped out. Nothing
-        runs in the background yet."""
-        return False
+        """A game is being watched or simulated, so the career mustn't be swapped out."""
+        return self._busy
+
+    @contextmanager
+    def simulating(self) -> Iterator[None]:
+        """Hold the career while the season is played forward: the lock (one writer), and
+        ``busy`` for the routes that would swap or delete it."""
+        with self.lock:
+            self._busy = True
+            try:
+                yield
+            finally:
+                self._busy = False
 
     @property
     def active(self) -> bool:
@@ -112,6 +135,39 @@ class CareerSession:
         self.close()  # only now: a career that fails to open leaves the open one be
         self._engine = engine
         self.slot = slot
+
+    def new_career(self, slot: int, *, mode: CareerMode, team: str, coach: str, seed: int,
+                   settings: CareerSettings | None = None,
+                   sim: Simulator | None = None) -> CareerMeta:
+        """Start a career in the empty ``slot`` from the base world, open it and save it.
+        ``seed`` is drawn by the caller (the API), never by the simulation. On any failure the
+        slot stays empty and a career open in another slot stays open."""
+        with self.lock:
+            if not self.base_world.exists():
+                raise NoWorld(NOT_BUILT)
+            if (self.saves.slot_dir(slot) / CAREER).exists():  # before closing anything
+                raise SaveError(f"slot {slot} already has a career")
+            if self.slot == slot:
+                self.close()
+            working = self.saves.new_career(slot, self.base_world)
+            engine = open_database(working)
+            try:
+                migrate(engine)  # a base world from an older build gains the career tables
+                check_schema(engine)
+                with engine.connect() as conn:
+                    meta = start_career(conn, mode=mode, team=team, coach=coach, seed=seed,
+                                        settings=settings, sim=sim or self.sim)
+                    conn.commit()
+            except Exception:
+                engine.dispose()
+                for suffix in ("", "-wal", "-shm"):
+                    Path(f"{self.saves.slot_dir(slot) / WORKING}{suffix}").unlink(missing_ok=True)
+                raise
+            self.close()
+            self._engine = engine
+            self.slot = slot
+            self.saves.save(slot)
+            return meta
 
     def load(self, slot: int, autosave: bool = False) -> None:
         """Load the save (or autosave) in ``slot``. If that fails, a career open in another
@@ -174,7 +230,7 @@ class CareerSession:
             self._close_base()
             engine = open_read_only(self.base_world, immutable=signature[3] == 0)
             try:
-                check_schema(engine)
+                _check_world_schema(engine)
             except DBAPIError as exc:  # not a database, or no game tables yet
                 engine.dispose()
                 raise NoWorld(f"the world can't be read ({exc.orig}): rebuild it with "
@@ -212,6 +268,18 @@ class CareerSession:
         with self.lock:
             self.close()
             self._close_base()
+
+
+def _check_world_schema(engine: Engine) -> None:
+    """The base world is browsed read only, so it can't be migrated; its world tables have been
+    the same since v2, so a world from v2 on is read as it is (careers copied from it are
+    migrated when they start)."""
+    version = read_meta(engine).get("schema_version")
+    if isinstance(version, bool) or not isinstance(version, int) \
+            or not OLDEST_WORLD <= version <= SCHEMA_VERSION:
+        raise SchemaMismatch(
+            f"the world has schema v{version}, this build reads v{OLDEST_WORLD} to "
+            f"v{SCHEMA_VERSION}: rebuild the world (cfbcoach build-world --force)")
 
 
 def default_session() -> CareerSession:

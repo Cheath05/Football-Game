@@ -1,0 +1,42 @@
+# FBS conference championship games: where and on which day each conference plays its game, and
+# which conferences hold one, keyed by the first season. The matchup is the first two teams of the
+# standings the season passes in (the Sun Belt's are its East and West champions, the better
+# conference record first); the first one is the higher seed, and hosts a campus game.
+#
+# Sources (checked 2 Dec 2026):
+#   [FBS-CCG] fbschedules.com, the 2026 title games: Big 12, C-USA, Sun Belt, Pac-12 and Mountain
+#     West on Fri 4 Dec; ACC, SEC, Big Ten, MAC and American on Sat 5 Dec; the venues.
+#     https://fbschedules.com/college-football-conference-championship-games
+#   [SB-26] sportsbrackets.net, 29 Jul 2026: the American, C-USA, Mountain West, Pac-12 and Sun
+#     Belt games are at the top seed's stadium; the MAC's at Ford Field.
+#     https://sportsbrackets.net/2026/07/29/2026-college-football-conference-championship-games/
+#   [SUNBELT-26] Sun Belt, 2026: the East and West champions meet at the division winner with the
+#     better conference record. https://sunbeltsports.org/news/2026/5/27/sun-belt-espn-announce-updates-to-2026-football-schedule.aspx
+#   [ESPN-NOV26] ESPN via ABC7, 9 Nov 2026: with the 24-team playoff the Power Four title games
+#     end; 2026's are the last. https://abc7chicago.com/post/cfp-24-team-format-what-need-know-new-playoff/20027109/
+#   [FBS-NOV26] fbschedules.com, 9 Nov 2026: the Group of Six games "probably" end too, but nothing
+#     is announced. https://fbschedules.com/college-football-playoff-officially-expanding-to-24-teams-in-2027/
+
+# Title weekend: the first Saturday in December (5 Dec 2026), Friday games the day before.
+weekend: {month: 12, weekday: saturday, nth: 1}
+
+conferences:
+  - {conference: acc, day: saturday, site: neutral, stadium: Bank of America Stadium, city: Charlotte, state: NC, latitude: 35.2258, longitude: -80.8528}
+  - {conference: big-12, day: friday, site: neutral, stadium: AT&T Stadium, city: Arlington, state: TX, latitude: 32.7473, longitude: -97.0945}
+  - {conference: big-ten, day: saturday, site: neutral, stadium: Lucas Oil Stadium, city: Indianapolis, state: IN, latitude: 39.7601, longitude: -86.1639}
+  - {conference: sec, day: saturday, site: neutral, stadium: Mercedes-Benz Stadium, city: Atlanta, state: GA, latitude: 33.7554, longitude: -84.4008}
+  - {conference: mac, day: saturday, site: neutral, stadium: Ford Field, city: Detroit, state: MI, latitude: 42.34, longitude: -83.0456}
+  - {conference: american, day: saturday, site: higher-seed}
+  - {conference: cusa, day: friday, site: higher-seed}
+  - {conference: mountain-west, day: friday, site: higher-seed}
+  - {conference: pac-12, day: friday, site: higher-seed}
+  - {conference: sun-belt, day: friday, site: higher-seed, matchup: division-winners}   # [SUNBELT-26]
+
+seasons:
+  - first_season: 2026   # [FBS-CCG]
+    conferences: [acc, big-12, big-ten, sec, american, cusa, mac, mountain-west, pac-12, sun-belt]
+  # The Power Four games end [ESPN-NOV26]. ASSUMPTION: the Group of Six keep theirs, on the same
+  # weekend [FBS-NOV26]; that falls after the CFP's reported selection day (cfp.yaml), which is
+  # fine, since its Group of Six place goes to the highest-ranked team, champion or not.
+  - first_season: 2027
+    conferences: [american, cusa, mac, mountain-west, pac-12, sun-belt]

@@ -1,0 +1,326 @@
+# The game engine (M2): design and contracts
+
+This is the contract that the engine, the exhibition screen, the season loop (M3) and the viewer (M4)
+build against. The plan's "Match engine" section in `docs/PLAN.md` is the background; this file is the
+working spec. Change a contract here first, then the code.
+
+## Principles
+
+- **One snap engine for every game an FBS team plays.** FCS against FCS uses the score model (`engine/fast.py`).
+- **Resolve first, animate later.** A snap is decided from ratings, the calls and the dice. M4's
+  choreographer draws its picture afterwards from its own stream, so watching never changes a result.
+- **Deterministic.** Randomness only through `cfbcoach.core.rng` (draws only through `random()` and the
+  helpers there). A game has two streams, both keyed by content:
+  - `derive_random(seed, "game", key, "play")`: everything that decides how a snap goes;
+  - `derive_random(seed, "game", key, "call")`: the coordinators' choices.
+
+  The AI always draws its call, even when the user overrides it (M4), so the call stream stays in
+  step. The same seed, setup and commands give the same game: instant, watched or replayed.
+- **Tactics change choices, never ability.** Playbooks, game plans and coordinators change what is
+  called and the risks taken. Ratings decide how a call goes.
+  - Home field and a coordinator's rating are the only non-player edges.
+  - Home field is crowd noise (false starts, a small read penalty for the visiting QB).
+  - A coordinator's rating is how well he picks calls and spots tendencies.
+- **Tunable numbers live in YAML** (`data/config/football/`). They compile to plain tuples and dicts when
+  they load, so no Pydantic runs per snap.
+- **Fast.** Aim for ≤30 µs a snap and ≤5 ms a game on the Mac (about 1.75× slower on the phone).
+  - Per-player composites are computed once per game from the few attributes each one uses.
+  - No per-snap object churn: `__slots__` state, local-variable caching, and lookups indexed by small ints.
+
+## Package layout (`backend/src/cfbcoach/engine/`)
+
+| Module | What |
+|---|---|
+| `__init__.py` | the public API below |
+| `config.py` | Pydantic models for `data/config/football/*.yaml`, `load_football()`, and the compiled plain-data form |
+| `inputs.py` | `TeamInput`, `PlayerInput`, `GamePlan`, `GameSetup` (plain frozen dataclasses) |
+| `load.py` | builds a `TeamInput` from a save or world database: roster, depth chart, playbooks, plan; FCS teams get a generated lineup |
+| `fcs.py` | generated FCS lineups from `team.fcs_rating`, seeded by `(season, team key)` so names stay stable in a season |
+| `lineup.py` | the depth chart, the personnel on the field per formation, rotation shares, and composites |
+| `state.py` | `GameState` (`__slots__`) |
+| `coordinator.py` | offensive and defensive play calling, 4th-down and 2-point charts, tempo, timeouts, kneel and spike, onside kicks |
+| `resolve_pass.py`, `resolve_run.py`, `resolve_special.py`, `tackling.py`, `penalties.py`, `injuries.py` | the snap |
+| `rules.py` | the clock, downs, scoring, tries, kickoffs, the two-minute timeout, overtime |
+| `game.py` | `Game`: `next_decision()`, `apply(command)`, `snap()`, `run()` |
+| `report.py` | `GameReport`: the box score, player lines, drives, scoring and the play log, plus play text |
+| `fast.py` | the score model for FCS against FCS (and the M3 safety valve) |
+
+The calibration harness is in `backend/src/cfbcoach/calibration/`. Its targets are in
+`data/config/calibration/game_targets.yaml`.
+
+## Public API (`cfbcoach.engine`)
+
+```python
+def play_game(setup: GameSetup) -> GameReport: ...
+def play_exhibition(conn: Connection, home: str, away: str, *, seed: int, neutral: bool = False,
+                    playbooks: dict[str, str] | None = None) -> GameReport: ...
+def playbook_catalog() -> dict[str, list[dict[str, str]]]: ...
+```
+
+- **`play_game`** runs a game from its setup.
+- **`play_exhibition`** plays one game between any two teams in a world or save database, FBS or FCS.
+  - The teams are given by key; the season comes from the database.
+  - Teams with no stored roster (FCS) get their generated lineup.
+  - Raises `ValueError` for an unknown team or the same team twice.
+  - `playbooks` can set `"home_offense"`, `"home_defense"`, `"away_offense"` and `"away_defense"` (playbook keys).
+  - The game's key is `f"exh-{season}-{away}@{home}"` (`vs` instead of `@` when neutral).
+- **`playbook_catalog`** returns `{"offense": [{"key", "name", "summary"}], "defense": [...]}`.
+
+For M3's season loop (also from `cfbcoach.engine`):
+
+```python
+def load_teams(conn: Connection, keys: Iterable[str], *, season: int,
+               unavailable: frozenset[int] | set[int] = frozenset(),
+               playbooks: Mapping[str, tuple[str | None, str | None]] | None = None,
+               ) -> dict[str, TeamInput]: ...
+@dataclass(frozen=True)
+class GameSetup:  # GameSetup(home, away, key, seed, neutral)
+    home: TeamInput; away: TeamInput; key: str; seed: int
+    neutral: bool = False; season: int = 0   # season is reported with the result
+def play_fast(home_key: str, away_key: str, *, home_rating: float, away_rating: float,
+              key: str, seed: int, neutral: bool = False) -> FastResult: ...
+@dataclass(frozen=True)
+class FastResult:
+    home_key: str; away_key: str; home: int; away: int; overtimes: int
+    periods: tuple[tuple[int, ...], tuple[int, ...]]   # (home, away): Q1..Q4, then one per OT
+```
+
+- **`load_teams`** loads any number of teams in two queries (the teams, then all their players with
+  their ratings): about 0.07 s for the 138 FBS teams and 0.09 s for all 266 on the Mac.
+  - `unavailable` player ids (the injured) are left out of the lineups.
+  - `playbooks` maps a team's key to its (offense, defense) keys; a team left out, or `None`, gets the AI's
+    choice (the best roster fit, nudged by the team's key: `data/config/football/playbook_fit.yaml`).
+  - FCS keys get their generated lineup (ids below 0). The first time a season's FCS lineups are made costs
+    about 13 ms a team; they are kept for the rest of the process.
+  - `ValueError` for an unknown team or playbook.
+- **`play_fast`** is the score model for FCS against FCS (`team.fcs_rating` for the ratings). No ties.
+- `play_exhibition` is a thin wrapper over `load_teams` and `play_game`.
+
+`GameReport.to_json()` returns the JSON below. The exhibition API returns exactly that.
+
+## Rules (NCAA 2026, `data/config/football/rules.yaml`)
+
+- **Clock and timeouts:**
+  - 4 × 15-minute quarters; a 40-second play clock (25 after administrative stoppages).
+  - 3 timeouts a half.
+  - A **two-minute timeout** at 2:00 of each half.
+- **When the clock stops:**
+  - A first down no longer stops the clock, except in the last 2:00 of each half.
+  - It stops for an incomplete pass, a score, a change of possession, a penalty and a timeout.
+  - Out of bounds stops it until the ball is ready for play, and until the snap in the last 2:00 of a half.
+- **Kickoffs:**
+  - From the kicking team's 35.
+  - A touchback, or a fair catch inside the 25, puts the ball on the 25.
+  - Onside kicks are possible.
+- **Punts:** a touchback goes to the 20. Punts can be fair caught, returned or blocked.
+- **Tries:** after a TD, a kick (snapped from the 3) or a 2-point try from the 3.
+  The defense can return a turnover on a try for 2 points.
+- **Safety:** 2 points, then a free kick from the 20.
+- **Overtime:**
+  - Each team gets a possession from the opponent's 25, in alternating order.
+  - From the 2nd overtime, a touchdown must be followed by a 2-point try.
+  - From the 3rd overtime, the teams alternate single 2-point plays from the 3.
+  - No ties.
+- **Penalties:** accepted or declined by expected points. Enforcement handles half the distance to the goal and automatic first downs.
+
+## Stat conventions (NCAA, which is what the calibration targets use)
+
+- A **sack** is a rushing attempt for the QB with negative yards, both in the team totals and in the
+  player's rushing line. It is also listed as sacks and sack yards taken. A **kneel** is a rush; a **scramble** is a rush.
+- **Plays** = rushes + pass attempts. **Yards per play** = (rush yards + pass yards) / plays.
+- A **spike** is an incomplete pass attempt.
+- **Giveaways** = interceptions thrown + fumbles lost.
+- **Possession** = the game seconds the offense had the ball.
+- **Passer rating** is the NCAA efficiency formula.
+
+## Calibration (`data/config/calibration/game_targets.yaml`)
+
+Means per FBS team-game, in FBS-against-FBS games (the real 2026 median is in brackets):
+
+| Stat | Target band (real) |
+|---|---|
+| Points | 25.5–28 (26.2) |
+| Plays | 66–69 (67.6) |
+| Yards per play | 5.25–5.6 (5.4) |
+| Pass attempts | 28–32 |
+| Completion % | 60.5–63.5 (62) |
+| Yards per rush | 4.1–4.45 |
+| Sacks | 1.9–2.3 |
+| Giveaways | 1.1–1.4 |
+| Penalties | 5.8–6.8 |
+| 3rd-down conversion | 37–41% |
+| 4th-down attempts | 1.6–2.2 |
+| Field goal % | 74–79% |
+| Seconds per play | 26–27.5 (game seconds / both teams' plays) |
+
+Also reported, but not tuned to: the margin's standard deviation (about 15–16 points), the home edge
+(2.5–3 points), FBS beating FCS (92–95%), and overtime (4–6% of games).
+
+- **Matchups:** about 75% conference pairs and 25% random FBS pairs.
+- **Sample sizes:** tuning uses 200 seeded games; accepting a milestone, 1,000.
+
+## GameReport JSON (version 1)
+
+```ts
+type Side = 'home' | 'away'
+
+interface GameReport {
+  version: 1
+  key: string                 // "exh-2026-michigan@ohio-state"
+  seed: number
+  season: number
+  neutral: boolean
+  home: TeamLine
+  away: TeamLine
+  overtimes: number           // 0 when it ended in regulation
+  winner: Side                // no ties in college football
+  team_stats: Record<Side, TeamStats>
+  players: Record<Side, PlayerLines>
+  scoring: ScoringPlay[]
+  drives: Drive[]
+  plays: Play[]
+  injuries: Injury[]
+}
+
+interface TeamLine {
+  key: string; school: string; nickname: string; abbr: string
+  color_primary: string; color_secondary: string
+  level: 'FBS' | 'FCS'
+  score: number
+  periods: number[]           // Q1..Q4, then one entry per overtime
+  offense: string; defense: string   // playbook keys
+}
+
+interface TeamStats {
+  first_downs: number; first_downs_rush: number; first_downs_pass: number; first_downs_penalty: number
+  plays: number; total_yards: number; yards_per_play: number
+  rush_att: number; rush_yds: number; rush_td: number
+  pass_comp: number; pass_att: number; pass_yds: number; pass_td: number; pass_int: number
+  sacked: number; sacked_yds: number
+  third_conv: number; third_att: number; fourth_conv: number; fourth_att: number
+  red_zone_att: number; red_zone_td: number
+  penalties: number; penalty_yds: number
+  fumbles: number; fumbles_lost: number; turnovers: number
+  punts: number; punt_yds: number
+  kick_returns: number; kick_return_yds: number; punt_returns: number; punt_return_yds: number
+  fg_made: number; fg_att: number; xp_made: number; xp_att: number; two_made: number; two_att: number
+  possession_seconds: number
+}
+
+interface PlayerRef { id: number; name: string; pos: string; jersey: number | null }
+
+interface PlayerLines {
+  passing: (PlayerRef & { comp: number; att: number; yds: number; td: number; int: number; sacked: number; long: number; rating: number })[]
+  rushing: (PlayerRef & { car: number; yds: number; td: number; long: number; fum_lost: number })[]
+  receiving: (PlayerRef & { rec: number; tgt: number; yds: number; td: number; long: number })[]
+  defense: (PlayerRef & { tkl: number; solo: number; ast: number; tfl: number; sacks: number; int: number; pd: number; ff: number; fr: number; td: number })[]
+  kicking: (PlayerRef & { fgm: number; fga: number; long: number; xpm: number; xpa: number; pts: number })[]
+  punting: (PlayerRef & { punts: number; yds: number; long: number; in20: number; tb: number })[]
+  returns: (PlayerRef & { kr: number; kr_yds: number; pr: number; pr_yds: number; long: number; td: number })[]
+}
+
+interface ScoringPlay {
+  period: number              // 1-4, then 5 = OT1, 6 = OT2, ...
+  clock: string | null        // "4:12": the clock when the score happened (after the play); null in overtime
+  team: Side
+  kind: 'TD' | 'FG' | 'SAFETY' | 'DEF_2PT' | 'TWO_PT'   // TWO_PT: a good 2-point play from the 3rd overtime
+  text: string                // "Jalen Smith 12 yd pass to Kyle Doe (Mike Lee kick)"
+  home: number; away: number  // the score after it, try included
+}
+
+interface Drive {
+  n: number; team: Side; period: number
+  start_clock: string | null; start: string   // "OSU 25"
+  plays: number; yards: number; seconds: number
+  result: 'TD' | 'FG' | 'MISSED_FG' | 'PUNT' | 'DOWNS' | 'INT' | 'FUMBLE' | 'SAFETY' | 'HALF' | 'GAME' | 'BLOCKED_KICK'
+  points: number
+}
+
+interface Play {
+  n: number; drive: number | null; period: number; clock: string | null
+  offense: Side
+  down: number | null; distance: number | null   // null on kicks and tries
+  ball_on: string                                 // "MICH 34"
+  yardline: number                                // 0-100 from the offense's own goal line
+  kind: 'run' | 'pass' | 'sack' | 'scramble' | 'kneel' | 'spike' | 'punt' | 'kickoff' | 'onside' | 'fg' | 'xp' | 'two_point' | 'penalty' | 'timeout' | 'period_end'
+  text: string                                    // "Jalen Smith pass complete to Kyle Doe for 12 yds to the MICH 46 (Tyler Brown)"
+  yards: number
+  home: number; away: number                      // the score after the play
+  tags: string[]                                  // score, td, turnover, first_down, big, sack, fg, punt, penalty, fourth_down, two_point, safety, blocked, missed, injury
+  call: { formation: string; play: string; front: string; coverage: string; blitz: string } | null   // display names
+  ids: number[]                                   // player ids involved, main actor first
+}
+
+interface Injury {
+  player: PlayerRef; team: Side; period: number; clock: string | null
+  kind: string; weeks: number                     // weeks out; 0 = back next game
+}
+```
+
+- A **`big`** play is a pass of 20+ yards, a run of 15+, or a return of 30+.
+- **`score`** tags every play that changes the score: a TD, a made FG, a safety, a good try, a defensive 2.
+- **`Play.clock`** is the clock at the snap.
+- **`offense` on kicks** (kickoff, onside, punt, FG, try) is the kicking team. `yardline` is measured from its own goal line.
+- **`drive`:**
+  - Kickoffs have none.
+  - Punts, FGs and tries belong to the kicking team's drive. A try isn't counted in its drive's plays or yards.
+  - Timeouts and period ends take the drive in progress, else none.
+- **`call`** holds display names ("Shotgun Trips Right", "Mesh", "4-3 Over", "Cover 3", "Fire Zone"). The command keys M4 sends come from `Game.next_decision()`.
+- **M4** reads the same `plays` (plus the call and ids) to pick highlights and draw plays.
+- **M3** stores team and player lines for every game, and the full report only for the user's games.
+
+## Implementation notes (M2)
+
+How the engine meets this contract, and what M3 and M4 build on.
+
+- **Contract change:** `ScoringPlay.kind` gained `'TWO_PT'`, for a good single 2-point play from the 3rd
+  overtime on (no other kind fits it). The exhibition page shows an unknown kind as itself.
+- **Definitions** (`data/config/football/`): `rules`, `composites` (the depth chart, rotation and the
+  composites every player has), `formations`, `plays`, `defense` (fronts, coverages, blitzes), `modifiers`
+  (concept against coverage, scheme against front, the blitz, the quarterback's alignment), `special_teams`,
+  `penalties`, `injuries`, `coordinators` (situations, sliders' tilts, the 4th-down and 2-point charts, tempo,
+  the clock's decisions, expected points), `tuning` (the calibration knobs), `playbooks/{offense,defense}/`
+  (one file per playbook: M6 adds its eight as files), `playbook_fit` (the AI's default playbooks), `fcs`
+  (generated FCS lineups) and `fast` (the FCS score model). `load_football()` validates and cross-checks them
+  all (a broken reference names itself) and compiles them to plain data.
+- **The snap:** calls (with the game plan's tilts and the coordinators' counters) → personnel and rotation →
+  a pre-snap foul, or the play (`resolve_run`, `resolve_pass`: rush rates and time to pressure, separation on
+  up to three reads, the quarterback's progression and decision, the catch, tackling level by level) → a live
+  foul taken or declined by expected points → the clock, downs, scores, statistics, an injury now and then.
+- **Matchups saturate:** every rating comparison goes through `matchup.edge`, `cap x tanh(diff / cap)` with
+  `tuning.yaml`'s `matchup_cap` (15): within FBS a point is nearly a point, but a mismatch of 30 counts like
+  one of 15, so huge gaps give big wins, not absurd ones.
+- **Garbage time:** a team leading by 35 in the 3rd quarter or 24 in the 4th rests its starters.
+- **FCS lineups** are made at `team.fcs_rating` plus `fcs.yaml`'s `level` (14). M1's FCS ratings average 28
+  below FBS teams'; at face value FBS teams won every game by about 50, against a real 92-95% by about 28.
+  With the offset they win about 93.6% (900 games) by about 31. The team's own rating is unchanged everywhere
+  else, and `play_fast` (FCS against FCS) needs no offset.
+- **Home field** is crowd noise only: a visiting offense's false starts (x2.2), its quarterback's misreads,
+  and its protection (the rush gets a jump on the snap count). That gives about 1.5-2.5 points.
+- **Steppable game** (`engine.game.Game`): `next_decision()` returns `{"kind": "kickoff" | "play" |
+  "fourth" | "try" | "none", "snap", "team", "period", "clock", "score", "timeouts", "down", "distance",
+  "yardline", "ball_on", "suggested", "options", "offense": {"suggested", "top"}, "defense": {"suggested",
+  "top"}}`. Offensive calls carry `play`, `formation` (keys), `play_name`, `formation_name` and `tag`;
+  defensive calls `front`, `coverage`, `blitz` and their names. Commands (plain dicts, logged in
+  `Game.commands` as `(snap number, command)`; `Game.replay(setup, commands)` plays the same game):
+  `{"type": "offense", "play", "formation"?}`, `{"type": "defense", "front"?, "coverage"?, "blitz"?}`,
+  `{"type": "fourth", "choice": "go" | "punt" | "fg"}`, `{"type": "try", "choice": "kick" | "two"}`,
+  `{"type": "kickoff", "choice": "deep" | "onside"}`, `{"type": "timeout", "team": "home" | "away"}`.
+  `apply()` raises `ValueError` for a command naming nothing the game knows; a command that doesn't fit the
+  next snap when it comes is ignored. The call stream draws 19 uniforms every snap whether or not a command
+  overrides the AI.
+- **Golden values:** `backend/tests/engine/engine_golden.json`, one game on the generated world. After an
+  intended change to how games play, refresh them from `backend/` with
+  `CFBCOACH_REFRESH_GOLDEN=1 .venv/bin/pytest tests/engine/test_engine_determinism.py`.
+- **Commands:** `cfbcoach play-game HOME AWAY [--seed N] [--neutral] [--json] [--world PATH]`,
+  `cfbcoach bench [--games N] [--world PATH]` and `cfbcoach calibrate [--games 200] [--seed 1] [--fcs N]
+  [--world PATH] [--strict]` (which writes `data/reports/calibration-<games>.md`).
+- **Calibration** (1,000 FBS games on the real world, seed 1): points 25.93, plays 67.21, yards per play 5.49,
+  pass attempts 31.42, completion 62.31%, yards per rush 4.24, sacks 2.05, giveaways 1.18, penalties 6.32,
+  3rd downs 37.82%, 4th-down attempts 1.89, field goals 77.15%, seconds per play 26.78: all in band.
+  Margin SD 16.07, overtime 4.0%; the better-rated team wins 53% at a 0-2 gap, 65% at 2-4, 75% at 4-7, 91% at
+  7-10 and 97% at 10+.
+- **Speed** (the Mac, real world, teams loaded once): about 5.0 ms a game, 28-30 µs a snap. Roughly 45% is
+  resolving snaps (a pass about 14 µs, a run about 8), 20% the coordinators' calls, 15% lineups and rotation
+  and 20% bookkeeping (statistics, the log and its text, penalties, the clock). Composites are cached per
+  player and ratings, call tables per playbook, plan and situation, and resolved defensive calls once each.

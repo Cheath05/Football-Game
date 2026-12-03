@@ -1,0 +1,76 @@
+# Team management (M6): coaching staffs, the weekly practice focus, and morale and chemistry.
+# Money is in US cents a year (M8 deepens it).
+
+staff:
+  # The roles, the skill each is chosen and paid for, and its pay range (best coach at the
+  # richest program to the cheapest). HC: the user, or the AI's head coach.
+  roles:
+    HC:  {name: Head coach, skill: play_calling, salary: [80000000, 1000000000]}
+    OC:  {name: Offensive coordinator, skill: play_calling, salary: [25000000, 250000000]}
+    DC:  {name: Defensive coordinator, skill: play_calling, salary: [25000000, 250000000]}
+    STC: {name: Special teams coordinator, skill: play_calling, salary: [12000000, 80000000]}
+    QB:  {name: Quarterbacks coach, skill: development, salary: [10000000, 90000000]}
+    RB:  {name: Running backs coach, skill: development, salary: [8000000, 60000000]}
+    WR:  {name: Wide receivers coach, skill: development, salary: [8000000, 70000000]}
+    TE:  {name: Tight ends coach, skill: development, salary: [8000000, 50000000]}
+    OL:  {name: Offensive line coach, skill: development, salary: [10000000, 90000000]}
+    DL:  {name: Defensive line coach, skill: development, salary: [10000000, 90000000]}
+    LB:  {name: Linebackers coach, skill: development, salary: [8000000, 60000000]}
+    DB:  {name: Defensive backs coach, skill: development, salary: [8000000, 70000000]}
+    RC:  {name: Recruiting coordinator, skill: recruiting, salary: [8000000, 60000000]}
+    SC:  {name: Strength coach, skill: development, salary: [8000000, 70000000]}
+  # Which position coach develops which players (the strength coach helps everyone a little).
+  groups: {QB: [QB], RB: [RB, FB], WR: [WR], TE: [TE], OL: [OT, OG, C], DL: [EDGE, DT],
+           LB: [LB], DB: [CB, S], STC: [K, P, LS]}
+  # A new coach's ratings: around base + per_prestige x his program's prestige, his role's skill
+  # boosted; free agents rate as a program of free_agent_prestige.
+  ratings: {base: 40, per_prestige: 0.35, sd: 8, skill_boost: 8, low: 25, high: 95}
+  free_agent_prestige: 40
+  free_agents: 160               # the pool kept between seasons
+  age: [30, 66]
+  contract_years: [1, 5]
+  budget_margin: 0.10            # a team's staff budget: what its staff costs plus this share
+  development_per_point: 0.012   # a position coach's development above 60 adds this to growth
+  strength_per_point: 0.004      # the strength coach's, for every position
+  scheme_preference: 0.6         # how much a coordinator's favourite playbook counts (z-score)
+  carousel:
+    retire_age: 62
+    retire_chance: 0.12          # a year, for every year past retire_age (and at it)
+    fire_win_pct: 0.42           # AI head coaches below this are at risk...
+    fire_chance: 0.6             # ...and fired this often
+    coordinator_leave_chance: 0.08
+    poach_rating: 74             # coordinators this good are head-coaching candidates
+    poach_chance: 0.5            # a candidate takes an open head job this often
+
+# The user's weekly practice focus. oc/dc/st add to the coordinators' play-calling for the
+# week's game (how well calls are chosen: never ability); development multiplies the young
+# players' development points; injury multiplies the chance of a practice injury and in-game
+# injury weeks are scaled by recovery.
+practice:
+  default: balanced
+  options:
+    balanced:      {name: Balanced, oc: 0, dc: 0, st: 0, development: 1.0, injury: 1.0, recovery: 1.0}
+    offense:       {name: Offense, oc: 3, dc: -1, st: 0, development: 0.8, injury: 1.2, recovery: 1.0}
+    defense:       {name: Defense, oc: -1, dc: 3, st: 0, development: 0.8, injury: 1.2, recovery: 1.0}
+    special_teams: {name: Special teams, oc: 0, dc: 0, st: 6, development: 0.8, injury: 0.9, recovery: 1.0}
+    development:   {name: Develop young players, oc: -2, dc: -2, st: -1, development: 2.5, injury: 1.0, recovery: 1.0}
+    conditioning:  {name: Conditioning, oc: -1, dc: -1, st: 0, development: 0.6, injury: 0.5, recovery: 0.75}
+    game_prep:     {name: Game prep, oc: 4, dc: 4, st: 2, development: 0.5, injury: 1.3, recovery: 1.0}
+  young_years: 2                 # players in their first years get development points
+  points_per_week: 1.0           # before the focus's multiplier
+  points_per_overall: 12         # development points for an overall point
+  practice_injury_chance: 0.03   # a week, before the focus's multiplier
+  practice_injury_weeks: [1, 3]
+
+# Morale (0-100) moves every regular-season week: winning, playing time against what a player
+# expects (stars want to start), and the head coach's discipline; it drifts back toward start.
+# Chemistry (0-100) is the share of last season's starters who returned.
+morale:
+  start: 70
+  win: 2.0
+  loss: -2.5
+  starter: 1.0                   # starting, as he expects
+  benched: -3.0                  # one of his position's best on the team, but not starting
+  coach_per_point: 0.03          # the head coach's discipline above 60
+  drift: 0.08                    # back toward start, a week
+  chemistry_new: 60              # a new career's chemistry

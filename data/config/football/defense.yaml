@@ -1,0 +1,184 @@
+# Defensive fronts, coverages and blitzes. A defensive call is one of each (coordinator.py picks
+# them from the defense's playbook); the call's personnel comes from the front's package.
+#
+# Roles name the eleven by job: E1 E2 the edges (E2 on the side runs go to), T1 T2 T3 the
+# interior linemen, M W S the Mike, Will and Sam linebackers, NB and DB the nickel and dime
+# backs, C1 C2 the corners (C1 on the left, over X), FS SS the safeties.
+#
+# A front lists its eleven as [role, position, depth spot, lane]: the lane is where a rusher
+# rushes from (edge or int, interior), or cover for players who start in coverage. `box` is how many
+# are in the run box before the coverage rolls a safety down (`fit` scores a call against runs
+# and passes for the defensive coordinator's counters).
+
+fronts:
+  - key: 4-3-over
+    name: 4-3 Over
+    package: base
+    box: 7
+    fit: {run: 0.55, pass: 0.4}
+    slots: [[E1, EDGE, 0, edge], [T1, DT, 0, int], [T2, DT, 1, int], [E2, EDGE, 1, edge],
+            [S, LB, 2, cover], [M, LB, 0, cover], [W, LB, 1, cover],
+            [C1, CB, 0, cover], [C2, CB, 1, cover], [FS, S, 0, cover], [SS, S, 1, cover]]
+  - key: 4-3-under
+    name: 4-3 Under
+    package: base
+    box: 7
+    fit: {run: 0.6, pass: 0.35}
+    slots: [[E1, EDGE, 0, edge], [T1, DT, 0, int], [T2, DT, 1, int], [E2, EDGE, 1, edge],
+            [S, LB, 2, cover], [M, LB, 0, cover], [W, LB, 1, cover],
+            [C1, CB, 0, cover], [C2, CB, 1, cover], [FS, S, 0, cover], [SS, S, 1, cover]]
+  - key: 3-4-okie
+    name: 3-4 Okie
+    package: base
+    box: 7
+    fit: {run: 0.5, pass: 0.45}
+    slots: [[E1, EDGE, 0, edge], [T1, DT, 0, int], [T2, DT, 1, int], [T3, DT, 2, int],
+            [S, EDGE, 1, cover], [M, LB, 0, cover], [W, LB, 1, cover],
+            [C1, CB, 0, cover], [C2, CB, 1, cover], [FS, S, 0, cover], [SS, S, 1, cover]]
+  - key: nickel-4-2-5
+    name: Nickel 4-2-5
+    package: nickel
+    box: 6
+    fit: {run: 0.4, pass: 0.6}
+    slots: [[E1, EDGE, 0, edge], [T1, DT, 0, int], [T2, DT, 1, int], [E2, EDGE, 1, edge],
+            [M, LB, 0, cover], [W, LB, 1, cover], [NB, CB, 2, cover],
+            [C1, CB, 0, cover], [C2, CB, 1, cover], [FS, S, 0, cover], [SS, S, 1, cover]]
+  - key: tite-3-3-5
+    name: 3-3-5 Tite
+    package: nickel
+    box: 6
+    fit: {run: 0.5, pass: 0.55}
+    slots: [[T1, EDGE, 0, int], [T2, DT, 0, int], [T3, EDGE, 1, int],
+            [S, LB, 2, cover], [M, LB, 0, cover], [W, LB, 1, cover], [NB, S, 2, cover],
+            [C1, CB, 0, cover], [C2, CB, 1, cover], [FS, S, 0, cover], [SS, S, 1, cover]]
+  - key: dime-4-1-6
+    name: Dime 4-1-6
+    package: dime
+    box: 5
+    fit: {run: 0.25, pass: 0.75}
+    slots: [[E1, EDGE, 0, edge], [T1, DT, 0, int], [T2, DT, 1, int], [E2, EDGE, 1, edge],
+            [M, LB, 0, cover], [NB, CB, 2, cover], [DB, CB, 3, cover],
+            [C1, CB, 0, cover], [C2, CB, 1, cover], [FS, S, 0, cover], [SS, S, 1, cover]]
+  - key: goal-line-5-3
+    name: Goal Line 5-3
+    package: goal_line
+    box: 8
+    fit: {run: 0.8, pass: 0.2}
+    slots: [[E1, EDGE, 0, edge], [T1, DT, 0, int], [T2, DT, 1, int], [T3, DT, 2, int],
+            [E2, EDGE, 1, edge], [M, LB, 0, cover], [W, LB, 1, cover], [S, LB, 2, cover],
+            [C1, CB, 0, cover], [C2, CB, 1, cover], [SS, S, 0, cover]]
+
+# Coverages. `kind` is man or zone; `shell` the safeties' look before the snap (zero, single or
+# two high), which the offense's coordinator tracks; `rotate` how many safeties come down into the
+# run box. Man coverages say who takes each skill spot (`man`: the first of each list that isn't
+# rushing) and how much deep help there is over the top (`deep_help`, taken off a deep route's
+# separation). Zone coverages say who has each zone, left and right of the ball (`zones`: X, Y and
+# the back's routes are on the left; Z and the slot on the right), and where the soft spots are
+# (`soft`, added to the separation of a route caught there).
+
+coverages:
+  - key: cover-0
+    name: Cover 0
+    kind: man
+    shell: zero
+    rotate: 2
+    deep_help: -0.3
+    fit: {run: 0.75, pass: 0.25, deep: 0.0}
+    man: {X: [C1], Z: [C2], SLOT: [NB, FS, S, W], Y: [FS, SS, S, M], RB: [M, W, S]}
+  - key: cover-1
+    name: Cover 1
+    kind: man
+    shell: single
+    rotate: 1
+    deep_help: 0.3
+    fit: {run: 0.6, pass: 0.5, deep: 0.5}
+    man: {X: [C1], Z: [C2], SLOT: [NB, SS, S, W], Y: [SS, S, M, W], RB: [W, M, S]}
+  - key: cover-2-man
+    name: 2-Man
+    kind: man
+    shell: two
+    rotate: 0
+    deep_help: 0.55
+    fit: {run: 0.35, pass: 0.65, deep: 0.75}
+    man: {X: [C1], Z: [C2], SLOT: [NB, S, W, M], Y: [M, W, S, SS], RB: [W, M, S]}
+  - key: cover-2
+    name: Cover 2
+    kind: zone
+    shell: two
+    rotate: 0
+    fit: {run: 0.4, pass: 0.55, deep: 0.55}
+    zones:
+      deep_out: [[FS], [SS]]
+      deep_mid: [[FS], [SS]]
+      mid_out: [[FS, C1], [SS, C2]]
+      mid_in: [[M, W], [W, M, S]]
+      short_out: [[C1], [C2]]
+      short_in: [[S, M, W], [NB, W, M]]
+    soft: {mid_out: 0.35, deep_mid: 0.3, short_out: -0.2}
+  - key: cover-3
+    name: Cover 3
+    kind: zone
+    shell: single
+    rotate: 1
+    fit: {run: 0.6, pass: 0.5, deep: 0.6}
+    zones:
+      deep_out: [[C1], [C2]]
+      deep_mid: [[FS], [FS]]
+      mid_out: [[S, SS, W], [NB, SS, S, W]]
+      mid_in: [[M, W], [W, M]]
+      short_out: [[S, SS, W], [NB, SS, S, W]]
+      short_in: [[M, W], [W, M]]
+    soft: {short_out: 0.25, mid_out: 0.1, deep_mid: 0.05}
+  - key: cover-4
+    name: Cover 4
+    kind: zone
+    shell: two
+    rotate: 0
+    fit: {run: 0.5, pass: 0.55, deep: 0.8}
+    zones:
+      deep_out: [[C1], [C2]]
+      deep_mid: [[FS], [SS]]
+      mid_out: [[C1], [C2]]
+      mid_in: [[FS, M], [SS, W]]
+      short_out: [[S, W, M], [NB, W, S]]
+      short_in: [[M, W], [W, M]]
+    soft: {short_out: 0.3, short_in: 0.1, deep_out: -0.1, deep_mid: -0.15}
+  - key: cover-6
+    name: Cover 6
+    kind: zone
+    shell: two
+    rotate: 0
+    fit: {run: 0.45, pass: 0.55, deep: 0.7}
+    zones:
+      deep_out: [[FS], [C2]]
+      deep_mid: [[FS], [SS]]
+      mid_out: [[FS, C1], [C2]]
+      mid_in: [[M, W], [SS, W]]
+      short_out: [[C1], [NB, S, W]]
+      short_in: [[M, W], [W, M]]
+    soft: {mid_out: 0.15, short_out: 0.1}
+
+# Blitzes: who rushes besides the front's rushers (`rush`: for each blitzer the first role on the
+# field that isn't already rushing) and which rushers drop into coverage instead (`drop`).
+# `coverages` lists the coverages a blitz goes with (all of them when left out).
+
+blitzes:
+  - {key: none, name: Four-Man Rush, fit: {run: 0.0, pass: 0.0}}
+  - {key: mike, name: Mike Blitz, rush: [[M, W]], fit: {run: 0.15, pass: 0.1},
+     coverages: [cover-1, cover-2-man, cover-3, cover-4, cover-6, cover-2]}
+  - {key: will, name: Will Blitz, rush: [[W, M]], fit: {run: 0.15, pass: 0.1},
+     coverages: [cover-1, cover-3, cover-2-man, cover-4]}
+  - {key: double-a, name: Double A-Gap, rush: [[M], [W, S]], fit: {run: 0.2, pass: 0.15},
+     coverages: [cover-1, cover-0, cover-3]}
+  - {key: nickel, name: Nickel Blitz, rush: [[NB, S, SS]], fit: {run: 0.1, pass: 0.15},
+     coverages: [cover-1, cover-3, cover-2-man]}
+  - {key: safety, name: Safety Blitz, rush: [[SS]], fit: {run: 0.2, pass: 0.1},
+     coverages: [cover-1, cover-3]}
+  - {key: corner, name: Corner Blitz, rush: [[C2]], fit: {run: 0.05, pass: 0.2},
+     coverages: [cover-3, cover-1]}
+  - {key: fire-zone, name: Fire Zone, rush: [[W, M], [NB, S, SS]], drop: [[E2, E1, T3]],
+     fit: {run: 0.15, pass: 0.2}, coverages: [cover-3]}
+  - {key: sim, name: Sim Pressure, rush: [[M, W]], drop: [[T2, T1]], fit: {run: 0.05, pass: 0.15},
+     coverages: [cover-3, cover-4, cover-6]}
+  - {key: zero, name: Zero Blitz, rush: [[M], [W, S], [SS, NB]], fit: {run: 0.3, pass: 0.1},
+     coverages: [cover-0]}

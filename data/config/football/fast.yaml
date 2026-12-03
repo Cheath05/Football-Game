@@ -1,0 +1,15 @@
+# The score model for FCS against FCS (engine/fast.py; and M3's safety valve for conferences the
+# user doesn't follow). Each team gets about `possessions` possessions, spread over the quarters;
+# each ends in a touchdown, a field goal, a safety for the other side, or nothing, with chances
+# that move with the rating difference (log-odds per 10 points) and the home edge.
+possessions: 12
+spread: 1               # possessions vary by up to this either way
+td: 0.27                # an even matchup's chance of a touchdown on a possession
+fg: 0.13                # ...a field goal
+safety: 0.004           # ...a safety for the defense
+per_10: 0.6             # log-odds per 10 points of rating difference
+home: 2.5               # the home team's edge, in rating points
+xp: 0.94
+two_point_try: 0.05     # after a touchdown, going for two this often
+two_point: 0.45         # converted this often
+overtime: {td: 0.42, fg: 0.3, two: 0.45}   # an overtime possession (a 2-point play from the 3rd)

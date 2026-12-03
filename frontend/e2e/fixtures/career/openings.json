@@ -1,0 +1,64 @@
+{
+  "openings": [
+    {
+      "key": "umass",
+      "school": "UMass",
+      "abbr": "UMASS",
+      "nickname": "Minutemen",
+      "color_primary": "#881c1c",
+      "color_secondary": "#ffffff",
+      "level": "FBS",
+      "conference": "MAC",
+      "overall": 73,
+      "prestige": 15
+    },
+    {
+      "key": "charlotte",
+      "school": "Charlotte",
+      "abbr": "CLT",
+      "nickname": "49ers",
+      "color_primary": "#00703c",
+      "color_secondary": "#a49665",
+      "level": "FBS",
+      "conference": "American",
+      "overall": 74,
+      "prestige": 20
+    },
+    {
+      "key": "kent-state",
+      "school": "Kent State",
+      "abbr": "KENT",
+      "nickname": "Golden Flashes",
+      "color_primary": "#002664",
+      "color_secondary": "#eaab00",
+      "level": "FBS",
+      "conference": "MAC",
+      "overall": 74,
+      "prestige": 20
+    },
+    {
+      "key": "sacramento-state",
+      "school": "Sacramento State",
+      "abbr": "SAC",
+      "nickname": "Hornets",
+      "color_primary": "#043927",
+      "color_secondary": "#c4b581",
+      "level": "FBS",
+      "conference": "MAC",
+      "overall": 74,
+      "prestige": 20
+    },
+    {
+      "key": "ul-monroe",
+      "school": "UL Monroe",
+      "abbr": "ULM",
+      "nickname": "Warhawks",
+      "color_primary": "#800029",
+      "color_secondary": "#ffb81c",
+      "level": "FBS",
+      "conference": "Sun Belt",
+      "overall": 74,
+      "prestige": 20
+    }
+  ]
+}

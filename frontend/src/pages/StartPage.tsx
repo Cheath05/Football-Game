@@ -7,14 +7,12 @@ import { useState } from 'react'
 import { errorText, unreachable } from '../api/client'
 import { useDeleteSave, useGame, useLoadSave, useSaves, useWorld } from '../api/hooks'
 import type { Milestone, MilestoneStatus, SaveSlot } from '../api/types'
+import NewCareer from '../components/NewCareer'
 import { Crest } from '../components/PhoneNav'
 import VersionTag from '../components/VersionTag'
 import { careerAbbr, careerDetail, careerName, careerSchool } from '../lib/career'
 import { longDate, recently } from '../lib/format'
 import { count, ratingsSource } from '../lib/players'
-
-// The milestone that brings new careers. Until then every slot is empty.
-const CAREERS_ARRIVE = 'M3'
 
 // The first screen: the game's name, the three career slots, the world careers start from, and
 // the roadmap of what is built and what is coming. Also shown at /start with a career loaded, with
@@ -125,6 +123,8 @@ function Careers({ offline, onLoaded }: { offline: boolean; onLoaded: () => void
   const deleteSave = useDeleteSave()
   // The save waiting for the player to confirm its deletion.
   const [deleting, setDeleting] = useState<SaveSlot | null>(null)
+  // The empty slot a new career is being set up in.
+  const [starting, setStarting] = useState<number | null>(null)
   const ignore = () => undefined
   // Go home once a career is loaded. Awaited on the mutation itself rather than through mutate's
   // onSuccess, which TanStack Query drops if this page unmounts first; errors show from its state.
@@ -156,9 +156,11 @@ function Careers({ offline, onLoaded }: { offline: boolean; onLoaded: () => void
                   deleteSave.reset() // a new window, without an earlier attempt's error
                   setDeleting(slot)
                 }}
+                onNew={() => setStarting(slot.slot)}
               />
             ))}
       </SimpleGrid>
+      <NewCareer slot={starting} onClose={() => setStarting(null)} onStarted={onLoaded} />
       {loadSave.error && (
         <Alert color="red" variant="light">
           {errorText(loadSave.error)}
@@ -196,13 +198,14 @@ function Careers({ offline, onLoaded }: { offline: boolean; onLoaded: () => void
   )
 }
 
-function SlotCard({ slot, loading, loadingAutosave, busy, onLoad, onDelete }: {
+function SlotCard({ slot, loading, loadingAutosave, busy, onLoad, onDelete, onNew }: {
   slot: SaveSlot
   loading: boolean
   loadingAutosave: boolean
   busy: boolean
   onLoad: (autosave: boolean) => void
   onDelete: () => void
+  onNew: () => void
 }) {
   const label = `Slot ${slot.slot}`
   if (!slot.has_save && !slot.has_autosave) {
@@ -217,10 +220,13 @@ function SlotCard({ slot, loading, loadingAutosave, busy, onLoad, onDelete }: {
               Empty
             </Text>
             <Text size="sm" c="dimmed" mt={2}>
-              Starting a career arrives in {CAREERS_ARRIVE}
+              No career in this slot yet
             </Text>
           </div>
         </Group>
+        <Button size="md" variant="light" mt="auto" disabled={busy} onClick={onNew} aria-label={`New career in slot ${slot.slot}`}>
+          New career
+        </Button>
       </Card>
     )
   }
@@ -299,7 +305,7 @@ function TrashIcon() {
 }
 
 /** The world every career starts from: built or not, where its ratings come from, how many teams
- * and players it has, and the way in to browse them. */
+ * and players it has, and the ways in: browse its teams, or play an exhibition between any two. */
 function World({ offline }: { offline: boolean }) {
   const world = useWorld()
   const game = useGame()
@@ -353,9 +359,14 @@ function World({ offline }: { offline: boolean }) {
                 <Text size="sm" c="dark.1">
                   Every new career starts from this world, on {longDate(game.data.career_start)}.
                 </Text>
-                <Button size="md" className="cc-world-browse" onClick={() => void navigate({ to: '/world' })} rightSection={<ArrowGlyph />}>
-                  Browse teams
-                </Button>
+                <div className="cc-world-actions">
+                  <Button size="md" className="cc-world-browse" onClick={() => void navigate({ to: '/world' })} rightSection={<ArrowGlyph />}>
+                    Browse teams
+                  </Button>
+                  <Button size="md" variant="default" className="cc-world-browse" onClick={() => void navigate({ to: '/exhibition' })} leftSection={<FootballGlyph />}>
+                    Exhibition game
+                  </Button>
+                </div>
               </>
             ) : (
               <>
@@ -394,6 +405,16 @@ function ArrowGlyph() {
   return (
     <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
       <path d="M5 12h13M13 6.5l5.5 5.5-5.5 5.5" />
+    </svg>
+  )
+}
+
+/** A football, laces up (the menu's exhibition icon). */
+function FootballGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4.7 19.3C3.9 14.5 5.1 11.1 8.1 8.1S14.5 3.9 19.3 4.7C20.1 9.5 18.9 12.9 15.9 15.9S9.5 20.1 4.7 19.3Z" />
+      <path d="m10 14 4-4M10.3 12.3l1.4 1.4M11.3 11.3l1.4 1.4M12.3 10.3l1.4 1.4" />
     </svg>
   )
 }

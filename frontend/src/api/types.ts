@@ -68,6 +68,7 @@ export interface TeamSummary {
   rating: TeamRating | null
   fcs_rating: number | null
   players: number
+  prestige?: number // 1–100, when the server sends it (a new career's school list shows it)
 }
 
 export interface Conference {
@@ -189,4 +190,616 @@ export interface Career {
 /** What the server answers when it has done what was asked. */
 export interface Ok {
   ok: true
+}
+
+// Exhibition games (M2): any two teams, played on the spot. The report is the engine's GameReport
+// JSON (docs/ENGINE.md, version 1), exactly as the engine makes it.
+
+/** POST /api/exhibition. A playbook left out is the team's own; with no seed the server picks one. */
+export interface ExhibitionRequest {
+  home: string // a team's key
+  away: string
+  neutral?: boolean
+  seed?: number
+  home_offense?: string // playbook keys (GET /api/playbooks)
+  home_defense?: string
+  away_offense?: string
+  away_defense?: string
+}
+
+export interface Playbook {
+  key: string
+  name: string
+  summary: string
+}
+
+/** GET /api/playbooks */
+export interface PlaybookCatalog {
+  offense: Playbook[]
+  defense: Playbook[]
+}
+
+export type Side = 'home' | 'away'
+
+export interface GameReport {
+  version: 1
+  key: string // "exh-2026-michigan@ohio-state"
+  seed: number
+  season: number
+  neutral: boolean
+  home: TeamLine
+  away: TeamLine
+  overtimes: number // 0 when it ended in regulation
+  winner: Side // no ties in college football
+  team_stats: Record<Side, TeamStats>
+  players: Record<Side, PlayerLines>
+  scoring: ScoringPlay[]
+  drives: Drive[]
+  plays: Play[]
+  injuries: Injury[]
+}
+
+export interface TeamLine {
+  key: string
+  school: string
+  nickname: string
+  abbr: string
+  color_primary: string
+  color_secondary: string
+  level: Level
+  score: number
+  periods: number[] // Q1..Q4, then one entry per overtime
+  offense: string // playbook keys
+  defense: string
+}
+
+export interface TeamStats {
+  first_downs: number
+  first_downs_rush: number
+  first_downs_pass: number
+  first_downs_penalty: number
+  plays: number
+  total_yards: number
+  yards_per_play: number
+  rush_att: number
+  rush_yds: number
+  rush_td: number
+  pass_comp: number
+  pass_att: number
+  pass_yds: number
+  pass_td: number
+  pass_int: number
+  sacked: number
+  sacked_yds: number
+  third_conv: number
+  third_att: number
+  fourth_conv: number
+  fourth_att: number
+  red_zone_att: number
+  red_zone_td: number
+  penalties: number
+  penalty_yds: number
+  fumbles: number
+  fumbles_lost: number
+  turnovers: number
+  punts: number
+  punt_yds: number
+  kick_returns: number
+  kick_return_yds: number
+  punt_returns: number
+  punt_return_yds: number
+  fg_made: number
+  fg_att: number
+  xp_made: number
+  xp_att: number
+  two_made: number
+  two_att: number
+  possession_seconds: number
+}
+
+/** A player in a game's report. FCS players have negative ids: they're generated for the game and
+ * have no page. */
+export interface PlayerRef {
+  id: number
+  name: string
+  pos: string
+  jersey: number | null
+}
+
+export type PassingLine = PlayerRef & { comp: number; att: number; yds: number; td: number; int: number; sacked: number; long: number; rating: number }
+export type RushingLine = PlayerRef & { car: number; yds: number; td: number; long: number; fum_lost: number }
+export type ReceivingLine = PlayerRef & { rec: number; tgt: number; yds: number; td: number; long: number }
+export type DefenseLine = PlayerRef & { tkl: number; solo: number; ast: number; tfl: number; sacks: number; int: number; pd: number; ff: number; fr: number; td: number }
+export type KickingLine = PlayerRef & { fgm: number; fga: number; long: number; xpm: number; xpa: number; pts: number }
+export type PuntingLine = PlayerRef & { punts: number; yds: number; long: number; in20: number; tb: number }
+export type ReturnLine = PlayerRef & { kr: number; kr_yds: number; pr: number; pr_yds: number; long: number; td: number }
+
+export interface PlayerLines {
+  passing: PassingLine[]
+  rushing: RushingLine[]
+  receiving: ReceivingLine[]
+  defense: DefenseLine[]
+  kicking: KickingLine[]
+  punting: PuntingLine[]
+  returns: ReturnLine[]
+}
+
+export interface ScoringPlay {
+  period: number // 1-4, then 5 = OT1, 6 = OT2, ...
+  clock: string | null // "4:12"; null in overtime
+  team: Side
+  kind: 'TD' | 'FG' | 'SAFETY' | 'DEF_2PT'
+  text: string // "Jalen Smith 12 yd pass to Kyle Doe (Mike Lee kick)"
+  home: number // the score after it, try included
+  away: number
+}
+
+export type DriveResult = 'TD' | 'FG' | 'MISSED_FG' | 'PUNT' | 'DOWNS' | 'INT' | 'FUMBLE' | 'SAFETY' | 'HALF' | 'GAME' | 'BLOCKED_KICK'
+
+export interface Drive {
+  n: number
+  team: Side
+  period: number
+  start_clock: string | null
+  start: string // "OSU 25"
+  plays: number
+  yards: number
+  seconds: number
+  result: DriveResult
+  points: number
+}
+
+export type PlayKind =
+  | 'run'
+  | 'pass'
+  | 'sack'
+  | 'scramble'
+  | 'kneel'
+  | 'spike'
+  | 'punt'
+  | 'kickoff'
+  | 'onside'
+  | 'fg'
+  | 'xp'
+  | 'two_point'
+  | 'penalty'
+  | 'timeout'
+  | 'period_end'
+
+export interface PlayCall {
+  formation: string
+  play: string
+  front: string
+  coverage: string
+  blitz: string
+}
+
+export interface Play {
+  n: number
+  drive: number | null
+  period: number
+  clock: string | null
+  offense: Side
+  down: number | null // null on kicks and tries
+  distance: number | null
+  ball_on: string // "MICH 34"
+  yardline: number // 0-100 from the offense's own goal line
+  kind: PlayKind
+  text: string // "Jalen Smith pass complete to Kyle Doe for 12 yds to the MICH 46 (Tyler Brown)"
+  yards: number
+  home: number // the score after the play
+  away: number
+  tags: string[] // td, turnover, first_down, big, sack, fg, punt, penalty, fourth_down, two_point, safety, blocked, missed, injury
+  call: PlayCall | null
+  ids: number[] // player ids involved, main actor first
+}
+
+export interface Injury {
+  player: PlayerRef
+  team: Side
+  period: number
+  clock: string | null
+  kind: string
+  weeks: number // weeks out; 0 = back next game
+}
+
+// Careers and seasons (M3): docs/SEASON.md. Every route needs a loaded career (else a 409).
+
+export type CareerMode = 'classic' | 'coach'
+export type CareerPhase = 'preseason' | 'regular' | 'postseason' | 'offseason'
+export type CfpFormat = 'auto' | '12' | '24'
+
+/** The career's state: the save's `career` meta row. */
+export interface CareerMeta {
+  mode: CareerMode
+  team: string // team key: "ohio-state"
+  school: string
+  abbr: string
+  coach: string // "Pat Smith"
+  season: number // 2026
+  game_date: string // ISO date: the career's today
+  phase: CareerPhase
+  week: number | null // the next week to be played (0-based like the calendar); null outside the season
+  record: string // the user's team: "7-2 (4-2)"
+  seed: number
+  settings: CareerSettings
+}
+
+/** GET and PUT /api/settings */
+export interface CareerSettings {
+  cfp_format: CfpFormat
+}
+
+/** POST /api/career/new. Classic names the team; a coach career names one of the openings. */
+export interface NewCareerRequest {
+  slot: number // 1-3
+  mode: CareerMode
+  team: string | null
+  coach: string
+  opening?: string
+}
+
+export interface TeamBrief {
+  key: string
+  school: string
+  abbr: string
+  nickname: string
+  color_primary: string
+  color_secondary: string
+  level: Level
+  conference: string
+  overall: number | null
+  prestige: number
+}
+
+/** GET /api/career/openings: coach mode's jobs, about five low-prestige FBS programs. */
+export interface Openings {
+  openings: TeamBrief[]
+}
+
+/** A team with its AP rank (null: unranked) and record ("7-2"). */
+export interface RankedTeam extends TeamBrief {
+  rank: number | null
+  record: string
+}
+
+export type GameTeam = RankedTeam & { score: number | null }
+
+/** A game in a list: a schedule, a scoreboard, the dashboard. */
+export interface GameLine {
+  game_id: number
+  season: number
+  week: number
+  date: string // ISO date
+  kind: string // regular (M5: title, bowl, cfp, fcs_playoff)
+  name: string | null // a rivalry's or a bowl's name
+  neutral: boolean
+  conference_game: boolean
+  status: 'scheduled' | 'final'
+  home: GameTeam
+  away: GameTeam
+  overtimes: number
+}
+
+export type AdvanceTo = 'week' | 'next_event' | 'user_game' | 'regular_season_end' | 'postseason_end' | 'season_end' | 'next_season'
+
+/** POST /api/career/advance: what was played, the user's results, and what happened. */
+export interface AdvanceOut {
+  date: string
+  phase: string
+  week: number | null
+  weeks_played: number[]
+  user_games: GameLine[]
+  headlines: string[] // newest last
+}
+
+export interface NewsItem {
+  date: string
+  kind: string
+  headline: string
+  body: string
+}
+
+export interface StandingsRow {
+  team: RankedTeam
+  conf_w: number
+  conf_l: number
+  w: number
+  l: number
+  pf: number
+  pa: number
+  streak: string // "W3"
+  division?: string | null // Sun Belt and SWAC: rows run division by division (M5)
+}
+
+export interface StandingsTable {
+  conference: string // key
+  name: string
+  rows: StandingsRow[]
+}
+
+/** GET /api/standings */
+export interface StandingsOut {
+  season: number
+  tables: StandingsTable[]
+}
+
+/** GET /api/dashboard */
+export interface DashboardOut {
+  career: CareerMeta
+  team: RankedTeam & { conference_record: string; ranks: { ap: number | null; coaches: number | null; cfp: number | null } }
+  next_game: GameLine | null
+  last_game: GameLine | null
+  top25: RankedTeam[] // the latest AP poll, all 25
+  standings: StandingsTable // the user's conference
+  news: NewsItem[] // newest first, 10
+}
+
+/** GET /api/schedule: a team's season. Bye weeks have no line. */
+export interface ScheduleOut {
+  team: RankedTeam
+  season: number
+  games: GameLine[]
+}
+
+export interface ScoreboardWeek {
+  week: number
+  label: string // "Week 5"
+  date: string
+  played: boolean
+}
+
+/** GET /api/scoreboard: a week's games, FBS first, top-25 matchups first. */
+export interface ScoreboardOut {
+  season: number
+  week: number
+  weeks: ScoreboardWeek[]
+  games: GameLine[]
+}
+
+export type PollKind = 'ap' | 'coaches' | 'cfp'
+
+export interface RankingRow {
+  rank: number
+  team: RankedTeam
+  points: number | null
+  first_place: number | null
+  previous: number | null // last week's rank; null: unranked then
+}
+
+/** GET /api/rankings */
+export interface RankingsOut {
+  season: number
+  week: number
+  poll: PollKind
+  weeks: number[] // the weeks this poll has
+  week_labels?: Record<string, string> // "Preseason", "Week 5", "Final" (M5)
+  rows: RankingRow[]
+  others: { team: TeamBrief; points: number }[] // others receiving votes
+}
+
+// Watching a game live (M4): docs/LIVE.md. A WebSocket at /api/live/{live_id}/ws, JSON messages.
+
+/** POST /api/live: the user's next career game, an exhibition (coaching a side, or just watching), or
+ * a stored game again. */
+export type LiveStartRequest =
+  | { game_id: number }
+  | { exhibition: ExhibitionRequest; user_side: Side | null }
+  | { replay: number }
+
+export interface LiveStartOut {
+  live_id: string
+}
+
+export type LiveMode = 'full' | 'highlights' | 'scores'
+export type Caller = 'ai' | 'user'
+export type LiveNeed = 'offense' | 'defense' | 'fourth' | 'try' | 'kickoff'
+
+/** A team as the live game names it: ENGINE.md's TeamLine without the score and periods. */
+export type LiveTeam = Omit<TeamLine, 'score' | 'periods'>
+
+/** Where the game stands. */
+export interface LiveState {
+  period: number
+  clock: string | null // null in overtime
+  home: number
+  away: number
+  offense: Side
+  down: number | null
+  distance: number | null
+  ball_on: string
+  yardline: number // 0-100 from the offense's own goal line
+  timeouts: { home: number; away: number }
+  snap: number
+}
+
+export interface LivePlayer {
+  name: string
+  pos: string
+  jersey: number | null
+  side: Side
+}
+
+/** An offensive call: keys, with names for the sheet. */
+export interface OffenseCall {
+  play: string
+  formation: string
+  play_name: string
+  formation_name: string
+  tag: 'RUN' | 'RPO' | 'PASS' | 'PA' | 'SCREEN' | 'SHOT'
+}
+
+/** A defensive call: keys, with names for the sheet. */
+export interface DefenseCall {
+  front: string
+  coverage: string
+  blitz: string
+  front_name: string
+  coverage_name: string
+  blitz_name: string
+}
+
+export interface NamedKey {
+  key: string
+  name: string
+}
+
+/** A play of the team's playbook, as the call sheet lists it (LIVE.md, Clarifications). */
+export interface PlaybookEntry {
+  key: string
+  name: string
+  formation: string
+  formation_name: string
+  tags: string[] // RUN, PASS, RPO, PA, SCREEN, SHOT
+}
+
+/** `decision`: the engine's Game.next_decision() and what the user owes for the coming snap: the
+ * suggestions, and when the user calls, the whole playbook and the defense's menus. */
+export interface LiveDecision {
+  snap: number
+  kind: 'play' | 'fourth' | 'try' | 'kickoff' | 'none'
+  team: Side // the offense for the coming snap
+  period: number
+  clock: string | null
+  down?: number | null
+  distance?: number | null
+  yardline?: number
+  ball_on?: string
+  suggested?: { choice: string } // fourth, try, kickoff
+  options?: string[] // fourth: go, punt, fg; try: kick, two; kickoff: deep, onside
+  offense?: { suggested: OffenseCall; top: OffenseCall[]; playbook?: PlaybookEntry[] }
+  defense?: { suggested: DefenseCall; top: DefenseCall[]; options?: { fronts: NamedKey[]; coverages: NamedKey[]; blitzes: NamedKey[] } }
+  need: LiveNeed[]
+}
+
+/** The choreographer's picture of a snap (LIVE.md, Anim): 10 Hz frames in the snap's offense frame. */
+export interface Anim {
+  hz: 10
+  ids: number[] // 22 player ids, offense first
+  roles: string[]
+  pre: number[] // x0, y0 … x21, y21 at the snap
+  frames: number[][] // [t, bx, by, bh, carrier, x0, y0, … x21, y21]
+  events: { t: number; kind: string; text?: string }[]
+}
+
+/** A game's report as the live game ends it: with the user's logged commands, for watching again. */
+export type LiveReport = GameReport & { commands?: unknown[] }
+
+export interface LiveCallers {
+  offense: Caller
+  defense: Caller
+}
+
+export type LiveServerMessage =
+  | {
+      type: 'init'
+      live_id: string
+      key: string
+      home: LiveTeam
+      away: LiveTeam
+      user_side: Side | null
+      callers: LiveCallers
+      ask: { fourth: boolean; try: boolean }
+      mode: LiveMode
+      roster: Record<string, LivePlayer>
+      state: LiveState
+    }
+  | ({ type: 'state' } & LiveState)
+  | ({ type: 'decision' } & LiveDecision)
+  | { type: 'play'; snap: number; play: Play; anim: Anim | null; highlight: boolean; state: LiveState; tempo?: 'huddle' | 'no_huddle' }
+  | ({ type: 'drive' } & Drive)
+  | { type: 'end'; report: LiveReport; game_id: number | null }
+  | { type: 'error'; message: string }
+  | { type: 'done' } // the end of the answer to a `next`
+
+export type LiveClientMessage =
+  | { type: 'next' }
+  | { type: 'call'; offense?: { play: string; formation: string }; defense?: { front: string; coverage: string; blitz: string } }
+  | { type: 'choice'; kind: 'fourth' | 'try' | 'kickoff'; choice: string }
+  | { type: 'timeout'; side: Side }
+  | ({ type: 'caller' } & LiveCallers)
+  | { type: 'ask'; fourth: boolean; try: boolean }
+  | { type: 'mode'; mode: LiveMode }
+  | { type: 'finish' }
+
+// The postseason, history and the rollover (M5): docs/SEASON.md, "M5".
+
+export interface BracketTeam extends TeamBrief {
+  seed: number | null
+}
+
+export interface BracketGame {
+  key: string // "quarterfinals-2"
+  round: string
+  date: string
+  name: string // the round's name, or the bowl's ("Vrbo Fiesta Bowl")
+  site: string | null // null on campus (the better seed hosts)
+  teams: (BracketTeam | null)[] // two: the better slot first; null while unknown
+  winner: string | null // the winner's key
+  game: GameLine | null // once both teams are known
+}
+
+export interface BracketRound {
+  key: string
+  name: string
+  games: BracketGame[]
+}
+
+export interface CfpOut {
+  format: string // "twelve-team" | "twenty-four-team"
+  teams: number
+  field: { seed: number; team: RankedTeam; bid: string; bye: boolean; rank: number | null }[]
+  rounds: BracketRound[]
+  champion: string | null
+}
+
+export interface FcsOut {
+  field: { slot: number; seed: number | null; team: TeamBrief; bid: 'automatic' | 'at-large' }[]
+  rounds: BracketRound[]
+  champion: string | null
+}
+
+/** GET /api/postseason */
+export interface PostseasonOut {
+  season: number
+  title_games: GameLine[]
+  cfp: CfpOut | null // from selection day
+  bowls: GameLine[] // by date; the Celebration Bowl is apart
+  fcs: FcsOut | null // from the FCS selection
+  celebration_bowl: GameLine | null
+  champions: {
+    national: TeamBrief | null
+    fcs: TeamBrief | null
+    conferences: { conference: string; name: string; team: TeamBrief }[]
+  }
+}
+
+/** A team's finished season. */
+export interface TeamSeason {
+  season: number
+  conference: string | null // its short name that season
+  w: number
+  l: number
+  conf_w: number
+  conf_l: number
+  ap_rank: number | null
+  cfp_rank: number | null
+  conference_champion: boolean
+  bowl: string | null
+  bowl_result: 'W' | 'L' | null
+  cfp_seed: number | null
+  cfp_result: string | null // "champion" or the round it went out in
+}
+
+/** GET /api/history */
+export interface HistoryOut {
+  champions: { season: number; national: TeamBrief | null; fcs: TeamBrief | null }[] // newest first
+  team: TeamBrief // the user's
+  seasons: TeamSeason[] // the user's finished seasons, newest first
+}
+
+/** GET /api/teams/{key}/seasons */
+export interface TeamSeasonsOut {
+  team: RankedTeam
+  seasons: TeamSeason[] // finished seasons, newest first
 }

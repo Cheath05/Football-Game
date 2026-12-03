@@ -1,0 +1,31 @@
+# NCAA football's game rules for 2026, as the engine plays them (engine/rules.py).
+# Times are in seconds. Spots are yards from a team's own goal line (0-100): the kicking team's
+# for kicks, the offense's for snaps.
+
+quarters: 4
+quarter_seconds: 900
+play_clock: 40                # from the end of the previous play
+play_clock_admin: 25          # after an administrative stoppage (timeout, score, change of possession)
+timeouts_per_half: 3
+
+# The clock stops at 2:00 of each half (the two-minute timeout). In the last 2:00 of a half a
+# first down stops the clock (it restarts on the ready-for-play), and after a run out of bounds
+# the clock waits for the snap instead of the ready-for-play.
+two_minute: 120
+# Seconds between the end of a play and the ready-for-play signal, when the clock restarts on it.
+ready_delay: 7
+
+kickoff_spot: 35              # the kicking team's 35
+kickoff_touchback: 25         # a touchback, or a fair catch inside the 25, puts the ball on the 25
+kickoff_out_of_bounds: 35     # the receiving team's 35
+punt_touchback: 20
+safety_free_kick: 20          # after a safety the scored-on team free-kicks from its own 20
+try_spot: 97                  # tries (a kick or a 2-point play) are snapped from the 3
+
+overtime:
+  start: 75                   # each possession starts at the opponent's 25
+  two_point_required_from: 2  # from the 2nd overtime a touchdown must be followed by a 2-point try
+  alternating_from: 3         # from the 3rd overtime: alternating single 2-point plays from the 3
+  timeouts: 1                 # per team per overtime period
+
+points: {td: 6, fg: 3, safety: 2, xp: 1, two: 2, defensive_two: 2}

@@ -1,0 +1,144 @@
+# Protected rivalry games: played every season they're listed for. A rivalry between two members of
+# a conference that plays conference games becomes one of its conference games (and counts in the
+# standings); any other is a non-conference game.
+#
+#   teams:     with `alternate` (the default), the first team hosts in even-numbered seasons
+#              (2026) and the second in odd ones. `alternate: false` lets the scheduler pick,
+#              used where the 2026 host wasn't checked.
+#   week:      last (the last regular-season Saturday, rivalry week), fcs-last (the FCS's last
+#              one), army-navy (that date), a week number, or a date rule as in calendar.yaml
+#              (the week holding that date). `weeks` gives other week numbers for named seasons.
+#   site:      a neutral site, every season; `sites` for named seasons.
+#   first_season / skip: seasons it isn't played.
+#
+# 2026 hosts come from the conferences' 2026 opponent lists (fbschedules.com "SEC football
+# opponents set for 2026 through 2029"; theacc.com, Dec 16, 2025; fbschedules.com "Big Ten
+# football opponents announced for 2024-2028"; fbschedules.com "2026 Big 12 football schedule
+# announced") and the teams' 2026 schedules. Conference rivalries that are also protected pairs in
+# season/scheduling.yaml list the teams in the same order.
+
+rivalries:
+  # ------------------------------------------------------------------ SEC
+  - {key: iron-bowl, name: Iron Bowl, teams: [alabama, auburn], week: last}
+  - key: third-saturday-in-october
+    name: Third Saturday in October
+    teams: [tennessee, alabama]
+    week: {month: 10, weekday: sat, nth: 3}
+  - {key: egg-bowl, name: Egg Bowl, teams: [ole-miss, mississippi-state], week: last}
+  - {key: lone-star-showdown, name: Lone Star Showdown, teams: [texas-am, texas], week: last}
+  # The second Saturday in October, at the State Fair of Texas.
+  - key: red-river-rivalry
+    name: Red River Rivalry
+    teams: [texas, oklahoma]
+    week: {month: 10, weekday: sat, nth: 2}
+    site: Cotton Bowl, Dallas
+  # The Saturday around Halloween. EverBank Stadium's renovation sends it to Atlanta (Oct 31,
+  # 2026) and Tampa (2027), then home to Jacksonville from 2028 (cbssports.com, espn.com).
+  - key: florida-georgia
+    name: Florida-Georgia
+    teams: [georgia, florida]
+    alternate: false
+    week: {month: 10, day: 28, on_or_after: sat}
+    site: EverBank Stadium, Jacksonville
+    sites: {2026: "Mercedes-Benz Stadium, Atlanta", 2027: "Raymond James Stadium, Tampa"}
+  - {key: deep-souths-oldest-rivalry, name: "Deep South's Oldest Rivalry", teams: [georgia, auburn]}
+  - {key: battle-line-rivalry, name: Battle Line Rivalry, teams: [arkansas, missouri], week: last}
+  - {key: tennessee-vanderbilt, name: Tennessee-Vanderbilt, teams: [vanderbilt, tennessee], week: last}
+  - {key: magnolia-bowl, name: Magnolia Bowl, teams: [ole-miss, lsu]}
+  - {key: battle-for-the-boot, name: Battle for the Boot, teams: [arkansas, lsu]}
+  - {key: southwest-classic, name: Southwest Classic, teams: [texas, arkansas]}
+
+  # ------------------------------------------------------------------ Big Ten
+  - {key: the-game, name: The Game, teams: [ohio-state, michigan], week: last}
+  - {key: paul-bunyan-trophy, name: Paul Bunyan Trophy, teams: [michigan, michigan-state]}
+  - {key: floyd-of-rosedale, name: Floyd of Rosedale, teams: [minnesota, iowa]}
+  - {key: heroes-game, name: Heroes Game, teams: [iowa, nebraska], week: last}
+  - {key: heartland-trophy, name: Heartland Trophy, teams: [iowa, wisconsin]}
+  # Back on Black Friday in 2026 (si.com).
+  - {key: paul-bunyans-axe, name: "Paul Bunyan's Axe", teams: [wisconsin, minnesota], week: last}
+  - {key: old-oaken-bucket, name: Old Oaken Bucket, teams: [indiana, purdue], week: last}
+  - {key: land-of-lincoln-trophy, name: Land of Lincoln Trophy, teams: [northwestern, illinois], week: last}
+  - {key: purdue-cannon, name: Purdue Cannon, teams: [illinois, purdue]}
+  # Oregon's 2026 finale is Washington (si.com).
+  - {key: oregon-washington, name: Oregon-Washington, teams: [oregon, washington], week: last}
+  - {key: ucla-usc, name: UCLA-USC, teams: [ucla, usc], week: last}
+
+  # ------------------------------------------------------------------ Big 12
+  # The Big 12 protects no pairs formally, but its 2024-2026 schedules kept these every year.
+  - {key: holy-war, name: Holy War, teams: [utah, byu]}
+  - {key: territorial-cup, name: Territorial Cup, teams: [arizona, arizona-state], week: last}
+  - {key: sunflower-showdown, name: Sunflower Showdown, teams: [kansas-state, kansas]}
+  - {key: revivalry, name: Revivalry, teams: [baylor, tcu]}
+  - {key: farmageddon, name: Farmageddon, teams: [iowa-state, kansas-state], week: last}
+  - {key: west-texas-championship, name: West Texas Championship, teams: [texas-tech, tcu], week: last}
+  - {key: rumble-in-the-rockies, name: Rumble in the Rockies, teams: [colorado, utah]}
+
+  # ------------------------------------------------------------------ ACC
+  - {key: victory-bell, name: Victory Bell, teams: [duke, north-carolina]}
+  - {key: north-carolina-nc-state, name: North Carolina-NC State, teams: [north-carolina, nc-state], week: last}
+  - {key: commonwealth-cup, name: Commonwealth Cup, teams: [virginia-tech, virginia], week: last}
+  - {key: souths-oldest-rivalry, name: "South's Oldest Rivalry", teams: [virginia, north-carolina]}
+  # The week before Thanksgiving.
+  - key: big-game
+    name: Big Game
+    teams: [cal, stanford]
+    week: {ref: last_week, weeks: -1}
+
+  # ------------------------------------------------------------------ Group of Six
+  - {key: fremont-cannon, name: Fremont Cannon, teams: [unlv, nevada], alternate: false, week: last}
+  - {key: battle-of-i-75, name: Battle of I-75, teams: [toledo, bowling-green], alternate: false}
+  - {key: battle-of-the-bricks, name: Battle of the Bricks, teams: [miami-oh, ohio], alternate: false}
+  - {key: wagon-wheel, name: Wagon Wheel, teams: [akron, kent-state], alternate: false}
+  - {key: central-michigan-western-michigan, name: Central Michigan-Western Michigan, teams: [central-michigan, western-michigan], alternate: false}
+  - {key: hundred-miles-of-hate, name: 100 Miles of Hate, teams: [middle-tennessee, western-kentucky], alternate: false, week: last}
+
+  # ------------------------------------------------------------------ non-conference
+  - {key: sunshine-showdown, name: Sunshine Showdown, teams: [florida-state, florida], week: last}
+  - {key: clean-old-fashioned-hate, name: "Clean, Old-Fashioned Hate", teams: [georgia, georgia-tech], week: last}
+  - {key: palmetto-bowl, name: Palmetto Bowl, teams: [clemson, south-carolina], week: last}
+  - {key: governors-cup, name: "Governor's Cup", teams: [kentucky, louisville], week: last}
+  - {key: cy-hawk, name: Cy-Hawk Trophy, teams: [iowa, iowa-state], week: 2}
+  # Sep 5, 2026 in Seattle; Sep 18, 2027 in Pullman; agreed through 2028 (fbschedules.com).
+  - {key: apple-cup, name: Apple Cup, teams: [washington, washington-state], week: 1, weeks: {2027: 3}}
+  # Its own Saturday after the title games (Dec 12, 2026, MetLife Stadium); Dec 4, 2027 at
+  # Lincoln Financial Field (goarmywestpoint.com, moaa.org). Both are in the American, which
+  # doesn't count it in its standings.
+  - key: army-navy
+    name: Army-Navy Game
+    teams: [army, navy]
+    alternate: false
+    conference_game: false
+    week: army-navy
+    site: Lincoln Financial Field, Philadelphia
+    sites: {2026: "MetLife Stadium, East Rutherford, N.J."}
+  - {key: commander-in-chiefs-navy-air-force, name: "Commander-in-Chief's Trophy (Navy-Air Force)", teams: [navy, air-force], alternate: false}
+  - {key: commander-in-chiefs-army-air-force, name: "Commander-in-Chief's Trophy (Army-Air Force)", teams: [army, air-force], alternate: false}
+  # Notre Dame's annual series. Navy (every year since 1927) is at Notre Dame in odd years and a
+  # Navy home game in even ones, often away from Annapolis: Gillette Stadium on Oct 31, 2026
+  # (fightingirish.com). Stanford plays at Notre Dame Oct 10, 2026. USC-Notre Dame is paused:
+  # no game in 2026 (fbschedules.com), so it isn't listed.
+  - key: navy-notre-dame
+    name: Navy-Notre Dame
+    teams: [navy, notre-dame]
+    week: {month: 10, weekday: sat, nth: -1}
+    sites: {2026: "Gillette Stadium, Foxborough, Mass."}
+  - {key: legends-trophy, name: Legends Trophy, teams: [notre-dame, stanford]}
+  # Off in 2026 and 2027, the first misses since 1944; a four-game series follows: Sep 16, 2028
+  # Corvallis, Sep 15, 2029 Eugene, none in 2030, Aug 30, 2031 Eugene, Sep 11, 2032 Corvallis
+  # (si.com, lookouteugene-springfield.com, May 26, 2026).
+  - key: oregon-oregon-state
+    name: Oregon-Oregon State
+    teams: [oregon-state, oregon]
+    week: 3
+    weeks: {2031: 0, 2032: 2}
+    first_season: 2028
+    skip: [2030]
+
+  # ------------------------------------------------------------------ FCS
+  - {key: brawl-of-the-wild, name: Brawl of the Wild, teams: [montana, montana-state], alternate: false, week: fcs-last}
+  - {key: the-game-ivy, name: The Game (Harvard-Yale), teams: [harvard, yale], alternate: false, week: fcs-last}
+  - {key: the-rivalry, name: The Rivalry (Lafayette-Lehigh), teams: [lafayette, lehigh], alternate: false, week: fcs-last}
+  # Really on Thanksgiving Saturday in the Superdome (the SWAC isn't in the FCS playoff); the
+  # schedule keeps every FCS game inside the FCS regular season.
+  - {key: bayou-classic, name: Bayou Classic, teams: [grambling-state, southern-university], alternate: false, week: fcs-last, site: "Caesars Superdome, New Orleans"}
+  - {key: florida-classic, name: Florida Classic, teams: [florida-am, bethune-cookman], alternate: false, week: fcs-last, site: "Camping World Stadium, Orlando"}

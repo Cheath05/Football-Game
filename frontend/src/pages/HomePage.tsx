@@ -1,0 +1,188 @@
+import { Button, Skeleton, Text, Title } from '@mantine/core'
+import { useState } from 'react'
+
+import { useDashboard } from '../api/hooks'
+import type { DashboardOut, RankedTeam } from '../api/types'
+import ContinueButton from '../components/ContinueButton'
+import WatchButton from '../components/WatchButton'
+import { useContinue } from '../lib/advance'
+import GameCard from '../components/GameCard'
+import QueryProblem from '../components/QueryProblem'
+import StandingsTable from '../components/StandingsTable'
+import TeamCell from '../components/TeamCell'
+import TeamCrest from '../components/TeamCrest'
+import { useDevice } from '../lib/device'
+import { longDate } from '../lib/format'
+import { briefColors, matchup, rankPrefix, shortDate, weekLabel } from '../lib/games'
+import { usePageHeader } from '../lib/pageHeader'
+import { bannerColors } from '../lib/teamColors'
+
+const TOP = 10 // the AP poll's teams shown before "Show all"
+
+// The career's home: the team, its record and ranks; the big Continue; the next and the last game;
+// the conference standings, the AP top 25 and the news.
+export default function HomePage() {
+  usePageHeader('Home')
+  const dashboard = useDashboard()
+  const [allTop25, setAllTop25] = useState(false)
+
+  if (dashboard.error) return <QueryProblem error={dashboard.error} onRetry={() => void dashboard.refetch()} />
+  const d = dashboard.data
+  if (!d) {
+    return (
+      <div className="cc-home">
+        <Skeleton h={150} radius="lg" />
+        <Skeleton h={72} radius="xl" />
+        <Skeleton h={160} radius="lg" />
+      </div>
+    )
+  }
+  const mine = d.career.team
+  const top25 = allTop25 ? d.top25 : d.top25.slice(0, TOP)
+  return (
+    <div className="cc-home">
+      <TeamHeader d={d} />
+      <div className="cc-home-continue">
+        <ContinueButton hero detail={nextStep(d)} />
+      </div>
+      <div className="cc-home-games">
+        <section className="cc-stat-section" aria-labelledby="home-next">
+          <h3 className="cc-stat-title" id="home-next">
+            Next game
+          </h3>
+          {d.next_game ? <GameCard game={d.next_game} mine={mine} /> : <p className="cc-stat-empty">No more games this season.</p>}
+          {d.next_game && d.career.phase === 'regular' && d.next_game.week === d.career.week && <WatchOrSim gameId={d.next_game.game_id} />}
+        </section>
+        <section className="cc-stat-section" aria-labelledby="home-last">
+          <h3 className="cc-stat-title" id="home-last">
+            Last game
+          </h3>
+          {d.last_game ? <GameCard game={d.last_game} mine={mine} /> : <p className="cc-stat-empty">No games played yet.</p>}
+        </section>
+      </div>
+      <div className="cc-home-grid">
+        <StandingsTable table={d.standings} mine={mine} title={`${d.standings.name} standings`} />
+        <section className="cc-stat-section" aria-labelledby="home-top25">
+          <h3 className="cc-stat-title" id="home-top25">
+            AP Top 25
+          </h3>
+          {d.top25.length === 0 ? (
+            <p className="cc-stat-empty">No poll yet.</p>
+          ) : (
+            <>
+              <ol className="cc-top25">
+                {top25.map((team) => (
+                  <Top25Row key={team.key} team={team} mine={team.key === mine} />
+                ))}
+              </ol>
+              {d.top25.length > TOP && (
+                <Button variant="subtle" color="gray" onClick={() => setAllTop25((all) => !all)} style={{ alignSelf: 'flex-start' }}>
+                  {allTop25 ? `Show the top ${TOP}` : `Show all ${d.top25.length}`}
+                </Button>
+              )}
+            </>
+          )}
+        </section>
+      </div>
+      <section className="cc-stat-section" aria-labelledby="home-news">
+        <h3 className="cc-stat-title" id="home-news">
+          News
+        </h3>
+        {d.news.length === 0 ? (
+          <p className="cc-stat-empty">Nothing yet.</p>
+        ) : (
+          <ul className="cc-news">
+            {d.news.map((item, i) => (
+              <li key={i} className="cc-news-item" data-kind={item.kind}>
+                <span className="cc-news-date">{shortDate(item.date)}</span>
+                <span className="cc-news-headline">{item.headline}</span>
+                {item.body && <span className="cc-news-body">{item.body}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  )
+}
+
+/** What Continue does next, under its label: "Week 1 · vs Montana State". */
+function nextStep(d: DashboardOut): string | null {
+  const { phase, week } = d.career
+  if (phase === 'preseason') return 'Start the season'
+  if (phase !== 'regular' || week === null) return null
+  const game = d.next_game?.week === week ? matchup(d.next_game, d.career.team) : null
+  return game ? `${weekLabel(week)} · ${game.where} ${rankPrefix(game.them.rank)}${game.them.school}` : `${weekLabel(week)} · open date`
+}
+
+/** The team in its colours: the school, the coach, the record and its ranks. */
+function TeamHeader({ d }: { d: DashboardOut }) {
+  const { phone } = useDevice()
+  const team = d.team
+  const colors = bannerColors(briefColors(team))
+  const phase = d.career.phase === 'preseason' ? 'Preseason' : d.career.phase === 'regular' ? 'Regular season' : d.career.phase === 'postseason' ? 'Postseason' : 'Offseason'
+  const ranks: [string, number | null][] = [
+    ['AP', team.ranks.ap],
+    ['Coaches', team.ranks.coaches],
+    ['CFP', team.ranks.cfp],
+  ]
+  return (
+    <section
+      className="cc-team-banner cc-home-banner"
+      aria-label={`${team.school} ${team.nickname}`}
+      style={{ background: colors.background, color: colors.ink, textShadow: colors.shadow, boxShadow: `inset 0 -6px 0 ${colors.stripe}` }}
+    >
+      <TeamCrest abbr={team.abbr} colors={briefColors(team)} size={phone ? 64 : 88} />
+      <div className="cc-team-banner-text">
+        <div className="cc-team-banner-eyebrow" style={{ color: colors.dim }}>
+          {d.career.season} · {phase} · {longDate(d.career.game_date)}
+        </div>
+        <Title order={2} className="cc-team-banner-school">
+          {rankPrefix(team.ranks.ap)}
+          {team.school}
+        </Title>
+        <div className="cc-team-banner-nickname">{team.nickname}</div>
+        <div className="cc-home-record">
+          <span className="cc-home-record-value">{team.record}</span>
+          <span style={{ color: colors.dim }}>{team.conference_record} in conference</span>
+        </div>
+        <div className="cc-team-banner-where" style={{ color: colors.dim }}>
+          Coach {d.career.coach}
+        </div>
+      </div>
+      <dl className="cc-home-ranks">
+        {ranks.map(([poll, rank]) => (
+          <div key={poll} className="cc-home-rank">
+            <dt>{poll}</dt>
+            <dd>{rank ?? '–'}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  )
+}
+
+function Top25Row({ team, mine }: { team: RankedTeam; mine: boolean }) {
+  return (
+    <li className="cc-top25-row" data-mine={mine || undefined}>
+      <span className="cc-top25-rank">{team.rank}</span>
+      <TeamCell team={team} />
+      <Text component="span" size="sm" c="dimmed" className="cc-top25-record">
+        {team.record}
+      </Text>
+    </li>
+  )
+}
+
+/** The coming game: watch it live, or sim to it (and through it) at once. */
+function WatchOrSim({ gameId }: { gameId: number }) {
+  const { run, pending } = useContinue()
+  return (
+    <div className="cc-game-buttons">
+      <WatchButton request={{ game_id: gameId }} />
+      <Button size="md" variant="default" loading={pending} onClick={() => run('user_game')}>
+        Sim
+      </Button>
+    </div>
+  )
+}

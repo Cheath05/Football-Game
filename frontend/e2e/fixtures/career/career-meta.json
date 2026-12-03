@@ -1,0 +1,16 @@
+{
+  "mode": "classic",
+  "team": "georgia",
+  "school": "Georgia",
+  "abbr": "UGA",
+  "coach": "Jordan Avery",
+  "season": 2026,
+  "game_date": "2026-07-01",
+  "phase": "preseason",
+  "week": null,
+  "record": "0-0 (0-0)",
+  "seed": 902114,
+  "settings": {
+    "cfp_format": "auto"
+  }
+}

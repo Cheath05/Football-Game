@@ -1,0 +1,30 @@
+# Power I: two backs and tight ends, power, iso and the toss behind a fullback, and play action
+# when the safeties come down.
+key: power-i
+name: Power I
+summary: Downhill I-formation offense that leans on power, iso and counter behind a fullback, then hits play action over the top.
+formations: {i-form-pro: 28, strong-i: 20, i-form-tight: 20, singleback-ace: 14, singleback-doubles: 10, jumbo: 8}
+plays:
+  power: 15
+  iso: 12
+  counter: 7
+  toss: 6
+  inside-zone: 7
+  outside-zone: 5
+  duo: 7
+  curl-flat: 4
+  smash: 2
+  flood: 3
+  dagger: 3
+  y-cross: 3
+  stick: 2
+  quick-hitch: 2
+  slants: 2
+  pa-boot: 6
+  pa-crossers: 5
+  pa-post: 4
+  rb-screen: 6
+  tunnel-screen: 2
+  deep-post: 2
+  double-move: 1
+plan: {run_pass: 40, tempo: 30, deep_shots: 45, fourth_down: 55, two_point: 50}

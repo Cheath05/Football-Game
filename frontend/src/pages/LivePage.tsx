@@ -1,0 +1,141 @@
+import { Alert, Button, Loader, Stack, Text } from '@mantine/core'
+import { useQueryClient } from '@tanstack/react-query'
+import { useNavigate, useParams } from '@tanstack/react-router'
+import { useCallback, useState } from 'react'
+
+import { usePlaybooks } from '../api/hooks'
+import type { LiveMode, Side } from '../api/types'
+import GameReportView from '../components/game/GameReportView'
+import FieldCanvas from '../components/live/FieldCanvas'
+import LiveTabs from '../components/live/LiveTabs'
+import PlayCallSheet from '../components/live/PlayCallSheet'
+import Scorebug from '../components/live/Scorebug'
+import Segmented from '../components/Segmented'
+import Toggle from '../components/Toggle'
+import type { ResultTab } from '../lib/exhibition'
+import { SPEEDS } from '../lib/live/director'
+import { useLiveGame } from '../lib/live/useLiveGame'
+import { usePageHeader } from '../lib/pageHeader'
+
+const MODES: { value: LiveMode; label: string }[] = [
+  { value: 'full', label: 'Full' },
+  { value: 'highlights', label: 'Highlights' },
+  { value: 'scores', label: 'Scores' },
+]
+
+// A game watched live (docs/LIVE.md, "Viewer"): the scorebug, the field (drawn by the director, a
+// frame at a time), the controls (pause, speed, mode, a timeout, finish), the call sheet when the user
+// owes a call, and the box score, play log and drives so far. When it's over, the final report;
+// a career game then goes on with Continue.
+export default function LivePage() {
+  const { id } = useParams({ from: '/live/$id' })
+  const { view, director } = useLiveGame(id)
+  const navigate = useNavigate()
+  const client = useQueryClient()
+  const catalog = usePlaybooks()
+  const { home, away, shown } = view
+  usePageHeader(home && away ? `${away.abbr} at ${home.abbr}` : 'Live')
+  const [tab, setTab] = useState<ResultTab>('box')
+  const [side, setSide] = useState<Side>('away')
+  const playbookName = useCallback((kind: 'offense' | 'defense', key: string) => catalog.data?.[kind].find((p) => p.key === key)?.name ?? key, [catalog.data])
+
+  if (view.error && !home) {
+    return (
+      <Alert color="red" variant="light" title="This game can’t be shown">
+        {view.error}
+      </Alert>
+    )
+  }
+  if (!home || !away || !shown) {
+    return (
+      <Stack align="center" p="xl">
+        <Loader />
+        <Text c="dimmed">Getting the teams on the field…</Text>
+      </Stack>
+    )
+  }
+  if (view.report) {
+    const career = view.gameId !== null
+    return (
+      <Stack gap="md" className="cc-live-final">
+        <GameReportView
+          report={view.report}
+          tab={tab}
+          onTab={setTab}
+          side={side}
+          onSide={setSide}
+          playbookName={playbookName}
+          actions={
+            <div className="cc-game-buttons">
+              <Button
+                size="md"
+                onClick={() => {
+                  void client.invalidateQueries()
+                  void navigate({ to: career ? '/' : '/exhibition' })
+                }}
+              >
+                {career ? 'Continue' : 'Back to the exhibition'}
+              </Button>
+            </div>
+          }
+        />
+      </Stack>
+    )
+  }
+
+  const user = view.userSide
+  const timeoutsLeft = user ? shown.timeouts[user] : 0
+  const between = view.phase === 'huddle' || view.phase === 'waiting'
+  return (
+    <div className="cc-live">
+      <Scorebug home={home} away={away} state={shown} />
+      {view.connection === 'reconnecting' && (
+        <Text size="sm" c="orange" role="status">
+          Connection lost: reconnecting…
+        </Text>
+      )}
+      {view.error && (
+        <Alert color="red" variant="light">
+          {view.error}
+        </Alert>
+      )}
+      <FieldCanvas director={director} card={view.card} label={`The field: ${shown.ball_on}`} />
+      <div className="cc-live-controls">
+        <Button size="md" variant={view.paused ? 'filled' : 'default'} onClick={() => director.setPaused(!view.paused)} aria-pressed={view.paused}>
+          {view.paused ? 'Resume' : 'Pause'}
+        </Button>
+        <Segmented label="Speed" options={SPEEDS.map((s) => ({ value: String(s), label: `${s}×` }))} value={String(view.speed)} onChange={(s) => director.setSpeed(Number(s))} />
+        <Segmented label="Mode" options={MODES} value={view.mode} onChange={(m) => director.setMode(m)} />
+        {user && (
+          <Button size="md" variant="default" disabled={timeoutsLeft === 0 || !between || view.finishing} onClick={() => director.timeout()}>
+            Timeout ({timeoutsLeft})
+          </Button>
+        )}
+        <Button size="md" variant="light" color="red" loading={view.finishing} onClick={() => director.finish()}>
+          Finish game
+        </Button>
+      </div>
+      {user && (
+        <details className="cc-live-callers">
+          <summary>Who calls the plays</summary>
+          <div className="cc-live-callers-body">
+            <Toggle
+              label="I call the offense"
+              checked={view.callers.offense === 'user'}
+              onChange={(on) => director.setCallers({ ...view.callers, offense: on ? 'user' : 'ai' })}
+            />
+            <Toggle
+              label="I call the defense"
+              checked={view.callers.defense === 'user'}
+              onChange={(on) => director.setCallers({ ...view.callers, defense: on ? 'user' : 'ai' })}
+            />
+            <Toggle label="Ask me on 4th down" description="When the AI calls the offense." checked={view.ask.fourth} onChange={(fourth) => director.setAsk({ ...view.ask, fourth })} />
+            <Toggle label="Ask me on tries" description="Kick or go for two." checked={view.ask.try} onChange={(on) => director.setAsk({ ...view.ask, try: on })} />
+          </div>
+        </details>
+      )}
+      <LiveTabs home={home} away={away} log={view.log} drives={view.drives} />
+      <PlayCallSheet decision={view.decision} onAnswer={(calls) => director.answer(calls)} />
+    </div>
+  )
+}

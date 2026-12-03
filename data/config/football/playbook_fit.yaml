@@ -1,0 +1,29 @@
+# How the AI picks a team's playbooks when it has none of its own (engine/load.py). Each measure
+# of the roster is taken as a z-score against the league's (mean and sd: every FBS and FCS team in
+# the 2026 world); a playbook's fit is its weighted sum of them, plus a nudge from the team's key
+# of up to `nudge` either way, so teams with similar rosters don't all run the same thing. The
+# best fit wins. A playbook not listed here is never the AI's pick.
+measures:          # QB speed and arm (mid and deep accuracy), the best 4 WRs, 2 TEs, the RB and FB,
+                   # the line's run blocking, 3 DTs, 2 edges, 4 LBs, 3 CBs and 3 safeties
+  qb_speed: {mean: 80.9, sd: 5.6}
+  qb_arm: {mean: 73.8, sd: 10.0}
+  wr: {mean: 65.0, sd: 15.3}
+  te: {mean: 62.5, sd: 14.0}
+  rb: {mean: 67.5, sd: 17.1}
+  fb: {mean: 56.8, sd: 8.8}
+  ol: {mean: 70.6, sd: 9.7}
+  dt: {mean: 63.6, sd: 14.7}
+  edge: {mean: 64.9, sd: 15.0}
+  lb: {mean: 62.5, sd: 13.6}
+  db: {mean: 64.0, sd: 14.9}
+offense:
+  spread-rpo: {qb_speed: 0.6, rb: 0.2, wr: 0.2}
+  air-raid: {qb_arm: 0.5, wr: 0.5}
+  pro-style: {te: 0.35, ol: 0.35, qb_arm: 0.3}
+  power-i: {fb: 0.4, ol: 0.4, rb: 0.2}
+defense:
+  4-3: {dt: 0.5, lb: 0.5}
+  3-4: {edge: 0.5, lb: 0.5}
+  4-2-5: {edge: 0.4, db: 0.6}
+  3-3-5-tite: {lb: 0.5, db: 0.5}
+nudge: 0.4

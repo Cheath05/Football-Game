@@ -1,0 +1,588 @@
+{
+  "season": 2026,
+  "week": 1,
+  "poll": "coaches",
+  "weeks": [
+    0,
+    1
+  ],
+  "rows": [
+    {
+      "rank": 1,
+      "team": {
+        "key": "ohio-state",
+        "school": "Ohio State",
+        "abbr": "OSU",
+        "nickname": "Buckeyes",
+        "color_primary": "#bb0000",
+        "color_secondary": "#666666",
+        "level": "FBS",
+        "conference": "Big Ten",
+        "overall": 87,
+        "prestige": 97,
+        "rank": 1,
+        "record": "1-0"
+      },
+      "points": 1793,
+      "first_place": 50,
+      "previous": 1
+    },
+    {
+      "rank": 2,
+      "team": {
+        "key": "georgia",
+        "school": "Georgia",
+        "abbr": "UGA",
+        "nickname": "Bulldogs",
+        "color_primary": "#ba0c2f",
+        "color_secondary": "#000000",
+        "level": "FBS",
+        "conference": "SEC",
+        "overall": 87,
+        "prestige": 92,
+        "rank": 2,
+        "record": "1-0"
+      },
+      "points": 1729,
+      "first_place": 16,
+      "previous": 3
+    },
+    {
+      "rank": 3,
+      "team": {
+        "key": "penn-state",
+        "school": "Penn State",
+        "abbr": "PSU",
+        "nickname": "Nittany Lions",
+        "color_primary": "#041e42",
+        "color_secondary": "#ffffff",
+        "level": "FBS",
+        "conference": "Big Ten",
+        "overall": 85,
+        "prestige": 85,
+        "rank": 3,
+        "record": "0-0"
+      },
+      "points": 1652,
+      "first_place": 6,
+      "previous": 4
+    },
+    {
+      "rank": 4,
+      "team": {
+        "key": "oregon",
+        "school": "Oregon",
+        "abbr": "ORE",
+        "nickname": "Ducks",
+        "color_primary": "#154733",
+        "color_secondary": "#fee123",
+        "level": "FBS",
+        "conference": "Big Ten",
+        "overall": 84,
+        "prestige": 80,
+        "rank": 5,
+        "record": "1-0"
+      },
+      "points": 1588,
+      "first_place": null,
+      "previous": 5
+    },
+    {
+      "rank": 5,
+      "team": {
+        "key": "texas",
+        "school": "Texas",
+        "abbr": "TEX",
+        "nickname": "Longhorns",
+        "color_primary": "#bf5700",
+        "color_secondary": "#ffffff",
+        "level": "FBS",
+        "conference": "SEC",
+        "overall": 86,
+        "prestige": 90,
+        "rank": 4,
+        "record": "0-1"
+      },
+      "points": 1512,
+      "first_place": null,
+      "previous": 2
+    },
+    {
+      "rank": 6,
+      "team": {
+        "key": "notre-dame",
+        "school": "Notre Dame",
+        "abbr": "ND",
+        "nickname": "Fighting Irish",
+        "color_primary": "#0c2340",
+        "color_secondary": "#ae9142",
+        "level": "FBS",
+        "conference": "Independents",
+        "overall": 87,
+        "prestige": 92,
+        "rank": 6,
+        "record": "1-0"
+      },
+      "points": 1448,
+      "first_place": null,
+      "previous": 6
+    },
+    {
+      "rank": 7,
+      "team": {
+        "key": "alabama",
+        "school": "Alabama",
+        "abbr": "BAMA",
+        "nickname": "Crimson Tide",
+        "color_primary": "#9e1b32",
+        "color_secondary": "#ffffff",
+        "level": "FBS",
+        "conference": "SEC",
+        "overall": 88,
+        "prestige": 99,
+        "rank": 7,
+        "record": "1-0"
+      },
+      "points": 1371,
+      "first_place": null,
+      "previous": 7
+    },
+    {
+      "rank": 8,
+      "team": {
+        "key": "miami",
+        "school": "Miami",
+        "abbr": "MIA",
+        "nickname": "Hurricanes",
+        "color_primary": "#f47321",
+        "color_secondary": "#005030",
+        "level": "FBS",
+        "conference": "ACC",
+        "overall": 85,
+        "prestige": 84,
+        "rank": 8,
+        "record": "0-1"
+      },
+      "points": 1307,
+      "first_place": null,
+      "previous": 8
+    },
+    {
+      "rank": 9,
+      "team": {
+        "key": "lsu",
+        "school": "LSU",
+        "abbr": "LSU",
+        "nickname": "Tigers",
+        "color_primary": "#461d7c",
+        "color_secondary": "#fdd023",
+        "level": "FBS",
+        "conference": "SEC",
+        "overall": 85,
+        "prestige": 86,
+        "rank": 9,
+        "record": "1-0"
+      },
+      "points": 1230,
+      "first_place": null,
+      "previous": 9
+    },
+    {
+      "rank": 10,
+      "team": {
+        "key": "ole-miss",
+        "school": "Ole Miss",
+        "abbr": "MISS",
+        "nickname": "Rebels",
+        "color_primary": "#14213d",
+        "color_secondary": "#ce1126",
+        "level": "FBS",
+        "conference": "SEC",
+        "overall": 82,
+        "prestige": 65,
+        "rank": 10,
+        "record": "0-0"
+      },
+      "points": 1166,
+      "first_place": null,
+      "previous": 11
+    },
+    {
+      "rank": 11,
+      "team": {
+        "key": "michigan",
+        "school": "Michigan",
+        "abbr": "MICH",
+        "nickname": "Wolverines",
+        "color_primary": "#00274c",
+        "color_secondary": "#ffcb05",
+        "level": "FBS",
+        "conference": "Big Ten",
+        "overall": 87,
+        "prestige": 93,
+        "rank": 11,
+        "record": "0-0"
+      },
+      "points": 1090,
+      "first_place": null,
+      "previous": 12
+    },
+    {
+      "rank": 12,
+      "team": {
+        "key": "texas-am",
+        "school": "Texas A&M",
+        "abbr": "TAMU",
+        "nickname": "Aggies",
+        "color_primary": "#500000",
+        "color_secondary": "#ffffff",
+        "level": "FBS",
+        "conference": "SEC",
+        "overall": 83,
+        "prestige": 72,
+        "rank": 12,
+        "record": "0-0"
+      },
+      "points": 1026,
+      "first_place": null,
+      "previous": 13
+    },
+    {
+      "rank": 13,
+      "team": {
+        "key": "tennessee",
+        "school": "Tennessee",
+        "abbr": "TENN",
+        "nickname": "Volunteers",
+        "color_primary": "#ff8200",
+        "color_secondary": "#ffffff",
+        "level": "FBS",
+        "conference": "SEC",
+        "overall": 84,
+        "prestige": 78,
+        "rank": 13,
+        "record": "0-0"
+      },
+      "points": 962,
+      "first_place": null,
+      "previous": 14
+    },
+    {
+      "rank": 14,
+      "team": {
+        "key": "clemson",
+        "school": "Clemson",
+        "abbr": "CLEM",
+        "nickname": "Tigers",
+        "color_primary": "#f56600",
+        "color_secondary": "#522d80",
+        "level": "FBS",
+        "conference": "ACC",
+        "overall": 86,
+        "prestige": 88,
+        "rank": 14,
+        "record": "0-1"
+      },
+      "points": 885,
+      "first_place": null,
+      "previous": 10
+    },
+    {
+      "rank": 15,
+      "team": {
+        "key": "oklahoma",
+        "school": "Oklahoma",
+        "abbr": "OU",
+        "nickname": "Sooners",
+        "color_primary": "#841617",
+        "color_secondary": "#fdf9d8",
+        "level": "FBS",
+        "conference": "SEC",
+        "overall": 86,
+        "prestige": 88,
+        "rank": 15,
+        "record": "0-0"
+      },
+      "points": 821,
+      "first_place": null,
+      "previous": 16
+    },
+    {
+      "rank": 16,
+      "team": {
+        "key": "auburn",
+        "school": "Auburn",
+        "abbr": "AUB",
+        "nickname": "Tigers",
+        "color_primary": "#0c2340",
+        "color_secondary": "#e87722",
+        "level": "FBS",
+        "conference": "SEC",
+        "overall": 83,
+        "prestige": 72,
+        "rank": 16,
+        "record": "0-0"
+      },
+      "points": 744,
+      "first_place": null,
+      "previous": 17
+    },
+    {
+      "rank": 17,
+      "team": {
+        "key": "utah",
+        "school": "Utah",
+        "abbr": "UTAH",
+        "nickname": "Utes",
+        "color_primary": "#cc0000",
+        "color_secondary": "#808080",
+        "level": "FBS",
+        "conference": "Big 12",
+        "overall": 82,
+        "prestige": 68,
+        "rank": 17,
+        "record": "0-1"
+      },
+      "points": 681,
+      "first_place": null,
+      "previous": 18
+    },
+    {
+      "rank": 18,
+      "team": {
+        "key": "byu",
+        "school": "BYU",
+        "abbr": "BYU",
+        "nickname": "Cougars",
+        "color_primary": "#002e5d",
+        "color_secondary": "#ffffff",
+        "level": "FBS",
+        "conference": "Big 12",
+        "overall": 82,
+        "prestige": 65,
+        "rank": 18,
+        "record": "0-0"
+      },
+      "points": 604,
+      "first_place": null,
+      "previous": 19
+    },
+    {
+      "rank": 19,
+      "team": {
+        "key": "smu",
+        "school": "SMU",
+        "abbr": "SMU",
+        "nickname": "Mustangs",
+        "color_primary": "#c8102e",
+        "color_secondary": "#0033a0",
+        "level": "FBS",
+        "conference": "ACC",
+        "overall": 80,
+        "prestige": 55,
+        "rank": 19,
+        "record": "0-0"
+      },
+      "points": 540,
+      "first_place": null,
+      "previous": 20
+    },
+    {
+      "rank": 20,
+      "team": {
+        "key": "arizona-state",
+        "school": "Arizona State",
+        "abbr": "ASU",
+        "nickname": "Sun Devils",
+        "color_primary": "#8c1d40",
+        "color_secondary": "#ffc627",
+        "level": "FBS",
+        "conference": "Big 12",
+        "overall": 80,
+        "prestige": 58,
+        "rank": 20,
+        "record": "1-0"
+      },
+      "points": 463,
+      "first_place": null,
+      "previous": 21
+    },
+    {
+      "rank": 21,
+      "team": {
+        "key": "iowa-state",
+        "school": "Iowa State",
+        "abbr": "ISU",
+        "nickname": "Cyclones",
+        "color_primary": "#c8102e",
+        "color_secondary": "#f1be48",
+        "level": "FBS",
+        "conference": "Big 12",
+        "overall": 79,
+        "prestige": 52,
+        "rank": 21,
+        "record": "0-0"
+      },
+      "points": 399,
+      "first_place": null,
+      "previous": 22
+    },
+    {
+      "rank": 22,
+      "team": {
+        "key": "missouri",
+        "school": "Missouri",
+        "abbr": "MIZ",
+        "nickname": "Tigers",
+        "color_primary": "#f1b82d",
+        "color_secondary": "#000000",
+        "level": "FBS",
+        "conference": "SEC",
+        "overall": 80,
+        "prestige": 58,
+        "rank": 22,
+        "record": "0-0"
+      },
+      "points": 322,
+      "first_place": null,
+      "previous": 23
+    },
+    {
+      "rank": 23,
+      "team": {
+        "key": "south-carolina",
+        "school": "South Carolina",
+        "abbr": "SCAR",
+        "nickname": "Gamecocks",
+        "color_primary": "#73000a",
+        "color_secondary": "#000000",
+        "level": "FBS",
+        "conference": "SEC",
+        "overall": 80,
+        "prestige": 58,
+        "rank": 23,
+        "record": "0-0"
+      },
+      "points": 259,
+      "first_place": null,
+      "previous": 24
+    },
+    {
+      "rank": 24,
+      "team": {
+        "key": "louisville",
+        "school": "Louisville",
+        "abbr": "LOU",
+        "nickname": "Cardinals",
+        "color_primary": "#ad0000",
+        "color_secondary": "#000000",
+        "level": "FBS",
+        "conference": "ACC",
+        "overall": 81,
+        "prestige": 62,
+        "rank": 24,
+        "record": "0-0"
+      },
+      "points": 182,
+      "first_place": null,
+      "previous": 25
+    },
+    {
+      "rank": 25,
+      "team": {
+        "key": "nebraska",
+        "school": "Nebraska",
+        "abbr": "NEB",
+        "nickname": "Cornhuskers",
+        "color_primary": "#e41c38",
+        "color_secondary": "#ffffff",
+        "level": "FBS",
+        "conference": "Big Ten",
+        "overall": 83,
+        "prestige": 72,
+        "rank": 25,
+        "record": "0-1"
+      },
+      "points": 118,
+      "first_place": null,
+      "previous": null
+    }
+  ],
+  "others": [
+    {
+      "team": {
+        "key": "florida-state",
+        "school": "Florida State",
+        "abbr": "FSU",
+        "nickname": "Seminoles",
+        "color_primary": "#782f40",
+        "color_secondary": "#ceb888",
+        "level": "FBS",
+        "conference": "ACC",
+        "overall": 84,
+        "prestige": 80
+      },
+      "points": 211
+    },
+    {
+      "team": {
+        "key": "usc",
+        "school": "USC",
+        "abbr": "USC",
+        "nickname": "Trojans",
+        "color_primary": "#990000",
+        "color_secondary": "#ffc72c",
+        "level": "FBS",
+        "conference": "Big Ten",
+        "overall": 85,
+        "prestige": 85
+      },
+      "points": 87
+    },
+    {
+      "team": {
+        "key": "kansas-state",
+        "school": "Kansas State",
+        "abbr": "KSU",
+        "nickname": "Wildcats",
+        "color_primary": "#512888",
+        "color_secondary": "#d1d1d1",
+        "level": "FBS",
+        "conference": "Big 12",
+        "overall": 79,
+        "prestige": 50
+      },
+      "points": 54
+    },
+    {
+      "team": {
+        "key": "tulane",
+        "school": "Tulane",
+        "abbr": "TULN",
+        "nickname": "Green Wave",
+        "color_primary": "#006747",
+        "color_secondary": "#4b9cd3",
+        "level": "FBS",
+        "conference": "American",
+        "overall": 78,
+        "prestige": 42
+      },
+      "points": 31
+    },
+    {
+      "team": {
+        "key": "boise-state",
+        "school": "Boise State",
+        "abbr": "BSU",
+        "nickname": "Broncos",
+        "color_primary": "#0033a0",
+        "color_secondary": "#d64309",
+        "level": "FBS",
+        "conference": "Pac-12",
+        "overall": 80,
+        "prestige": 55
+      },
+      "points": 12
+    }
+  ]
+}

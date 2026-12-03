@@ -269,7 +269,7 @@ def test_conferences_power_four_first_and_teams_strongest_first(client: TestClie
     assert georgia == {
         "key": "georgia", "school": "Georgia", "short_name": "Georgia", "nickname": "Bulldogs",
         "abbr": "UGA", "colors": ["#ba0c2f", "#000000"], "rating": _expected_rating(GEORGIA),
-        "fcs_rating": None, "players": 9}
+        "fcs_rating": None, "prestige": 92, "players": 9}
     assert georgia["rating"] == {"overall": 82, "offense": 85, "defense": 81, "special": 70}
     assert sec["teams"][1]["rating"] == _expected_rating(ALABAMA)
     assert sec["teams"][1]["players"] == 1
@@ -277,7 +277,7 @@ def test_conferences_power_four_first_and_teams_strongest_first(client: TestClie
     assert mac["teams"] == [{
         "key": "toledo", "school": "Toledo", "short_name": "Toledo", "nickname": "Rockets",
         "abbr": "TOL", "colors": ["#15397f", "#ffcc00"], "rating": None, "fcs_rating": None,
-        "players": 0}]
+        "prestige": 50, "players": 0}]
     # FCS teams have a strength rating instead of a roster; the stronger first.
     assert [(t["key"], t["rating"], t["fcs_rating"], t["players"]) for t in big_sky["teams"]] == [
         ("montana-state", None, 66, 0), ("montana", None, 62, 0)]

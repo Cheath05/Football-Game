@@ -1,0 +1,33 @@
+# Engine calibration targets (docs/ENGINE.md, "Calibration"; `cfbcoach calibrate`). Means per FBS
+# team-game in FBS-against-FBS games. Ratios (yards per play, completion %, yards per rush,
+# 3rd-down and field-goal %) are taken over the whole batch: total yards over total plays, and so
+# on. `real` is the real 2026 median, where known.
+bands:
+  points: {label: Points, low: 25.5, high: 28.0, real: 26.2}
+  plays: {label: Plays, low: 66.0, high: 69.0, real: 67.6}
+  yards_per_play: {label: Yards per play, low: 5.25, high: 5.6, real: 5.4}
+  pass_att: {label: Pass attempts, low: 28.0, high: 32.0}
+  completion_pct: {label: Completion %, low: 60.5, high: 63.5, real: 62.0}
+  yards_per_rush: {label: Yards per rush, low: 4.1, high: 4.45}
+  sacks: {label: Sacks, low: 1.9, high: 2.3}
+  giveaways: {label: Giveaways, low: 1.1, high: 1.4}
+  penalties: {label: Penalties, low: 5.8, high: 6.8}
+  third_down_pct: {label: 3rd-down conversion %, low: 37.0, high: 41.0}
+  fourth_down_att: {label: 4th-down attempts, low: 1.6, high: 2.2}
+  fg_pct: {label: Field goal %, low: 74.0, high: 79.0}
+  seconds_per_play: {label: Seconds per play, low: 26.0, high: 27.5}
+
+# Reported, not tuned to.
+extras:
+  margin_sd: {label: Margin's standard deviation, low: 15.0, high: 16.0}
+  home_edge: {label: Home edge (points), low: 2.5, high: 3.0}
+  fbs_beat_fcs: {label: FBS beating FCS %, low: 92.0, high: 95.0}
+  overtime_pct: {label: Overtime %, low: 4.0, high: 6.0}
+
+# Ratings matter: the better-rated team's win rate by the gap in team rating (world/team_ratings).
+gap_buckets: [[0, 2], [2, 4], [4, 7], [7, 10], [10, 100]]
+
+# The batch: this share of games between conference opponents, the rest random FBS pairs; plus
+# this many FBS-against-FCS games for the FBS-beating-FCS rate.
+conference_share: 0.75
+fcs_games: 200

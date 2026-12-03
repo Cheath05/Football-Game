@@ -14,7 +14,7 @@ import { count, height, hometown, ratingColor, weight } from '../lib/players'
 import { POSITIONS, UNITS, positionInfo, type Unit } from '../lib/positions'
 import { bannerColors } from '../lib/teamColors'
 
-type Filter = Unit | 'all'
+export type Filter = Unit | 'all'
 
 // A team: a banner in its colours (who, where it plays), its ratings and, for an FBS team, its
 // roster by position. FCS teams have no stored roster: a lineup is made up when they play an FBS
@@ -23,12 +23,17 @@ export default function TeamPage() {
   const { key } = useParams({ from: '/teams/$key' })
   const search = useSearch({ from: '/teams/$key' })
   const navigate = useNavigate({ from: '/teams/$key' })
-  const team = useTeam(key)
+  const setFilter = (next: Filter) => void navigate({ search: { unit: next === 'all' ? undefined : next }, replace: true })
+  return <TeamView teamKey={key} filter={search.unit ?? 'all'} onFilter={setFilter} />
+}
+
+/** A team's page, here or as the career's own Roster (``own``: no way back, titled Roster). */
+export function TeamView({ teamKey, filter, onFilter, own = false }: { teamKey: string; filter: Filter; onFilter: (f: Filter) => void; own?: boolean }) {
+  const team = useTeam(teamKey)
   const t = team.data
   const parent = t?.level === 'FCS' ? '/world?level=fcs' : '/world'
-  usePageHeader(t?.school ?? null, parent)
-  const filter: Filter = search.unit ?? 'all'
-  const setFilter = (next: Filter) => void navigate({ search: { unit: next === 'all' ? undefined : next }, replace: true })
+  usePageHeader(own ? 'Roster' : (t?.school ?? null), own ? null : parent)
+  const setFilter = onFilter
 
   if (team.error) return <WorldProblem error={team.error} onRetry={() => void team.refetch()} missing="No such team" />
   if (!t) {
@@ -42,7 +47,7 @@ export default function TeamPage() {
   }
   return (
     <Stack gap="md">
-      <PageBack parent={parent} />
+      {!own && <PageBack parent={parent} />}
       <Banner team={t} />
       <Ratings team={t} />
       {t.level === 'FCS' ? (

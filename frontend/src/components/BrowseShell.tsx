@@ -3,16 +3,16 @@ import { useState, type ReactNode } from 'react'
 
 import { PageHeaderContext, type PageHeader } from '../lib/pageHeader'
 
-// The frame around the world's pages when no career is loaded: a header with the way back (or
-// home, to the start page) and the page's title, and no career menu or tab bar. It runs edge to
+// The frame around the world's pages and exhibition games when no career is loaded: a header with
+// the way back (or home, to the start page) and the page's title, and no career menu or tab bar. It runs edge to
 // edge in the iPhone app, so the header clears the status bar and the page the home indicator.
 export default function BrowseShell() {
   const [header, setHeader] = useState<PageHeader>({ title: null, parent: null })
   const path = useRouterState({ select: (s) => s.location.pathname })
   const router = useRouter()
   const navigate = useNavigate()
-  const top = path === '/world'
-  const kind = path.startsWith('/teams/') ? 'Team' : path.startsWith('/players/') ? 'Player' : 'Teams'
+  const top = path === '/world' || path === '/exhibition' // reached from the start page: Home, no Back
+  const kind = path.startsWith('/teams/') ? 'Team' : path.startsWith('/players/') ? 'Player' : path === '/exhibition' ? 'Exhibition' : path.startsWith('/live/') ? 'Live' : 'Teams'
   const home = () => void navigate({ to: '/' })
   const back = () => {
     if (router.history.canGoBack()) router.history.back()

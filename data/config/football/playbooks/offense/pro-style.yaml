@@ -1,0 +1,38 @@
+# Pro-Style: under center and in the gun, tight ends and a fullback, a balanced run game with play
+# action off it and the full dropback tree.
+key: pro-style
+name: Pro-Style
+summary: Balanced, multiple offense from under center and the gun that sets up play action with a physical run game.
+formations: {singleback-doubles: 18, singleback-ace: 18, i-form-pro: 15, gun-trips: 14, gun-doubles: 12, pistol-ace: 10, i-form-tight: 6, strong-i: 7}
+plays:
+  inside-zone: 11
+  outside-zone: 10
+  power: 8
+  counter: 5
+  duo: 7
+  draw: 3
+  toss: 4
+  iso: 5
+  rpo-glance: 2
+  rpo-stick: 2
+  quick-hitch: 3
+  speed-out: 3
+  snag: 2
+  smash: 3
+  flood: 3
+  mesh: 2
+  four-verts: 2
+  curl-flat: 4
+  dagger: 4
+  y-cross: 4
+  stick: 3
+  slants: 2
+  pa-boot: 4
+  pa-crossers: 4
+  pa-post: 3
+  rb-screen: 6
+  tunnel-screen: 3
+  bubble-screen: 3
+  deep-post: 2
+  double-move: 2
+plan: {run_pass: 48, tempo: 45, deep_shots: 50, fourth_down: 50, two_point: 50}

@@ -1,4 +1,4 @@
-import type { WorldInfo } from '../api/types'
+import type { Tier, WorldInfo } from '../api/types'
 
 // How the pages show a player and the world: ratings in colour, sizes in feet and pounds, classes
 // and where the ratings came from.
@@ -55,4 +55,11 @@ export function ratingsSource(world: Pick<WorldInfo, 'source' | 'iteration'>): s
     which = /^1-base$|^base$|launch/i.test(iteration) ? 'launch ratings' : week ? `week ${week[1]} ratings` : iteration
   }
   return [from, which].filter(Boolean).join(' · ')
+}
+
+const TIERS: Record<Tier, string> = { P4: 'Power Four', G6: 'Group of Six', IND: 'FBS independents', FCS: 'FCS' }
+
+/** A conference's tier in words: "P4" → "Power Four". */
+export function tierName(tier: string): string {
+  return TIERS[tier as Tier] ?? tier
 }

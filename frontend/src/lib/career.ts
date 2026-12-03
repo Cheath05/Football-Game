@@ -1,9 +1,10 @@
 import type { SaveMeta } from '../api/types'
 import { longDate } from './format'
 
-// What a save's metadata says about its career, for the slot cards and the header. Careers arrive
-// in M3 and the fields aren't settled yet, so each is looked for under its likely names and left
-// out when it isn't there.
+// What a save's metadata says about its career, for the slot cards and the header. The career's
+// state is the save's `career` meta row (docs/SEASON.md, CareerMeta); each field is looked for there
+// first, then under its likely names at the top (a save from before M3), and left out when it isn't
+// there.
 
 function text(value: unknown): string | null {
   if (typeof value === 'string') return value.trim() || null
@@ -11,12 +12,24 @@ function text(value: unknown): string | null {
   return null
 }
 
+/** The career's own row, when the save has one. */
+function careerRow(meta: SaveMeta): Record<string, unknown> {
+  const row = meta.career
+  return row && typeof row === 'object' && !Array.isArray(row) ? (row as Record<string, unknown>) : {}
+}
+
 function first(meta: SaveMeta, ...keys: string[]): string | null {
+  const row = careerRow(meta)
   for (const key of keys) {
-    const found = text(meta[key])
+    const found = text(row[key]) ?? text(meta[key])
     if (found) return found
   }
   return null
+}
+
+/** The key of the team the career coaches ("ohio-state"), when the save says. */
+export function careerTeam(meta: SaveMeta): string | null {
+  return text(careerRow(meta).team)
 }
 
 /** The school the career coaches, when the save says. */

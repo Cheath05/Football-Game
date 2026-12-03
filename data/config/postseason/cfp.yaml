@@ -1,0 +1,177 @@
+# The College Football Playoff: its formats, keyed by the first season each applies to, and each
+# season's bowl sites and dates. A season plays the latest format that has begun; a career setting
+# can choose the other one (postseason/cfp.py). Lines marked ASSUMPTION are not announced.
+#
+# Sources (checked 2 Dec 2026):
+#   [ESPN-JAN26] ESPN, 23 Jan 2026: the field stays at 12 for 2026; the Power Four champions are
+#     guaranteed places and Notre Dame is in if it finishes in the committee's top 12.
+#     https://www.espn.com/college-football/story/_/id/47704876/sources-college-football-playoff-remain-12-teams
+#   [SI-JAN26] SI, reporting The Athletic, 27 Jan 2026: the Group of Six place goes to the
+#     highest-ranked Group of Six team in the final ranking, champion or not.
+#     https://www.si.com/college/boise-state/football/college-football-playoff-changes-format-for-group-of-six-representation
+#   [CFP-FORMAT] collegefootballplayoff.com, "About the 12-Team CFP Format": straight seeding,
+#     byes for seeds 1-4, seeds 5-8 host; with the conferences' historic bowl ties dropped from
+#     2026, the No. 1 seed picks its quarterfinal bowl and the semifinal it would play in, No. 2
+#     then No. 3 pick from the quarterfinal bowls left, and No. 4 gets the last one.
+#     https://collegefootballplayoff.com/sports/2024/5/29/12-team-format
+#   [AP-FEB26] AP via theScore, 3 Feb 2026: the 2026 and 2027 quarterfinal and semifinal bowls,
+#     their dates, and the finals (Las Vegas, 25 Jan 2027; New Orleans, 24 Jan 2028).
+#     https://www.thescore.com/ncaaf/news/3470916
+#   [ESPN-SKED] ESPN, the 2026-27 CFP and bowl schedule: first round Fri 18 Dec (one game) and
+#     Sat 19 Dec (three); selection day Sun 6 Dec.
+#     https://www.espn.com/college-football/story/_/id/48958840/2026-college-football-playoff-bowl-schedule-46-games
+#   [FBS-JUL26] fbschedules.com, Jul 2026: the quarterfinal and semifinal bowls and dates, 2028-31.
+#     https://fbschedules.com/college-football-playoff-sets-quarterfinal-semifinal-dates-sites-for-2028-through-2031/
+#   [ESPN-NOV26] ESPN via ABC7, 9 Nov 2026: 24 teams from 2027: the Power Four champions, the
+#     highest-ranked Group of Six team and 19 at-large; seeds 1-8 get byes and then host; seeds
+#     9-16 host 17-24; No. 1 meets the 16/17 winner and No. 2 the 15/18 winner; second round
+#     16-18 Dec 2027; no guarantee for Notre Dame; the Power Four title games end.
+#     https://abc7chicago.com/post/cfp-24-team-format-what-need-know-new-playoff/20027109/
+#   [SDS-NOV26] Saturday Down South, 9 Nov 2026: first and second rounds Thursday to Saturday.
+#     https://www.saturdaydownsouth.com/news/college-football/24-team-college-football-playoff-format-scheduling-details-revealed/
+#   [DW-NOV26] Daily Wire, Nov 2026: the 2027 first round begins Thursday 9 Dec; selection day has
+#     been reported as Sunday 28 Nov but is not announced; the American, MAC, Mountain West and
+#     C-USA haven't decided whether to keep their title games.
+#     https://www.dailywire.com/news/the-24-team-playoff-is-official-what-we-know-what-we-dont-and-whats-next
+
+notre_dame: notre-dame
+# Seasons after the last schedule below repeat the six bowls' rotation: season N uses season N-6's
+# sites, with the dates moved on six years and the final's venue to be announced. ASSUMPTION:
+# nothing past 2031-32 is announced.
+rotation_years: 6
+# A final with no announced date is played this many days after the later semifinal: the Monday
+# after Friday semifinals, as in 2027 and 2028. ASSUMPTION for 2028-29 on.
+final_days_after_semifinals: 10
+
+formats:
+  - key: twelve-team
+    name: 12-team playoff
+    first_season: 2026
+    teams: 12
+    bids:
+      power_four_champions: true          # [ESPN-JAN26]
+      group_of_six: highest-ranked-team   # [SI-JAN26]
+      notre_dame_top: 12                  # [ESPN-JAN26]; it is never a champion
+    selection: {month: 12, weekday: sunday, nth: 1}   # Sun 6 Dec 2026 [ESPN-SKED]
+    # Seeded straight from the committee's ranking [CFP-FORMAT]. The bracket, top to bottom: each
+    # line is a seed with a bye and the first-round game whose winner it meets. Lines 1-2 meet in
+    # one semifinal, lines 3-4 in the other. [CFP-FORMAT]
+    lines:
+      - {seed: 1, first_round: [8, 9]}
+      - {seed: 4, first_round: [5, 12]}
+      - {seed: 2, first_round: [7, 10]}
+      - {seed: 3, first_round: [6, 11]}
+    rounds:
+      # On the better seed's campus: Fri 18 and Sat 19 Dec 2026, the third weekend in December.
+      - key: first-round
+        name: First round
+        site: campus
+        when: {month: 12, weekday: saturday, nth: 3, days: [-1, 0, 0, 0]}
+      - {key: quarterfinals, name: Quarterfinals, site: bowls}
+      - {key: semifinals, name: Semifinals, site: bowls}
+      - {key: final, name: National Championship, site: final}
+
+  - key: twenty-four-team
+    name: 24-team playoff
+    first_season: 2027
+    teams: 24
+    bids:
+      power_four_champions: true          # [ESPN-NOV26]
+      group_of_six: highest-ranked-team   # [ESPN-NOV26]
+      notre_dame_top: 0                   # no guarantee [ESPN-NOV26]
+    # Sun 28 Nov 2027, the Sunday after Thanksgiving: reported, not announced [DW-NOV26].
+    selection: {month: 11, weekday: thursday, nth: 4, days: [3]}
+    # ASSUMPTION: the standard bracket. Only 1 v 16/17 and 2 v 15/18 are announced [ESPN-NOV26].
+    lines:
+      - {seed: 1, first_round: [16, 17]}
+      - {seed: 8, first_round: [9, 24]}
+      - {seed: 4, first_round: [13, 20]}
+      - {seed: 5, first_round: [12, 21]}
+      - {seed: 2, first_round: [15, 18]}
+      - {seed: 7, first_round: [10, 23]}
+      - {seed: 3, first_round: [14, 19]}
+      - {seed: 6, first_round: [11, 22]}
+    rounds:
+      # Thu 9 to Sat 11 Dec 2027 [DW-NOV26][SDS-NOV26], the second weekend in December. ASSUMPTION:
+      # two games on Thursday, two on Friday and four on Saturday.
+      - key: first-round
+        name: First round
+        site: campus
+        when: {month: 12, weekday: saturday, nth: 2, days: [-2, -2, -1, -1, 0, 0, 0, 0]}
+      # Thu 16 to Sat 18 Dec 2027, seeds 1-8 at home [ESPN-NOV26]. ASSUMPTION: the same spread.
+      - key: second-round
+        name: Second round
+        site: campus
+        when: {month: 12, weekday: saturday, nth: 3, days: [-2, -2, -1, -1, 0, 0, 0, 0]}
+      # ASSUMPTION: as in 2026, the top four seeds pick their quarterfinal bowls in seed order.
+      - {key: quarterfinals, name: Quarterfinals, site: bowls}
+      - {key: semifinals, name: Semifinals, site: bowls}
+      - {key: final, name: National Championship, site: final}
+
+# Each season's quarterfinal and semifinal bowls (with the game's date) and its final. The top
+# seeds pick their bowls (cfp.py), so a round's bowls are listed by date, not by bracket line.
+schedules:
+  - season: 2026   # [AP-FEB26]
+    bowls:
+      quarterfinals:
+        - {bowl: fiesta, date: 2026-12-30}
+        - {bowl: cotton, date: 2027-01-01}
+        - {bowl: peach, date: 2027-01-01}
+        - {bowl: rose, date: 2027-01-01}
+      semifinals:
+        - {bowl: orange, date: 2027-01-14}
+        - {bowl: sugar, date: 2027-01-15}
+    final: {date: 2027-01-25, stadium: Allegiant Stadium, city: Las Vegas, state: NV, latitude: 36.0909, longitude: -115.1833}
+  - season: 2027   # [AP-FEB26]; the 24-team playoff keeps these bowls [ESPN-NOV26]
+    bowls:
+      quarterfinals:
+        - {bowl: sugar, date: 2027-12-31}
+        - {bowl: fiesta, date: 2028-01-01}
+        - {bowl: peach, date: 2028-01-01}
+        - {bowl: rose, date: 2028-01-01}
+      semifinals:
+        - {bowl: orange, date: 2028-01-13}
+        - {bowl: cotton, date: 2028-01-14}
+    final: {date: 2028-01-24, stadium: Caesars Superdome, city: New Orleans, state: LA, latitude: 29.9511, longitude: -90.0812}
+  # 2028-31 [FBS-JUL26]: announced for the 12-team bracket; the 24-team playoff plays its
+  # quarterfinals and semifinals in the same six bowls [ESPN-NOV26]. Finals not announced.
+  - season: 2028
+    bowls:
+      quarterfinals:
+        - {bowl: orange, date: 2028-12-30}
+        - {bowl: cotton, date: 2029-01-01}
+        - {bowl: rose, date: 2029-01-01}
+        - {bowl: sugar, date: 2029-01-01}
+      semifinals:
+        - {bowl: fiesta, date: 2029-01-11}
+        - {bowl: peach, date: 2029-01-12}
+  - season: 2029
+    bowls:
+      quarterfinals:
+        - {bowl: peach, date: 2030-01-01}
+        - {bowl: orange, date: 2030-01-01}
+        - {bowl: rose, date: 2030-01-01}
+        - {bowl: fiesta, date: 2030-01-02}
+      semifinals:
+        - {bowl: sugar, date: 2030-01-10}
+        - {bowl: cotton, date: 2030-01-11}
+  - season: 2030
+    bowls:
+      quarterfinals:
+        - {bowl: peach, date: 2030-12-31}
+        - {bowl: cotton, date: 2031-01-01}
+        - {bowl: fiesta, date: 2031-01-01}
+        - {bowl: rose, date: 2031-01-01}
+      semifinals:
+        - {bowl: orange, date: 2031-01-09}
+        - {bowl: sugar, date: 2031-01-10}
+  - season: 2031
+    bowls:
+      quarterfinals:
+        - {bowl: cotton, date: 2031-12-31}
+        - {bowl: orange, date: 2032-01-01}
+        - {bowl: rose, date: 2032-01-01}
+        - {bowl: sugar, date: 2032-01-01}
+      semifinals:
+        - {bowl: fiesta, date: 2032-01-08}
+        - {bowl: peach, date: 2032-01-09}

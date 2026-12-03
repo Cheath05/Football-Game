@@ -1,0 +1,44 @@
+# Offensive formations. `personnel` is the usual backs-and-tight-ends code ("11": one back, one
+# tight end, so three receivers). `family` is where the quarterback lines up (shotgun, pistol or
+# under_center), which changes play action and the read timing (modifiers.yaml). `backs` is how
+# many backs are in the backfield (0 in empty sets, where the back lines up wide).
+#
+# Plays refer to five skill spots, which each formation fills from the depth chart as
+# [position, depth spot] (0 = the starter):
+#   X, Z  the outside receivers;
+#   SLOT  the inside receiver, or in heavier sets a second tight end or the fullback;
+#   Y     the tight end, or in 10 personnel a fourth receiver;
+#   RB    the running back.
+# A tight end or fullback in a spot blocks inline on runs; a receiver blocks on the perimeter.
+
+formations:
+  - {key: gun-spread, name: Gun Spread, personnel: "10", family: shotgun, backs: 1,
+     roles: {X: [WR, 0], Z: [WR, 1], SLOT: [WR, 2], Y: [WR, 3], RB: [RB, 0]}}
+  - {key: gun-empty, name: Gun Empty, personnel: "10", family: shotgun, backs: 0,
+     roles: {X: [WR, 0], Z: [WR, 1], SLOT: [WR, 2], Y: [WR, 3], RB: [RB, 0]}}
+  - {key: gun-trips, name: Gun Trips, personnel: "11", family: shotgun, backs: 1,
+     roles: {X: [WR, 0], Z: [WR, 1], SLOT: [WR, 2], Y: [TE, 0], RB: [RB, 0]}}
+  - {key: gun-doubles, name: Gun Doubles, personnel: "11", family: shotgun, backs: 1,
+     roles: {X: [WR, 0], Z: [WR, 1], SLOT: [WR, 2], Y: [TE, 0], RB: [RB, 0]}}
+  - {key: gun-bunch, name: Gun Bunch, personnel: "11", family: shotgun, backs: 1,
+     roles: {X: [WR, 0], Z: [WR, 1], SLOT: [WR, 2], Y: [TE, 0], RB: [RB, 0]}}
+  - {key: gun-y-off, name: Gun Y-Off, personnel: "12", family: shotgun, backs: 1,
+     roles: {X: [WR, 0], Z: [WR, 1], SLOT: [TE, 1], Y: [TE, 0], RB: [RB, 0]}}
+  - {key: pistol-trips, name: Pistol Trips, personnel: "11", family: pistol, backs: 1,
+     roles: {X: [WR, 0], Z: [WR, 1], SLOT: [WR, 2], Y: [TE, 0], RB: [RB, 0]}}
+  - {key: pistol-ace, name: Pistol Ace, personnel: "12", family: pistol, backs: 1,
+     roles: {X: [WR, 0], Z: [WR, 1], SLOT: [TE, 1], Y: [TE, 0], RB: [RB, 0]}}
+  - {key: singleback-doubles, name: Singleback Doubles, personnel: "11", family: under_center, backs: 1,
+     roles: {X: [WR, 0], Z: [WR, 1], SLOT: [WR, 2], Y: [TE, 0], RB: [RB, 0]}}
+  - {key: singleback-ace, name: Singleback Ace, personnel: "12", family: under_center, backs: 1,
+     roles: {X: [WR, 0], Z: [WR, 1], SLOT: [TE, 1], Y: [TE, 0], RB: [RB, 0]}}
+  - {key: i-form-pro, name: I-Form Pro, personnel: "21", family: under_center, backs: 2,
+     roles: {X: [WR, 0], Z: [WR, 1], SLOT: [FB, 0], Y: [TE, 0], RB: [RB, 0]}}
+  - {key: strong-i, name: Strong I, personnel: "21", family: under_center, backs: 2,
+     roles: {X: [WR, 0], Z: [WR, 1], SLOT: [FB, 0], Y: [TE, 0], RB: [RB, 0]}}
+  - {key: i-form-tight, name: I-Form Tight, personnel: "22", family: under_center, backs: 2,
+     roles: {X: [TE, 1], Z: [WR, 0], SLOT: [FB, 0], Y: [TE, 0], RB: [RB, 0]}}
+  - {key: jumbo, name: Jumbo, personnel: "13", family: under_center, backs: 1,
+     roles: {X: [TE, 2], Z: [WR, 0], SLOT: [TE, 1], Y: [TE, 0], RB: [RB, 0]}}
+  - {key: victory, name: Victory, personnel: "22", family: under_center, backs: 2,
+     roles: {X: [TE, 1], Z: [WR, 0], SLOT: [FB, 0], Y: [TE, 0], RB: [RB, 0]}}

@@ -1,0 +1,17 @@
+# The 4-2-5 nickel: five defensive backs as the base, quarters and its split-field cousins,
+# built to stop spread offenses.
+key: 4-2-5
+name: 4-2-5 Nickel
+summary: Nickel as the base defense against the spread, playing quarters and split-field coverage with a hybrid fifth back.
+packages:
+  "10": {nickel: 70, dime: 30}
+  "11": {nickel: 100}
+  "12": {nickel: 80, base: 20}
+  "13": {base: 80, nickel: 20}
+  "21": {nickel: 60, base: 40}
+  "22": {base: 70, nickel: 30}
+  short: {goal_line: 50, base: 30, nickel: 20}
+fronts: {nickel-4-2-5: 100, 4-3-over: 100, dime-4-1-6: 100, goal-line-5-3: 100}
+coverages: {cover-4: 28, cover-6: 14, cover-2: 14, cover-3: 18, cover-1: 14, cover-2-man: 9, cover-0: 3}
+blitzes: {none: 62, mike: 5, will: 5, double-a: 2, nickel: 7, safety: 5, corner: 2, fire-zone: 5, sim: 6, zero: 1}
+plan: {blitz_rate: 40, shell: 65, man_zone: 35, press: 45}

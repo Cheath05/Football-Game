@@ -1,0 +1,102 @@
+# What the engine rates players on: composites of a few of their 53 ratings each, on the same
+# 0-99 scale (weights are normalised to sum to 1). Every player has every composite (anyone can
+# end up carrying the ball or making a tackle after a turnover); they are worked out once per
+# player and ratings, and reused from game to game.
+
+composites:
+  # Passing (quarterbacks)
+  acc_s: {throw_accuracy_short: 0.85, awareness: 0.15}
+  acc_m: {throw_accuracy_mid: 0.85, awareness: 0.15}
+  acc_d: {throw_accuracy_deep: 0.75, throw_power: 0.25}
+  poise: {throw_under_pressure: 0.75, awareness: 0.25}        # accuracy with a rusher arriving
+  on_run: {throw_on_the_run: 0.85, agility: 0.15}
+  arm: {throw_power: 1.0}
+  decide: {awareness: 0.55, play_recognition: 0.45}             # reading the coverage, ball security
+  fake: {play_action: 1.0}
+  escape: {break_sack: 0.5, agility: 0.25, acceleration: 0.25}
+  # Carrying the ball
+  vision: {bc_vision: 0.75, awareness: 0.25}
+  elusive: {juke_move: 0.25, spin_move: 0.1, agility: 0.25, change_of_direction: 0.25, acceleration: 0.15}
+  power: {break_tackle: 0.35, trucking: 0.3, stiff_arm: 0.15, strength: 0.2}
+  speed: {speed: 0.75, acceleration: 0.25}
+  security: {carrying: 1.0}
+  # Receiving
+  route_s: {short_route_running: 0.6, release: 0.15, acceleration: 0.25}
+  route_m: {medium_route_running: 0.6, change_of_direction: 0.2, speed: 0.2}
+  route_d: {deep_route_running: 0.5, speed: 0.4, release: 0.1}
+  hands: {catching: 1.0}
+  traffic: {catch_in_traffic: 0.6, spectacular_catch: 0.2, jumping: 0.2}
+  # Blocking
+  pass_block: {pass_block: 0.45, pass_block_power: 0.2, pass_block_finesse: 0.2, strength: 0.1, awareness: 0.05}
+  run_block: {run_block: 0.45, run_block_power: 0.2, run_block_finesse: 0.15, impact_blocking: 0.1, strength: 0.1}
+  lead_block: {lead_block: 0.6, impact_blocking: 0.2, strength: 0.2}
+  # Defense
+  pass_rush: {power_moves: 0.3, finesse_moves: 0.3, block_shedding: 0.15, acceleration: 0.15, strength: 0.1}
+  run_stop: {block_shedding: 0.35, strength: 0.2, play_recognition: 0.2, tackle: 0.15, pursuit: 0.1}
+  tackling: {tackle: 0.65, hit_power: 0.1, strength: 0.1, awareness: 0.15}
+  pursuit: {pursuit: 0.4, speed: 0.4, acceleration: 0.2}
+  man: {man_coverage: 0.55, speed: 0.2, change_of_direction: 0.15, agility: 0.1}
+  zone: {zone_coverage: 0.55, play_recognition: 0.25, speed: 0.1, awareness: 0.1}
+  press: {press: 0.75, strength: 0.25}
+  ball: {catching: 0.35, jumping: 0.25, play_recognition: 0.4}  # interceptions and breakups
+  hit: {hit_power: 1.0}                                         # forcing fumbles
+  # Kicking, returns and snapping
+  leg: {kick_power: 1.0}
+  aim: {kick_accuracy: 1.0}
+  returns: {kick_return: 0.45, speed: 0.25, acceleration: 0.1, bc_vision: 0.2}
+  snap: {awareness: 0.5, strength: 0.25, toughness: 0.25}
+
+# The depth chart: each position's players ranked by a blend of composites (weights normalised).
+depth:
+  QB: {acc_s: 0.18, acc_m: 0.2, acc_d: 0.12, decide: 0.25, poise: 0.1, arm: 0.05, speed: 0.1}
+  RB: {vision: 0.25, elusive: 0.2, power: 0.2, speed: 0.25, security: 0.1}
+  FB: {lead_block: 0.55, run_block: 0.2, power: 0.15, hands: 0.1}
+  WR: {route_s: 0.18, route_m: 0.2, route_d: 0.17, hands: 0.2, speed: 0.25}
+  TE: {run_block: 0.3, pass_block: 0.1, route_s: 0.15, route_m: 0.2, hands: 0.25}
+  OT: {pass_block: 0.6, run_block: 0.4}
+  OG: {pass_block: 0.45, run_block: 0.55}
+  C: {pass_block: 0.45, run_block: 0.45, snap: 0.1}
+  EDGE: {pass_rush: 0.6, run_stop: 0.4}
+  DT: {pass_rush: 0.4, run_stop: 0.6}
+  LB: {run_stop: 0.35, tackling: 0.25, zone: 0.2, pursuit: 0.2}
+  CB: {man: 0.4, zone: 0.3, press: 0.1, ball: 0.1, speed: 0.1}
+  S: {zone: 0.35, man: 0.15, tackling: 0.25, pursuit: 0.15, ball: 0.1}
+  K: {leg: 0.5, aim: 0.5}
+  P: {leg: 0.6, aim: 0.4}
+  LS: {snap: 1.0}
+
+# How many deep each position's chart goes in a game (the rest of the roster sits; injuries are
+# covered from the chart, then from `fallback` positions).
+chart: {QB: 3, RB: 4, FB: 2, WR: 7, TE: 4, OT: 4, OG: 4, C: 2, EDGE: 5, DT: 5, LB: 6, CB: 6, S: 5, K: 1, P: 1, LS: 1}
+fallback:
+  QB: [RB, WR]
+  RB: [WR, FB, CB]
+  FB: [TE, RB, LB]
+  WR: [RB, TE, CB]
+  TE: [FB, OT, WR]
+  OT: [OG, TE]
+  OG: [C, OT, DT]
+  C: [OG, OT]
+  EDGE: [DT, LB]
+  DT: [EDGE, OG]
+  LB: [S, EDGE]
+  CB: [S, WR]
+  S: [CB, LB]
+  K: [P]
+  P: [K]
+  LS: [TE, C, OG]
+
+# Rotation: a backup shares snaps with a starter, so stats spread the way real ones do. Each entry
+# is [position, the starter's spot, the backup's spot, the backup's share of the snaps].
+rotation:
+  - [RB, 0, 1, 0.38]
+  - [WR, 2, 3, 0.30]
+  - [WR, 1, 4, 0.10]
+  - [TE, 0, 1, 0.15]
+  - [EDGE, 0, 2, 0.28]
+  - [EDGE, 1, 3, 0.28]
+  - [DT, 0, 2, 0.32]
+  - [DT, 1, 3, 0.32]
+  - [LB, 1, 3, 0.22]
+  - [CB, 2, 3, 0.15]
+  - [S, 1, 2, 0.12]

@@ -1,0 +1,176 @@
+{
+  "season": 2026,
+  "week": 0,
+  "weeks": [
+    {
+      "week": 0,
+      "label": "Week 0",
+      "date": "2026-08-29",
+      "played": false
+    },
+    {
+      "week": 1,
+      "label": "Week 1",
+      "date": "2026-09-05",
+      "played": false
+    },
+    {
+      "week": 2,
+      "label": "Week 2",
+      "date": "2026-09-12",
+      "played": false
+    },
+    {
+      "week": 3,
+      "label": "Week 3",
+      "date": "2026-09-19",
+      "played": false
+    },
+    {
+      "week": 4,
+      "label": "Week 4",
+      "date": "2026-09-26",
+      "played": false
+    },
+    {
+      "week": 5,
+      "label": "Week 5",
+      "date": "2026-10-03",
+      "played": false
+    },
+    {
+      "week": 6,
+      "label": "Week 6",
+      "date": "2026-10-10",
+      "played": false
+    },
+    {
+      "week": 7,
+      "label": "Week 7",
+      "date": "2026-10-17",
+      "played": false
+    },
+    {
+      "week": 8,
+      "label": "Week 8",
+      "date": "2026-10-24",
+      "played": false
+    },
+    {
+      "week": 9,
+      "label": "Week 9",
+      "date": "2026-10-31",
+      "played": false
+    },
+    {
+      "week": 10,
+      "label": "Week 10",
+      "date": "2026-11-07",
+      "played": false
+    },
+    {
+      "week": 11,
+      "label": "Week 11",
+      "date": "2026-11-14",
+      "played": false
+    },
+    {
+      "week": 12,
+      "label": "Week 12",
+      "date": "2026-11-21",
+      "played": false
+    },
+    {
+      "week": 13,
+      "label": "Week 13",
+      "date": "2026-11-28",
+      "played": false
+    }
+  ],
+  "games": [
+    {
+      "game_id": 400,
+      "season": 2026,
+      "week": 0,
+      "date": "2026-08-29",
+      "kind": "regular",
+      "name": null,
+      "neutral": false,
+      "conference_game": false,
+      "status": "scheduled",
+      "home": {
+        "key": "iowa-state",
+        "school": "Iowa State",
+        "abbr": "ISU",
+        "nickname": "Cyclones",
+        "color_primary": "#c8102e",
+        "color_secondary": "#f1be48",
+        "level": "FBS",
+        "conference": "Big 12",
+        "overall": 79,
+        "prestige": 52,
+        "rank": 22,
+        "record": "0-0",
+        "score": null
+      },
+      "away": {
+        "key": "kansas-state",
+        "school": "Kansas State",
+        "abbr": "KSU",
+        "nickname": "Wildcats",
+        "color_primary": "#512888",
+        "color_secondary": "#d1d1d1",
+        "level": "FBS",
+        "conference": "Big 12",
+        "overall": 79,
+        "prestige": 50,
+        "rank": null,
+        "record": "0-0",
+        "score": null
+      },
+      "overtimes": 0
+    },
+    {
+      "game_id": 401,
+      "season": 2026,
+      "week": 0,
+      "date": "2026-08-29",
+      "kind": "regular",
+      "name": null,
+      "neutral": false,
+      "conference_game": false,
+      "status": "scheduled",
+      "home": {
+        "key": "stanford",
+        "school": "Stanford",
+        "abbr": "STAN",
+        "nickname": "Cardinal",
+        "color_primary": "#8c1515",
+        "color_secondary": "#ffffff",
+        "level": "FBS",
+        "conference": "ACC",
+        "overall": 80,
+        "prestige": 58,
+        "rank": null,
+        "record": "0-0",
+        "score": null
+      },
+      "away": {
+        "key": "hawaii",
+        "school": "Hawaii",
+        "abbr": "HAW",
+        "nickname": "Rainbow Warriors",
+        "color_primary": "#024731",
+        "color_secondary": "#ffffff",
+        "level": "FBS",
+        "conference": "Mountain West",
+        "overall": 75,
+        "prestige": 28,
+        "rank": null,
+        "record": "0-0",
+        "score": null
+      },
+      "overtimes": 0
+    }
+  ]
+}

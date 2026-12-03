@@ -1,0 +1,23 @@
+# In-game injuries (engine/injuries.py): a player hurt badly enough to leave the game. The next
+# man on the depth chart comes in; the report gives the weeks he'll miss (0: back next game).
+
+rate: 0.0085           # per scrimmage snap, for the two teams together
+# Who gets hurt, by what he did on the snap (weights), and how much his injury rating matters
+# (weight x exp(-per_10 x (injury - 75) / 10): a durable player is hurt less often).
+exposure: {carrier: 3.0, tackler: 2.0, target: 1.2, rusher: 0.5, blocker: 0.45, other: 0.2}
+per_10: 0.25
+
+kinds:   # share of injuries, and the weeks out as [weeks, weight]
+  - {name: ankle sprain, share: 0.2, weeks: [[0, 0.3], [1, 0.35], [2, 0.2], [3, 0.1], [4, 0.05]]}
+  - {name: high ankle sprain, share: 0.06, weeks: [[2, 0.3], [3, 0.3], [4, 0.25], [6, 0.15]]}
+  - {name: knee sprain, share: 0.12, weeks: [[0, 0.15], [1, 0.25], [2, 0.25], [4, 0.2], [6, 0.15]]}
+  - {name: hamstring strain, share: 0.12, weeks: [[0, 0.25], [1, 0.35], [2, 0.25], [3, 0.15]]}
+  - {name: concussion, share: 0.1, weeks: [[0, 0.2], [1, 0.5], [2, 0.25], [4, 0.05]]}
+  - {name: shoulder injury, share: 0.1, weeks: [[0, 0.3], [1, 0.3], [3, 0.2], [6, 0.2]]}
+  - {name: hand injury, share: 0.06, weeks: [[0, 0.5], [1, 0.25], [3, 0.25]]}
+  - {name: foot injury, share: 0.06, weeks: [[0, 0.2], [2, 0.3], [4, 0.3], [8, 0.2]]}
+  - {name: back spasms, share: 0.05, weeks: [[0, 0.6], [1, 0.4]]}
+  - {name: rib injury, share: 0.05, weeks: [[0, 0.4], [1, 0.4], [3, 0.2]]}
+  - {name: broken collarbone, share: 0.03, weeks: [[6, 0.5], [8, 0.5]]}
+  - {name: torn ACL, share: 0.03, weeks: [[40, 1.0]]}
+  - {name: torn Achilles, share: 0.02, weeks: [[40, 1.0]]}

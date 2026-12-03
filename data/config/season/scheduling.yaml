@@ -1,0 +1,209 @@
+# How a season's schedule is made (season/schedule.py): conference game counts and protected
+# pairs by era, then the non-conference rules. Rivalries are in world/rivalries.yaml.
+#
+# Eras are keyed by their first season. An era lists the conferences whose rules change from that
+# season on (the whole rule, copied with a YAML anchor where most of it stays); unlisted
+# conferences keep their earlier rules. The first era lists every conference.
+#
+# Protected pairs: the first team hosts in even-numbered seasons (2026) and the second in odd
+# ones; 2026's hosts are from the conferences' 2026 opponent lists.
+#
+# Sources (checked 2 Dec 2026):
+#   SEC: 9 games from 2026, three annual opponents each for 2026-2029 (fbschedules.com, "SEC
+#     football opponents set for 2026 through 2029 seasons"; cbssports.com).
+#   ACC: 2026 is a transition year: 12 teams play 9 ACC games, Boston College, Clemson, Florida
+#     State, Georgia Tech and North Carolina play 8; from 2027, 16 play 9 and one plays 8 each
+#     season (theacc.com, Dec 16, 2025). 16 protected pairs, 2024-2030 (fbschedules.com, "ACC
+#     football schedule: opponents, format set for 2024 through 2030").
+#   Big Ten: 9 games; 12 protected pairs, 2024-2028 (fbschedules.com, "Big Ten football
+#     opponents announced for 2024-2028 seasons").
+#   Big 12: 9 games, no formally protected pairs (big12sports.com via fbschedules.com, "2026
+#     Big 12 football schedule announced"; its yearly rivalries are in rivalries.yaml).
+#   American: 8 games, top two meet in the title game (theamerican.org, Feb 26, 2026).
+#   C-USA: 10 teams after Louisiana Tech's exit, 8 games each, title game Fri Dec 4
+#     (fbschedules.com, "Conference USA releases revised football schedule for 2026").
+#   MAC: no divisions, 8 games in 2026 and 2027, 9 from 2028 (getsomemaction.com, Mar 24, 2026;
+#     espn.com, "MAC moving to 9-game conference schedule in 2028"). With 13 members one team
+#     plays 8 from 2028 (ASSUMED).
+#   Mountain West: 8 games, four home and four away (fbschedules.com, "2026 Mountain West
+#     football schedule announced").
+#   Pac-12: 8 teams, a 7-game round robin in weeks 5-12 and a Week 13 "flex" rematch that counts
+#     as non-conference (si.com, "Pac-12 releases 2026 football schedule"). The flex week is
+#     ASSUMED to continue after 2026.
+#   Sun Belt: East and West divisions, division winners meet (sunbeltsports.org, Jul 16, 2026);
+#     6 division games plus 2 crossovers, as in 2022-2025.
+#   Title games: every FBS conference in 2026; from 2027 the Power Four stop (fbschedules.com,
+#     "CFP sets scheduling standards for 24-team era") and the Group of Six are ASSUMED to keep
+#     theirs (calendar.yaml).
+#   FCS: round robins where a league has 9 or fewer members; 8 games otherwise (ASSUMED, not
+#     checked league by league). The SWAC keeps East and West divisions and a title game.
+
+eras:
+  - first_season: 2026
+    conferences:
+      # ------------------------------------------------------------ Power Four
+      sec: &sec
+        games: 9
+        title_game: true
+        protected:
+          - [alabama, auburn]
+          - [tennessee, alabama]
+          - [mississippi-state, alabama]
+          - [arkansas, missouri]
+          - [texas, arkansas]
+          - [arkansas, lsu]
+          - [georgia, auburn]
+          - [auburn, vanderbilt]
+          - [georgia, florida]            # neutral site (rivalries.yaml)
+          - [florida, south-carolina]
+          - [kentucky, florida]
+          - [south-carolina, georgia]
+          - [south-carolina, kentucky]
+          - [tennessee, kentucky]
+          - [ole-miss, lsu]
+          - [lsu, texas-am]
+          - [ole-miss, mississippi-state]
+          - [mississippi-state, vanderbilt]
+          - [missouri, texas-am]
+          - [missouri, oklahoma]
+          - [texas, oklahoma]             # neutral site, Dallas
+          - [oklahoma, ole-miss]
+          - [vanderbilt, tennessee]
+          - [texas-am, texas]
+      big-ten: &big-ten
+        games: 9
+        title_game: true
+        protected:
+          - [northwestern, illinois]
+          - [illinois, purdue]
+          - [indiana, purdue]
+          - [minnesota, iowa]
+          - [iowa, nebraska]
+          - [iowa, wisconsin]
+          - [maryland, rutgers]
+          - [michigan, michigan-state]
+          - [ohio-state, michigan]
+          - [wisconsin, minnesota]
+          - [oregon, washington]
+          - [ucla, usc]
+      big-12: &big-12
+        games: 9
+        title_game: true
+      acc: &acc
+        games: 9
+        title_game: true
+        fewer: {games: 8, teams: [boston-college, clemson, florida-state, georgia-tech, north-carolina]}
+        protected: &acc-protected
+          - [boston-college, syracuse]
+          - [boston-college, pittsburgh]
+          - [pittsburgh, syracuse]
+          - [virginia, north-carolina]
+          - [duke, north-carolina]
+          - [north-carolina, nc-state]
+          - [nc-state, wake-forest]
+          - [nc-state, duke]
+          - [wake-forest, duke]
+          - [virginia-tech, virginia]
+          - [florida-state, clemson]
+          - [miami, florida-state]
+          - [miami, virginia-tech]
+          - [cal, stanford]
+          - [stanford, smu]
+          - [smu, cal]
+      # ------------------------------------------------------------ Group of Six
+      american: {games: 8, title_game: true}
+      cusa: {games: 8, title_game: true}
+      mac: {games: 8, title_game: true}
+      mountain-west: {games: 8, title_game: true}
+      pac-12: {games: 7, title_game: true, flex_week: true}
+      sun-belt:
+        games: 8
+        title_game: true
+        divisions:
+          east: [appalachian-state, coastal-carolina, georgia-southern, georgia-state, james-madison, marshall, old-dominion]
+          west: [arkansas-state, louisiana, louisiana-tech, south-alabama, southern-miss, troy, ul-monroe]
+      fbs-independents: {games: 0}
+      # ------------------------------------------------------------ FCS
+      big-sky: {games: 8}
+      caa: {games: 8}
+      ivy: {games: 7}
+      meac: {games: 5}
+      mvfc: {games: 8}
+      nec: {games: 7}
+      ovc: {games: 7}
+      patriot: {games: 8}
+      pioneer: {games: 8}
+      socon: {games: 8}
+      southland: {games: 8}
+      swac:
+        games: 8
+        title_game: true
+        divisions:
+          east: [alabama-am, alabama-state, bethune-cookman, florida-am, jackson-state, mississippi-valley-state]
+          west: [alcorn-state, arkansas-pine-bluff, grambling-state, prairie-view-am, southern-university, texas-southern]
+      uac: {games: 7}
+      fcs-independents: {games: 0}
+
+  # The 24-team playoff: no Power Four title games; the ACC's 17th team rotates to 8 games.
+  - first_season: 2027
+    conferences:
+      sec: {<<: *sec, title_game: false}
+      big-ten: {<<: *big-ten, title_game: false}
+      big-12: {<<: *big-12, title_game: false}
+      acc: {games: 9, title_game: false, fewer: {games: 8, count: 1}, protected: *acc-protected}
+
+  - first_season: 2028
+    conferences:
+      mac: {games: 9, title_game: true, fewer: {games: 8, count: 1}}
+
+# ---------------------------------------------------------------------------- the rest
+fbs_games: 12          # regular-season games for every FBS team (Hawaii's exemption ignored)
+fcs_games: 11          # every FCS team, so FCS standings and the FCS playoff mean something
+max_byes: 2            # FBS: 12 games in 13 weeks (2026) or 14 (2027 on)
+week0_games: 8         # Week 0 games when the calendar's Week 0 is exempt-only (8 in 2026)
+fcs_fbs_games_max: 2   # an FCS team visits at most this many FBS teams
+
+# Non-conference rules by kind of team: power (Power Four and power independents), group (Group
+# of Six and other independents), fcs. home: the home games a team ends with (neutral games are
+# neither). fcs_games: how many FCS opponents, with weights. power_games_min: games against power
+# teams, conference games included: the CFP's standard from 2027 (fbschedules.com, Nov 9, 2026),
+# which the SEC and ACC already asked of their teams in 2026.
+classes:
+  power: {home: [6, 7], fcs_games: {0: 0.3, 1: 0.7}, power_games_min: 10}
+  group: {home: [5, 7], fcs_games: {0: 0.2, 1: 0.6, 2: 0.2}}
+  fcs: {home: [4, 7]}
+power_independents: [notre-dame]   # the CFP counts Notre Dame with the Power Four
+no_fcs: [notre-dame]               # Notre Dame has never played an FCS team
+partners:
+  notre-dame: {conference: acc, games: 5}   # five ACC opponents a year since 2014
+
+# Neutral-site openers between power teams, on Labor Day weekend.
+kickoff:
+  games: 4
+  week: 1
+  venues:
+    - Mercedes-Benz Stadium, Atlanta
+    - NRG Stadium, Houston
+    - Bank of America Stadium, Charlotte
+    - Camping World Stadium, Orlando
+    - AT&T Stadium, Arlington
+    - Allegiant Stadium, Las Vegas
+
+# Who meets whom outside the conference (relative weights), and a pull toward nearby opponents.
+pairing:
+  power_power: 1.0
+  power_group: 1.5      # most Group of Six teams visit a power team or two for a payday
+  group_group: 1.0
+  fcs_fcs: 1.0
+  distance_km: 900
+  distance_floor: 0.15
+  guarantee_home: 0.9   # the power team hosts; otherwise a return game at the Group of Six team
+
+# Which week a game goes in: conference games from week 3, non-conference games early, and
+# rivalry week kept for rivals and conference games. Costs are relative.
+placement:
+  conference_from: 3
+  early_conference_cost: 3.0
+  nonconference_week_cost: 0.6
+  nonconference_last_week_cost: 12.0
+  jitter: 1.0

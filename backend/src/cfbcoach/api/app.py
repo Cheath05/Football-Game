@@ -14,6 +14,8 @@ from fastapi.staticfiles import StaticFiles
 from starlette.convertors import Convertor, register_url_convertor
 
 from cfbcoach import __version__
+from cfbcoach.api.career import router as career_router
+from cfbcoach.api.exhibition import router as exhibition_router
 from cfbcoach.api.routes import router
 from cfbcoach.api.session import CareerSession, NoCareer, NoWorld, default_session
 from cfbcoach.api.world import router as world_router
@@ -86,6 +88,8 @@ def create_app(session: CareerSession | None = None,
 
     app.include_router(router)
     app.include_router(world_router)
+    app.include_router(exhibition_router)
+    app.include_router(career_router)
 
     if frontend is not None and (frontend / "index.html").exists():
         if (frontend / "assets").is_dir():  # a missing asset is a 404, never the page

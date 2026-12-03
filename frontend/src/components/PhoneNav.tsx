@@ -19,8 +19,14 @@ const ICONS = {
   recruiting: icon(<><circle cx="10" cy="8" r="3.2" /><path d="M4 19c.6-3.4 3-5 6-5 1.6 0 3 .5 4 1.3" /><path d="M18 13v6M15 16h6" /></>),
   // A school's shield with a stripe down it: every team in the world.
   teams: icon(<><path d="M12 3.5 5 6v5.6c0 4.1 2.9 7.3 7 8.9 4.1-1.6 7-4.8 7-8.9V6z" /><path d="M12 3.5v17" /><path d="M5 11h14" /></>),
+  // A football, laces up: an exhibition game.
+  exhibition: icon(<><path d="M4.7 19.3C3.9 14.5 5.1 11.1 8.1 8.1S14.5 3.9 19.3 4.7C20.1 9.5 18.9 12.9 15.9 15.9S9.5 20.1 4.7 19.3Z" /><path d="m10 14 4-4M10.3 12.3l1.4 1.4M11.3 11.3l1.4 1.4M12.3 10.3l1.4 1.4" /></>),
   // A play drawn on the board: an O running a route past an X.
   playbook: icon(<><circle cx="6" cy="18" r="2.2" /><path d="M6 15.3V9.5a3 3 0 0 1 3-3h7.5" /><path d="m14.5 4.3 2.2 2.2-2.2 2.2" /><path d="m15.5 14.5 4 4M19.5 14.5l-4 4" /></>),
+  // A scoreboard on its post: two scores either side of the divider.
+  scoreboard: icon(<><rect x="3" y="4.5" width="18" height="11" rx="2" /><path d="M12 4.5v11M12 15.5V20M8.5 20h7" /><path d="M6.5 8h2.5v4.5H6.5zM15 8h2.5v4.5H15z" /></>),
+  // A league table: rows that get shorter down the standings.
+  standings: icon(<><path d="M4 6h1.5M4 12h1.5M4 18h1.5" /><path d="M9 6h11M9 12h8.5M9 18h6" /></>),
   // A podium with the 1 on top.
   rankings: icon(<><path d="M3 20h18" /><path d="M9 20V9h6v11" /><path d="M4 20v-6.5h5M15 12.5h5V20" /><path d="m11.2 12.3 1.3-.8V16" /></>),
   trophy: icon(<><path d="M8 4h8v5a4 4 0 0 1-8 0z" /><path d="M8 6H5c0 3 1.5 4.5 3.5 4.5M16 6h3c0 3-1.5 4.5-3.5 4.5" /><path d="M12 13v4M8.5 20h7M9.5 17h5" /></>),

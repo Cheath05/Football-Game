@@ -1,0 +1,67 @@
+# Rankings (season/rankings.py): the power rating, the simulated AP and coaches polls, and the
+# CFP committee. All values are in points of margin, the power rating's scale.
+
+# The power rating: each team's margins against its opponents' ratings (SRS), with a home-field
+# allowance and blowouts capped, pulled toward a prior that counts as `prior_games` games, so it
+# fades as the season goes. The prior: FBS teams from their team rating (overall, about 72-87 in
+# the 2026 world, mean 78) and prestige; FCS teams from their rating, well below the FBS.
+power:
+  points_per_rating: 3.0        # 87 vs 72 is about 45 points, as the real SRS spread
+  points_per_prestige: 0.08     # Alabama (99) about 4 points above a 50
+  fcs_offset: -28.0             # an average FCS team against an average FBS team
+  fcs_points_per_rating: 1.0
+  prior_games: 3.0
+  home_field: 2.5
+  margin_cap: 24
+  iterations: 60
+
+# What voters and the committee read into results beyond the margins. Tuned on five simulated
+# 2026 seasons (scratch harness, world priors, margins drawn around the prior): a ranked team that
+# wins moves up about a place, one on a bye holds, one that loses drops about six places (or out);
+# a #1 that wins stays #1 about nine times in ten; unbeaten power teams finish in the top three.
+resume:
+  loss_penalty: 12.0            # a loss drops a contender several places
+  top_loss_relief: 0.4          # losing to the best team costs 40% less
+  close_loss_relief: 0.2        # and by a score or less 20% less
+  close_margin: 7
+  quality_win: 3.0              # beating the best team; scaled down to nothing at quality_cut
+  quality_cut: 40
+  fcs_loss_penalty: 8.0         # losing to an FCS team, on top of the loss
+  conference_strength: 0.3      # credit for a strong conference: share of its average power
+
+# Simulated voters rank 25 teams each (25 points for first, 1 for 25th). Each has a conference
+# they follow (drawn like a random FBS team's), their own pull toward big brands, and noise
+# every week. Panel sizes are 2026's: the AP preseason poll had 69 voters (AP, Aug 17, 2026);
+# the coaches' preseason poll gave out 72 first-place votes (USA TODAY, Aug 2026).
+polls:
+  ap:
+    name: AP Top 25
+    voters: 69
+    ballot: 25
+    noise: 1.8
+    conference_bias: 1.0
+    prestige_weight: 0.08
+    prestige_spread: 0.5
+    inertia: 0.7
+  coaches:
+    name: Coaches Poll
+    voters: 72
+    ballot: 25
+    noise: 1.5
+    conference_bias: 1.2
+    prestige_weight: 0.12
+    prestige_spread: 0.4
+    inertia: 0.8                # the coaches move less
+
+# The CFP committee, from the first ranking in November: the résumé (record, quality wins,
+# strength of schedule, bad losses, head-to-head) over the eye test, and conference titles in
+# the final ranking.
+committee:
+  name: CFP Rankings
+  ballot: 25
+  power_weight: 0.5
+  sos_weight: 0.3
+  bad_loss_cut: 75
+  bad_loss_penalty: 3.0
+  champion_bonus: 4.0
+  head_to_head_places: 4

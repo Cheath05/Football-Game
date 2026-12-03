@@ -15,10 +15,18 @@ twice.
 import json
 from collections.abc import Callable
 
-from sqlalchemy import Connection, Engine
+from sqlalchemy import Connection, Engine, inspect, text
 
 from cfbcoach.persistence.database import SchemaMismatch, read_meta
-from cfbcoach.persistence.schema import SCHEMA_VERSION, WORLD_TABLES, game_meta
+from cfbcoach.persistence.schema import (
+    CAREER_TABLES,
+    HISTORY_TABLES,
+    MANAGEMENT_TABLES,
+    PLAYER_STATE_V5,
+    SCHEMA_VERSION,
+    WORLD_TABLES,
+    game_meta,
+)
 
 
 def _v2_world_tables(conn: Connection) -> None:
@@ -27,9 +35,36 @@ def _v2_world_tables(conn: Connection) -> None:
         table.create(conn, checkfirst=True)
 
 
+def _v3_career_tables(conn: Connection) -> None:
+    """v3 (M3): games, their stats and reports, polls, team schemes, player state and news. A
+    v2 world (or a career started from one) had none, so they start empty."""
+    for table in CAREER_TABLES:
+        table.create(conn, checkfirst=True)
+
+
+def _v4_history_tables(conn: Connection) -> None:
+    """v4 (M5): team seasons, champions and players' season totals, empty to start."""
+    for table in HISTORY_TABLES:
+        table.create(conn, checkfirst=True)
+
+
+def _v5_management(conn: Connection) -> None:
+    """v5 (M6): depth charts, staff, team state, and player morale, development points and
+    season-ending injuries (columns added only if missing)."""
+    for table in MANAGEMENT_TABLES:
+        table.create(conn, checkfirst=True)
+    have = {c["name"] for c in inspect(conn).get_columns("player_state")}
+    for name, kind in PLAYER_STATE_V5.items():
+        if name not in have:
+            conn.execute(text(f"ALTER TABLE player_state ADD COLUMN {name} {kind}"))
+
+
 # Target version -> the step that upgrades from the version before it.
 MIGRATIONS: dict[int, Callable[[Connection], None]] = {
     2: _v2_world_tables,
+    3: _v3_career_tables,
+    4: _v4_history_tables,
+    5: _v5_management,
 }
 
 

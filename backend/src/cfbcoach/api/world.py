@@ -76,6 +76,7 @@ class TeamSummaryOut(BaseModel):
     colors: tuple[str, str]  # primary, secondary ("#bb0000")
     rating: RatingOut | None  # FBS: worked out from the roster
     fcs_rating: int | None  # FCS: a strength rating, as FCS rosters aren't stored
+    prestige: int  # 1-100: the program's standing
     players: int
 
 
@@ -217,7 +218,8 @@ def conferences(session: Session) -> ConferencesOut:
                 nickname=row.nickname, abbr=row.abbr,
                 colors=(row.color_primary, row.color_secondary),
                 rating=_rating(ratings.get(row.id)),
-                fcs_rating=row.fcs_rating, players=counts.get(row.id, 0)))
+                fcs_rating=row.fcs_rating, prestige=row.prestige,
+                players=counts.get(row.id, 0)))
         confs = conn.execute(select(conference)).all()
     listed = [
         ConferenceOut(key=c.key, name=c.name, short_name=c.short_name, level=c.level,
@@ -333,7 +335,8 @@ def _season(conn: Connection) -> int:
 
 def _team_columns() -> tuple[Any, ...]:
     return (team.c.id, team.c.key, team.c.school, team.c.short_name, team.c.nickname,
-            team.c.abbr, team.c.color_primary, team.c.color_secondary, team.c.fcs_rating)
+            team.c.abbr, team.c.color_primary, team.c.color_secondary, team.c.fcs_rating,
+            team.c.prestige)
 
 
 def _player_counts(conn: Connection) -> dict[int, int]:

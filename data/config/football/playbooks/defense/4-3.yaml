@@ -1,0 +1,19 @@
+# The 4-3: four down linemen and three linebackers in base, a nickel against three receivers,
+# Cover 3 and Cover 1 at heart, pressure picked carefully.
+key: 4-3
+name: 4-3
+summary: Four down linemen and three linebackers that win up front, mixing Cover 3 and Cover 1 with measured pressure.
+# Package by the offense's personnel; `short` is used inside the 4 or on 3rd and 4th and 1 against
+# two backs or two tight ends.
+packages:
+  "10": {nickel: 55, dime: 45}
+  "11": {base: 40, nickel: 60}
+  "12": {base: 85, nickel: 15}
+  "13": {base: 100}
+  "21": {base: 100}
+  "22": {base: 100}
+  short: {goal_line: 60, base: 40}
+fronts: {4-3-over: 55, 4-3-under: 45, nickel-4-2-5: 100, dime-4-1-6: 100, goal-line-5-3: 100}
+coverages: {cover-3: 32, cover-1: 22, cover-2: 12, cover-4: 14, cover-2-man: 6, cover-6: 6, cover-0: 3}
+blitzes: {none: 62, mike: 7, will: 6, double-a: 3, nickel: 4, safety: 4, corner: 2, fire-zone: 6, sim: 4, zero: 2}
+plan: {blitz_rate: 40, shell: 45, man_zone: 40, press: 50}

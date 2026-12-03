@@ -1,0 +1,89 @@
+# The FCS playoff (the NCAA Division I Football Championship), keyed by the first season a format
+# applies to, and the Celebration Bowl, where the MEAC and SWAC champions meet instead. Dates are
+# rules, so later seasons get their own; Thanksgiving is the fourth Thursday in November. Lines
+# marked ASSUMPTION are not announced.
+#
+# Sources (checked 2 Dec 2026):
+#   [ANALYST-25] The Analyst, 2025: 11 conference champions get automatic bids and 13 teams
+#     at-large; the Ivy League takes part for the first time in 2025.
+#     https://theanalyst.com/articles/fcs-playoff-automatic-bids-conference-champions-2025
+#   [ANALYST-26] The Analyst, 2026 FCS key dates: pairings Sun 22 Nov; first round 28 Nov;
+#     second round 5 Dec; quarterfinals 11-12 Dec; semifinals 19 Dec; final Mon 11 Jan 2027 at
+#     FirstBank Stadium, Nashville; "11 conference champions and 13 at-large bids"; the
+#     Celebration Bowl (MEAC v SWAC) Sat 12 Dec in Atlanta.
+#     https://theanalyst.com/articles/2026-fcs-football-season-key-dates
+#   [FEAR-26] FearTheFCS, the 2026 season: 24 teams, 16 seeded; seeds 1-8 get byes and seeds 9-16
+#     host the first round; campus sites up to the semifinals; the OVC-Big South Football
+#     Association becomes the Ohio Valley Conference; the final on Mon 11 Jan 2027.
+#     https://fearthefcs.com/fcs-conferences-and-teams/fcs-history/2020s/2026-fcs-season
+#   [HBCU] HBCU Sports: the MEAC gave up its automatic bid to send its champion to the Celebration
+#     Bowl, the SWAC has stayed out since 1999 for its own title game; their other teams can still
+#     be chosen at-large.
+#     https://hbcusports.com/2015/11/20/meac-still-in-play-for-fcs-postseason-at-large-bid-says-playoff-chair/
+#   [FBS-12] fbschedules.com: FCS teams play 12-game regular seasons from 2026, so the playoff
+#     starts after Thanksgiving. https://fbschedules.com/ncaa-adopts-proposal-for-fcs-to-adopt-12-game-football-seasons-in-2026/
+#   [ESPN-SKED] ESPN, the 2026-27 bowl schedule: the Celebration Bowl at noon, Sat 12 Dec 2026.
+#     https://www.espn.com/college-football/story/_/id/48958840/2026-college-football-playoff-bowl-schedule-46-games
+
+formats:
+  - first_season: 2026
+    teams: 24
+    seeds: 16   # [FEAR-26]; the other eight are placed in seed slots 17-24
+    # The 11 automatic bids [ANALYST-25][ANALYST-26]: the Ivy League has taken part since 2025, and
+    # the OVC is 2025's OVC-Big South association under its new name [FEAR-26].
+    automatic_bids: [big-sky, caa, ivy, mvfc, nec, ovc, patriot, pioneer, socon, southland, uac]
+    # These champions play the Celebration Bowl, not the playoff; the rest of their conferences
+    # can still be chosen at-large [HBCU].
+    celebration_bowl: [meac, swac]
+    selection: {month: 11, weekday: thursday, nth: 4, days: [-4]}   # Sun 22 Nov 2026
+    # The bracket, top to bottom, as the 24-team CFP's: each seed with a bye meets the winner of
+    # its line's first-round game. ASSUMPTION: the unseeded eight fill slots 17-24 by ranking (the
+    # committee pairs them with an eye on travel).
+    lines:
+      - {seed: 1, first_round: [16, 17]}
+      - {seed: 8, first_round: [9, 24]}
+      - {seed: 4, first_round: [13, 20]}
+      - {seed: 5, first_round: [12, 21]}
+      - {seed: 2, first_round: [15, 18]}
+      - {seed: 7, first_round: [10, 23]}
+      - {seed: 3, first_round: [14, 19]}
+      - {seed: 6, first_round: [11, 22]}
+    # The better seed hosts every round before the final [FEAR-26]. Dates count from Thanksgiving
+    # (26 Nov 2026) [ANALYST-26][FBS-12].
+    rounds:
+      - key: first-round
+        name: First round
+        site: campus
+        when: {month: 11, weekday: thursday, nth: 4, days: [2]}   # Sat 28 Nov 2026
+      - key: second-round
+        name: Second round
+        site: campus
+        when: {month: 11, weekday: thursday, nth: 4, days: [9]}   # Sat 5 Dec
+      - key: quarterfinals
+        name: Quarterfinals
+        site: campus
+        when: {month: 11, weekday: thursday, nth: 4, days: [15, 15, 16, 16]}   # Fri 11, Sat 12 Dec
+      - key: semifinals
+        name: Semifinals
+        site: campus
+        when: {month: 11, weekday: thursday, nth: 4, days: [23]}   # Sat 19 Dec
+      - {key: final, name: National Championship, site: final}
+    # [ANALYST-26]. ASSUMPTION for later seasons: Nashville again, on the second Monday in January.
+    final:
+      name: FCS National Championship
+      stadium: FirstBank Stadium
+      city: Nashville
+      state: TN
+      latitude: 36.1441
+      longitude: -86.809
+      when: {month: 1, weekday: monday, nth: 2}   # Mon 11 Jan 2027
+
+celebration_bowl:
+  name: Cricket Celebration Bowl
+  conferences: [meac, swac]
+  stadium: Mercedes-Benz Stadium
+  city: Atlanta
+  state: GA
+  latitude: 33.7554
+  longitude: -84.4008
+  when: {month: 12, weekday: saturday, nth: 2}   # Sat 12 Dec 2026 [ANALYST-26][ESPN-SKED]

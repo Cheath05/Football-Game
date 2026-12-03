@@ -1,0 +1,174 @@
+# The season calendar: every date of a season, worked out by rule so any future season works.
+# A season runs from season_start (July 1, when a career begins) to rollover (July 1 of the next
+# year, the next season's start).
+#
+# How a date rule reads (defs/season.py, DateRule):
+#   {month: 9, weekday: mon, nth: 1}      the first Monday in September of the season's year
+#   {month: 1, day: 2, next_year: true}   January 2 of the year after (the offseason)
+#   {ref: week1, weeks: -1, days: 2}      another named date, then the offsets
+#   on_or_after: sat / weekday            then forward to that day ("weekday" = Monday to Friday)
+# A rule may refer to an anchor or to another date of its own format. Weeks are the Saturdays from
+# first_week to last_week, numbered from 0 ("Week 0"). Season-specific exceptions go under
+# `overrides` at the bottom; dates that refer to an overridden one move with it.
+#
+# Sources (checked 2 Dec 2026):
+#   [fbs26]  fbschedules.com, "College football schedule 2026: The Hawaii Exemption and Week Zero":
+#            Week 0 is Sat Aug 29, 2026 with 8 games; most FBS teams can't play before the
+#            Thursday preceding Labor Day.
+#   [bylaw]  fbschedules.com, "NCAA publishes bylaws on new start dates for FBS, FCS seasons"
+#            (Aug 18, 2026): Bylaw 17.13.4.1 from 2027, the first FBS game is "the Thursday
+#            preceding the Saturday that is 14 weeks before the first Saturday in December"
+#            (Aug 26, 2027; Aug 24, 2028; Aug 23, 2029; Aug 29, 2030): 12 games in 14 weeks, two
+#            open dates, the season ending the Saturday after Thanksgiving.
+#   [ccg26]  Conference championship weekend: Fri Dec 4 (Big 12, C-USA, Mountain West) and Sat
+#            Dec 5, 2026 (big12sports / conferenceusa.com / fbschedules.com 2026 schedule releases).
+#   [cfp26]  collegefootballplayoff.com (Feb 3, 2026) and fbschedules.com: 2026-27 first round
+#            Fri Dec 18 (1 game) and Sat Dec 19 (3); quarterfinals Wed Dec 30 (Fiesta) and Fri
+#            Jan 1 (Cotton, Rose, Peach); semifinals Thu Jan 14 (Orange) and Fri Jan 15 (Sugar);
+#            final Mon Jan 25, 2027, Allegiant Stadium, Las Vegas. Selection Day Sun Dec 6.
+#   [cfp27]  thescore.com / CFP (Feb 3, 2026): 2027-28 quarterfinals Fri Dec 31 (Sugar) and Sat
+#            Jan 1 (Fiesta, Peach, Rose); semifinals Thu Jan 13 (Orange) and Fri Jan 14 (Cotton);
+#            final Mon Jan 24, 2028, Caesars Superdome, New Orleans.
+#   [cfp28]  fbschedules.com, "CFP sets quarterfinal, semifinal dates, sites for 2028 through
+#            2031" (Jul 9, 2026), for the overrides below. The 2029 final (Tampa, Jan 22, 2029)
+#            is from [cfp24].
+#   [cfp24]  fbschedules.com, "CFP sets scheduling standards for 24-team era" (Nov 9, 2026): 24
+#            teams from 2027; the final 2027 regular-season games are Sat Nov 27, 2027; the
+#            playoff begins in the first full week of December; rounds 1 and 2 on campus,
+#            Thursday to Saturday; seeds 1-8 get two weeks off. Selection Day not yet announced.
+#   [an]     goarmywestpoint.com: Army-Navy Sat Dec 12, 2026, MetLife Stadium. moaa.org (Nov 9,
+#            2026): the 2027 game moves up a week to Sat Dec 4, Lincoln Financial Field, so it
+#            doesn't clash with playoff games; later dates not announced.
+#   [bowls]  espn.com 2026-27 bowl schedule: Celebration Bowl Sat Dec 12 (FCS), FBS bowls Tue
+#            Dec 15, 2026 to Sat Jan 2, 2027.
+#   [rank]   collegefootballplayoff.com (Aug 6, 2026): the first of six committee rankings Tue
+#            Nov 3, 2026, the last on Selection Day.
+#   [polls]  AP preseason poll Mon Aug 17, 2026 (AP); coaches' preseason poll Tue Aug 4, 2026.
+#   [sign]   sportsrecruits.com: early signing period Dec 2-4, 2026 (Wed-Fri); the regular period
+#            opens Wed Feb 3, 2027 (National Signing Day).
+#   [portal] collegefootballschedule.net (Division I Cabinet, Oct 7, 2026): one 10-day window from
+#            the first business day after January 1: Jan 4-13, 2027. (The 2026 window was Jan
+#            2-16, 15 days.)
+#   [prac]   NCAA Bylaw 17.11.7.5: 15 spring practices within 34 consecutive days (not counting
+#            vacation); preseason practice may start 29 days before a team's first game.
+#   [fcs]    ncaa.com: FCS selection Sun Nov 22, 2026, first round Sat Nov 28 (so the FCS regular
+#            season ends Sat Nov 21). Bylaw 17.13.4.2's listed FCS start dates for 2027-2030 put
+#            its selection the Sunday after Thanksgiving from 2027 (an inference, marked below).
+
+anchors:
+  labor_day: {month: 9, weekday: mon, nth: 1}                 # first Monday in September
+  thanksgiving: {month: 11, weekday: thu, nth: 4}             # fourth Thursday in November
+  december_first_saturday: {month: 12, weekday: sat, nth: 1}
+
+formats:
+  # ------------------------------------------------------------------ 2026: the 12-team CFP
+  - first_season: 2026
+    label: 12-team playoff with conference title games
+    cfp_teams: 12
+    week0: exempt     # [fbs26] only exempted games (Hawaii, games abroad) use Week 0
+    dates:
+      season_start: {month: 7, day: 1}
+      week1: {ref: labor_day, days: -2}                       # Labor Day weekend: Sat Sep 5, 2026
+      first_week: {ref: week1, weeks: -1}                     # Week 0: Sat Aug 29, 2026 [fbs26]
+      last_week: {ref: thanksgiving, days: 2}                 # Sat after Thanksgiving: Nov 28, 2026
+      camp_opens: {ref: week1, days: -29}                     # 29 days before a Week 1 opener [prac]: Aug 7
+      preseason_coaches_poll: {ref: first_week, days: -25}    # Tue Aug 4, 2026 [polls]
+      preseason_ap_poll: {ref: first_week, days: -12}         # Mon Aug 17, 2026 [polls]
+      fcs_last_week: {ref: thanksgiving, days: -5}            # Sat Nov 21, 2026 [fcs]
+      first_cfp_ranking: {month: 11, weekday: tue, nth: 1}    # Tue Nov 3, 2026 [rank]
+      title_games: {ref: last_week, weeks: 1}                 # Sat Dec 5 (some on Fri Dec 4) [ccg26]
+      selection_day: {ref: title_games, days: 1}              # Sun Dec 6 [cfp26]
+      army_navy: {ref: title_games, weeks: 1}                 # Sat Dec 12, its own day [an]
+      bowls_start: {ref: army_navy, days: 3}                  # Tue Dec 15 [bowls]
+      bowls_end: {month: 1, day: 2, next_year: true}          # Sat Jan 2, 2027 [bowls]
+      cfp_first_round_fri: {ref: title_games, days: 13}       # Fri Dec 18 [cfp26]
+      cfp_first_round_sat: {ref: title_games, days: 14}       # Sat Dec 19
+      cfp_quarterfinal_1: {month: 12, day: 31}                # 2026: Dec 30 (override)
+      cfp_quarterfinal_2: {month: 1, day: 1, next_year: true}
+      # The final is the first Monday on or after January 19 and the semifinals the Thursday and
+      # Friday 11 and 10 days before it: this fits every announced date from 2025-26 to 2031-32.
+      cfp_final: {month: 1, day: 19, next_year: true, on_or_after: mon}   # Mon Jan 25, 2027
+      cfp_semifinal_1: {ref: cfp_final, days: -11}            # Thu Jan 14
+      cfp_semifinal_2: {ref: cfp_final, days: -10}            # Fri Jan 15
+      early_signing_start: {month: 12, weekday: wed, nth: 1}  # Wed Dec 2, 2026 [sign]
+      early_signing_end: {ref: early_signing_start, days: 2}  # Fri Dec 4
+      portal_opens: {month: 1, day: 2, next_year: true, on_or_after: weekday}  # Mon Jan 4, 2027 [portal]
+      portal_closes: {ref: portal_opens, days: 9}             # Wed Jan 13: 10 days
+      signing_day: {month: 2, weekday: wed, nth: 1, next_year: true}           # Wed Feb 3, 2027 [sign]
+      spring_practice_start: {month: 3, weekday: mon, nth: 1, next_year: true} # Mon Mar 1, 2027 [prac]
+      spring_game: {month: 4, weekday: sat, nth: 2, next_year: true}           # Sat Apr 10: 34 days plus a spring break
+      rollover: {month: 7, day: 1, next_year: true}           # the next season starts
+    cfp_rounds:
+      - {key: first-round, name: First round, games: 4, site: campus, days: [cfp_first_round_fri, cfp_first_round_sat]}
+      - {key: quarterfinals, name: Quarterfinals, games: 4, site: bowl, days: [cfp_quarterfinal_1, cfp_quarterfinal_2]}
+      - {key: semifinals, name: Semifinals, games: 2, site: bowl, days: [cfp_semifinal_1, cfp_semifinal_2]}
+      - {key: final, name: National Championship, games: 1, site: bowl, days: [cfp_final]}
+
+  # ------------------------------------------------------------------ 2027 on: the 24-team CFP
+  # Announced: 24 teams, the 14-week season, the Nov 27, 2027 finale, Army-Navy Dec 4, 2027,
+  # quarterfinal/semifinal/final dates. ASSUMED (not yet announced, per [cfp24] and PLAN.md):
+  #   - Group of Six title games stay, on the open week's Saturday, with Selection Day the next
+  #     day. (Front Office Sports, Nov 16, 2026: the G6 leagues are undecided.) Power Four title
+  #     games end [cfp24]. Army-Navy shares that Saturday from 2027, so Army or Navy can't also
+  #     be in the American's title game that day: the postseason must handle it.
+  #   - Rounds 1 and 2 run Thursday to Saturday, two and three weeks after the regular season.
+  #   - Army-Navy on the open week (the first Saturday in December) after 2027 too.
+  #   - The committee's first ranking, bowl window, signing, portal and spring dates keep the
+  #     2026 rules.
+  #   - The FCS regular season still ends the Saturday before Thanksgiving, with its playoff
+#     from the Saturday after, as postseason/fcs_playoff.yaml has it (Bylaw 17.13.4.2's dates
+#     could also be read as a week later [fcs]).
+  - first_season: 2027
+    label: 24-team playoff; no Power Four title games
+    cfp_teams: 24
+    week0: open       # [bylaw] every team may open in Week 0
+    dates:
+      season_start: {month: 7, day: 1}
+      first_week: {ref: december_first_saturday, weeks: -14} # [bylaw] Sat Aug 28, 2027
+      last_week: {ref: december_first_saturday, weeks: -1}   # Sat Nov 27, 2027 [cfp24]
+      camp_opens: {ref: first_week, days: -29}                # [prac] Fri Jul 30, 2027
+      preseason_coaches_poll: {ref: first_week, days: -25}
+      preseason_ap_poll: {ref: first_week, days: -12}
+      fcs_last_week: {ref: thanksgiving, days: -5}            # Sat before Thanksgiving: the FCS playoff
+                                                              # starts the Saturday after (postseason/fcs_playoff.yaml)
+      first_cfp_ranking: {month: 11, weekday: tue, nth: 1}    # ASSUMED
+      title_games: {ref: december_first_saturday}             # ASSUMED: Group of Six only, Dec 4, 2027
+      selection_day: {ref: title_games, days: 1}              # ASSUMED: Sun Dec 5, 2027
+      army_navy: {ref: december_first_saturday}               # Sat Dec 4, 2027 [an]; later years ASSUMED
+      bowls_start: {ref: last_week, days: 17}                 # ASSUMED: Tue Dec 14, 2027
+      bowls_end: {month: 1, day: 2, next_year: true}          # ASSUMED
+      cfp_first_round_thu: {ref: last_week, days: 12}         # ASSUMED: Thu Dec 9, 2027 [cfp24]
+      cfp_first_round_fri: {ref: last_week, days: 13}
+      cfp_first_round_sat: {ref: last_week, days: 14}         # Sat Dec 11
+      cfp_second_round_thu: {ref: last_week, days: 19}        # ASSUMED: Thu Dec 16, 2027
+      cfp_second_round_fri: {ref: last_week, days: 20}
+      cfp_second_round_sat: {ref: last_week, days: 21}        # Sat Dec 18
+      cfp_quarterfinal_1: {month: 12, day: 31}                # Fri Dec 31, 2027 (Sugar) [cfp27]
+      cfp_quarterfinal_2: {month: 1, day: 1, next_year: true} # Sat Jan 1, 2028 (Fiesta, Peach, Rose)
+      cfp_final: {month: 1, day: 19, next_year: true, on_or_after: mon}   # Mon Jan 24, 2028 [cfp27]
+      cfp_semifinal_1: {ref: cfp_final, days: -11}            # Thu Jan 13 (Orange)
+      cfp_semifinal_2: {ref: cfp_final, days: -10}            # Fri Jan 14 (Cotton)
+      early_signing_start: {month: 12, weekday: wed, nth: 1}
+      early_signing_end: {ref: early_signing_start, days: 2}
+      portal_opens: {month: 1, day: 2, next_year: true, on_or_after: weekday}
+      portal_closes: {ref: portal_opens, days: 9}
+      signing_day: {month: 2, weekday: wed, nth: 1, next_year: true}
+      spring_practice_start: {month: 3, weekday: mon, nth: 1, next_year: true}
+      spring_game: {month: 4, weekday: sat, nth: 2, next_year: true}
+      rollover: {month: 7, day: 1, next_year: true}
+    cfp_rounds:
+      - {key: first-round, name: First round, games: 8, site: campus, days: [cfp_first_round_thu, cfp_first_round_fri, cfp_first_round_sat]}
+      - {key: second-round, name: Second round, games: 8, site: campus, days: [cfp_second_round_thu, cfp_second_round_fri, cfp_second_round_sat]}
+      - {key: quarterfinals, name: Quarterfinals, games: 4, site: bowl, days: [cfp_quarterfinal_1, cfp_quarterfinal_2]}
+      - {key: semifinals, name: Semifinals, games: 2, site: bowl, days: [cfp_semifinal_1, cfp_semifinal_2]}
+      - {key: final, name: National Championship, games: 1, site: bowl, days: [cfp_final]}
+
+# Announced dates the rules don't produce.
+overrides:
+  2026:
+    cfp_quarterfinal_1: 2026-12-30   # the Fiesta Bowl quarterfinal is on Wednesday [cfp26]
+  2028:
+    cfp_quarterfinal_1: 2028-12-30   # Orange Bowl, Sat Dec 30 (Dec 31 is a Sunday) [cfp28]
+  2029:
+    cfp_quarterfinal_1: 2030-01-01   # Peach, Orange and Rose on Tue Jan 1, 2030 [cfp28]
+    cfp_quarterfinal_2: 2030-01-02   # Fiesta on Wed Jan 2

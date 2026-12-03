@@ -1,35 +1,17 @@
-import { Alert, Button, Skeleton, Stack, Text, TextInput, Title } from '@mantine/core'
+import { Alert, Button, Skeleton, Stack, Text, Title } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
 
 import { useConferences } from '../api/hooks'
-import type { Conference, Level, TeamSummary, Tier } from '../api/types'
+import type { Conference, Level, TeamSummary } from '../api/types'
+import SearchBox from '../components/SearchBox'
 import Segmented from '../components/Segmented'
 import TeamCrest from '../components/TeamCrest'
 import { WorldProblem } from '../components/WorldProblem'
 import { useInBrowseShell, usePageHeader } from '../lib/pageHeader'
-import { count, ratingColor } from '../lib/players'
-
-const TIERS: Record<Tier, string> = { P4: 'Power Four', G6: 'Group of Six', IND: 'FBS independents', FCS: 'FCS' }
-
-/** Lower case, without accents or punctuation: "Texas A&M" → "texas am", so "a&m" and "am" both find
- * it. */
-function plain(text: string): string {
-  return text
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9 ]+/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-}
-
-function matcher(query: string): (team: TeamSummary) => boolean {
-  const needle = plain(query)
-  if (!needle) return () => true
-  return (t) => [t.school, t.short_name, t.nickname, t.abbr, `${t.school} ${t.nickname}`].some((s) => plain(s).includes(needle))
-}
+import { count, ratingColor, tierName } from '../lib/players'
+import { teamMatcher } from '../lib/teamSearch'
 
 // Every team in the world, conference by conference (the Power Four first), FBS or FCS, with a
 // search. The division and the search are kept in the address, so coming back to the page brings
@@ -53,7 +35,7 @@ export default function WorldPage() {
   const setLevel = (next: Level) => void navigate({ search: (prev) => ({ ...prev, level: next === 'FCS' ? 'fcs' : undefined }), replace: true })
 
   const conferences = useMemo(() => data.data?.conferences ?? [], [data.data])
-  const matches = useMemo(() => matcher(query), [query])
+  const matches = useMemo(() => teamMatcher(query), [query])
   const shown = useMemo(
     () =>
       conferences
@@ -89,28 +71,7 @@ export default function WorldPage() {
           onChange={setLevel}
           grow
         />
-        <TextInput
-          className="cc-search"
-          size="md"
-          radius="xl"
-          placeholder="Search teams"
-          aria-label="Search teams"
-          value={query}
-          onChange={(e) => setQuery(e.currentTarget.value)}
-          leftSection={<SearchGlyph />}
-          rightSection={
-            query ? (
-              <button type="button" className="cc-clear" aria-label="Clear the search" onClick={() => setQuery('')}>
-                <ClearGlyph />
-              </button>
-            ) : null
-          }
-          rightSectionPointerEvents="all"
-          rightSectionWidth={44}
-          enterKeyHint="search"
-          autoComplete="off"
-          spellCheck={false}
-        />
+        <SearchBox label="Search teams" value={query} onChange={setQuery} />
       </div>
 
       {data.error ? (
@@ -156,7 +117,7 @@ function ConferenceCard({ conference }: { conference: Conference }) {
     <section className="cc-conf" aria-labelledby={id}>
       <header className="cc-conf-head">
         <div style={{ minWidth: 0 }}>
-          <div className="cc-label">{TIERS[conference.tier] ?? conference.tier}</div>
+          <div className="cc-label">{tierName(conference.tier)}</div>
           <Title order={3} id={id} className="cc-conf-title">
             {conference.short_name}
           </Title>
@@ -217,22 +178,5 @@ function Rating({ value, main = false }: { value: number | null; main?: boolean 
     <span className="cc-num" data-main={main || undefined} style={{ color: value === null ? 'var(--cc-dim)' : ratingColor(value) }}>
       {value ?? '–'}
     </span>
-  )
-}
-
-function ClearGlyph() {
-  return (
-    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-      <path d="m7 7 10 10M17 7 7 17" />
-    </svg>
-  )
-}
-
-function SearchGlyph() {
-  return (
-    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-      <circle cx="10.5" cy="10.5" r="6" />
-      <path d="m15 15 5 5" />
-    </svg>
   )
 }

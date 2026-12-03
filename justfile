@@ -53,9 +53,11 @@ web:
 test-server:
     cd {{backend}} && CFBCOACH_SAVES_DIR="$(mktemp -d /private/tmp/cfbcoach-saves.XXXX)" uv run uvicorn cfbcoach.api.app:app --host 127.0.0.1 --port 8465
 
-# Browser checks against a throwaway server (start one with `just test-server`); they refuse :8400
+# Browser checks against a throwaway server (start one with `just test-server`); they refuse :8400.
+# The exhibition and career checks answer the game's API from e2e/fixtures; give them --real
+# (`node e2e/career.mjs URL --real`) to have the server play.
 e2e url="http://127.0.0.1:8465":
-    cd {{frontend}} && node e2e/smoke.mjs {{url}} && node e2e/phone.mjs {{url}}
+    cd {{frontend}} && node e2e/smoke.mjs {{url}} && node e2e/phone.mjs {{url}} && node e2e/exhibition.mjs {{url}} && node e2e/career.mjs {{url}} && node e2e/live.mjs {{url}}
 
 # iOS app (see ios/README.md).
 # Python packages for the phone, copied from footsim's build (same pins, no Rust needed)

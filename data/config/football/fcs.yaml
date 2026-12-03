@@ -1,0 +1,14 @@
+# Generated FCS lineups (engine/fcs.py). An FCS team has only a rating (team.fcs_rating, from the
+# world); its two-deep is made from it when it plays an FBS team.
+#
+# M1 put FCS ratings on the FBS team-rating scale by eye: they average about 28 points below FBS
+# teams'. Played at face value in the snap engine, FBS teams then win every game by about 50; real
+# FBS teams win 92-95% of these games, by about 28. So the lineup's starters are made at the
+# rating plus `level`, the offset that gives the real results (`cfbcoach calibrate` reports the
+# rate); the team keeps its own rating everywhere else, and the FCS score model (fast.yaml),
+# where both sides are FCS, needs no offset.
+level: 14.0
+backup_drop: 5.0       # a backup's overall below the starters
+spread: 3.0            # each player's own variation about that (sd)
+lowest: 35
+highest: 92

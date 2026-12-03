@@ -1,0 +1,146 @@
+# The AI coordinators (engine/coordinator.py): play calling, the 4th-down and 2-point charts,
+# tempo, timeouts, the kneel and the spike, onside kicks, and the expected-points table their
+# choices (and the penalty decisions) are judged by.
+
+# --- Situations ---------------------------------------------------------------------------------
+# A call is drawn for a situation: its down and distance (1st; 2nd short 1-3, medium 4-7, long 8+;
+# 3rd short 1-2, medium 3-6, long 7+; 4th short 1-2, long 3+), where the ball is (backed up inside
+# the own 10, the open field, the red zone from the opponent's 20 to its 5, the goal line inside
+# the 4) and the clock (normal; hurry: needing points late; protect: guarding a lead late).
+# Each tag's weights are multiplied by these, per down-distance, field zone and clock mode.
+situations:
+  RUN:
+    dd: [1.0, 1.5, 1.0, 0.65, 1.7, 0.55, 0.2, 1.8, 0.25]
+    field: [1.3, 1.0, 1.1, 1.6]
+    clock: [1.0, 0.3, 2.2]
+  RPO:
+    dd: [1.0, 1.1, 1.0, 0.8, 1.0, 0.7, 0.3, 0.9, 0.3]
+    field: [0.8, 1.0, 1.0, 0.7]
+    clock: [1.0, 0.5, 1.2]
+  PASS:
+    dd: [0.75, 0.59, 0.75, 1.0, 0.42, 1.08, 1.38, 0.42, 1.43]
+    field: [0.8, 1.0, 1.0, 0.8]
+    clock: [1.0, 1.7, 0.6]
+  PA:
+    dd: [1.24, 1.52, 0.95, 0.57, 0.66, 0.48, 0.24, 0.57, 0.28]
+    field: [0.8, 1.0, 1.0, 1.0]
+    clock: [1.0, 0.5, 0.8]
+  SCREEN:
+    dd: [0.81, 0.43, 0.81, 1.24, 0.19, 0.71, 1.09, 0.19, 0.57]
+    field: [0.6, 1.0, 0.8, 0.3]
+    clock: [1.0, 0.8, 0.5]
+  SHOT:
+    dd: [1.43, 2.14, 1.08, 0.84, 0.71, 0.71, 0.95, 0.6, 1.08]
+    field: [0.6, 1.0, 0.2, 0.0]
+    clock: [1.0, 1.4, 0.3]
+
+# Defensive calls by situation: coverages and blitzes are tilted by down-distance (same nine) and
+# clock (normal, hurry: the offense needs points, protect: the offense is guarding a lead).
+defense_situations:
+  coverage:
+    cover-0: {dd: [0.6, 1.4, 0.9, 0.6, 2.0, 0.9, 0.4, 2.2, 0.5], clock: [1.0, 0.3, 1.5]}
+    cover-1: {dd: [1.0, 1.2, 1.0, 0.9, 1.4, 1.0, 0.8, 1.4, 0.8], clock: [1.0, 0.6, 1.2]}
+    cover-2-man: {dd: [0.8, 0.8, 1.0, 1.2, 0.7, 1.2, 1.4, 0.7, 1.3], clock: [1.0, 1.3, 0.8]}
+    cover-2: {dd: [0.9, 0.8, 1.0, 1.2, 0.6, 1.0, 1.3, 0.6, 1.3], clock: [1.0, 1.4, 0.8]}
+    cover-3: {dd: [1.1, 1.1, 1.0, 1.0, 1.0, 1.0, 0.9, 1.0, 0.9], clock: [1.0, 0.9, 1.1]}
+    cover-4: {dd: [1.0, 0.8, 1.0, 1.1, 0.7, 1.0, 1.3, 0.7, 1.3], clock: [1.0, 1.5, 0.9]}
+    cover-6: {dd: [0.9, 0.8, 1.0, 1.1, 0.7, 1.0, 1.2, 0.7, 1.2], clock: [1.0, 1.3, 0.9]}
+  blitz:
+    none: {dd: [1.0, 0.9, 1.0, 1.1, 0.8, 1.0, 1.2, 0.8, 1.2], clock: [1.0, 1.4, 0.9]}
+    blitz: {dd: [0.9, 1.2, 1.0, 0.9, 1.4, 1.2, 0.8, 1.5, 0.9], clock: [1.0, 0.5, 1.3]}
+
+# --- The game plan's sliders -------------------------------------------------------------------
+# Sliders run 0-100. Those that tilt weights multiply them by exp(k x (value - default) / 50),
+# where the default is the playbook's own: a playbook played as written is untilted.
+tilt:
+  run_pass: 0.9        # pass-tagged plays up, runs down
+  deep_shots: 0.9      # shots and plays with a deep read
+  blitz: 1.0           # every call with extra rushers
+  shell: 0.9           # two-high coverages up, single-high (and zero) down
+  man_zone: 0.9        # man coverages up, zone down
+# Press: a corner presses his receiver with chance (press slider / 100).
+
+# --- Coordinators --------------------------------------------------------------------------------
+# A coordinator draws `candidates` calls from the playbook's weights for the situation and calls
+# the one that best counters the tendencies he has seen from the other side this game. He learns
+# a tendency at rate `learn` per snap (an exponential average), so a better coordinator both picks
+# among more calls and reads the opponent faster. Ratings 0-100; 60 until staff arrive (M6).
+coordinator:
+  candidates: [[0, 1], [50, 2], [75, 3]]     # [from rating, candidates]
+  learn: {base: 0.03, per_100: 0.12}
+  counter: 1.0          # how much a tendency counts in a candidate's score
+  noise: 0.15           # the score's own uncertainty (from the candidate's draw)
+# What a coordinator expects before he has seen anything (league averages).
+priors:
+  offense: {run_early: 0.55, run_short: 0.62, run_long: 0.12, deep: 0.12, quick: 0.25}
+  defense: {blitz: 0.3, man: 0.35, two_high: 0.45, single_high: 0.5, box: 0.3}
+# Tags' own counters: which defensive tendencies each kind of play punishes (plays add `beats`).
+beats:
+  RUN: {two_high: 0.5, box: -0.8, blitz: -0.1}
+  RPO: {box: 0.3, two_high: 0.2}
+  PASS: {box: 0.4, two_high: -0.1}
+  PA: {box: 0.7, two_high: -0.2}
+  SCREEN: {blitz: 0.8, man: 0.2}
+  SHOT: {box: 0.4, single_high: 0.2, two_high: -0.4}
+
+# --- 4th down -------------------------------------------------------------------------------------
+# The longest 4th down the offense goes for, by where the ball is (yards from its own goal,
+# interpolated), at aggressiveness 50; each 50 points of aggressiveness adds `per_aggression`
+# yards. `softness` blurs the edge (yards of a logistic), so borderline calls vary.
+fourth_down:
+  go: [[0, -1.0], [25, -0.2], [35, 1.3], [45, 2.7], [55, 3.6], [62, 4.1], [68, 3.8], [75, 2.6], [85, 2.0], [94, 1.9], [99, 1.5]]
+  per_aggression: 1.3
+  softness: 0.6
+  fg_min: 0.47          # a field goal is tried when the kicker makes it at least this often...
+  fg_prefer: 0.8        # ...and preferred to going for it on any distance when at least this likely, inside 4:00 of a half
+  # Late in the 4th quarter, a team that needs points goes for it more: with `late` seconds left,
+  # trailing, the go distance becomes at least `late_go` yards (any distance inside `desperate`).
+  late: 300
+  late_go: 6
+  desperate: 120
+  # Leading late, a team plays it safe: aggressiveness falls by this many points.
+  protect: 30
+
+# --- Tries ----------------------------------------------------------------------------------------
+# Go for two when the score margin after the touchdown (before the try, the scoring team's view)
+# is in `chart`, from the 4th quarter on (or the 3rd with aggressiveness at or above `early_at`),
+# and now and then anyway (`anyway`, scaled up with aggressiveness).
+two_point:
+  chart: [-18, -17, -16, -12, -10, -9, -5, -2, 1, 5, 12, 19]
+  from_quarter: 4
+  early_at: 75
+  anyway: 0.02
+
+# --- Tempo and the clock ------------------------------------------------------------------------
+tempo:
+  # Seconds of the 40-second play clock used before the snap, by the tempo slider (0, 50, 100).
+  used: [38.3, 33.2, 23.8]
+  hurry: 13.0           # in a two-minute drill
+  milk: 38.5            # guarding a lead late
+  jitter: 2.5           # it varies snap to snap by up to this much either way
+clock:
+  hurry_half: 120       # needing points with this many seconds left in the 1st half (or a one-score game in the 4th)
+  hurry_game: 270       # trailing with this many seconds left in the game
+  protect: 330          # leading in the 4th quarter with this many seconds left
+  spike: 40             # no timeouts, clock running, under this: spike it
+  kick_fg: 6            # with this many seconds left in a half and in range: kick
+  hail_mary: 6          # with this many seconds left in a half, out of range, past `hail_from`: Hail Mary
+  hail_from: 45
+  timeout_offense: 75   # a hurrying offense calls timeouts after in-bounds plays inside this
+  timeout_defense: 210  # a trailing defense stops the clock inside this, in the 4th quarter...
+  timeout_margin: 16    # ...when it trails by at most this
+
+onside:
+  late: 150             # trailing in the 4th quarter with this many seconds left, by at most `margin`
+  margin: 16
+  surprise: 0.004       # otherwise, a surprise onside kick this often
+
+# --- Expected points ------------------------------------------------------------------------------
+# A 1st and 10's expected points by yards from the own goal (interpolated), then each down's
+# adjustment at 10 to go and per yard to go beyond 10 (or short of it). A change of possession is
+# the opponent's 1st and 10, negated.
+expected_points:
+  first_down: [[1, -0.7], [10, -0.2], [20, 0.35], [30, 0.95], [40, 1.55], [50, 2.15], [60, 2.75], [70, 3.35], [80, 3.95], [90, 4.7], [99, 6.1]]
+  down: [0.0, -0.45, -1.1, -1.9]
+  per_yard: [-0.04, -0.07, -0.1, -0.12]
+  touchdown: 6.95

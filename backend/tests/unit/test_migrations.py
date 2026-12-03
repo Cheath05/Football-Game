@@ -12,7 +12,13 @@ from cfbcoach.persistence.database import (
     read_meta,
     write_meta,
 )
-from cfbcoach.persistence.schema import SCHEMA_VERSION, WORLD_TABLES
+from cfbcoach.persistence.schema import (
+    CAREER_TABLES,
+    HISTORY_TABLES,
+    MANAGEMENT_TABLES,
+    SCHEMA_VERSION,
+    WORLD_TABLES,
+)
 
 
 def test_a_new_database_needs_nothing(tmp_path: Path) -> None:
@@ -86,6 +92,63 @@ def test_a_v1_save_gets_the_world_tables(tmp_path: Path) -> None:
         names = set(inspect(conn).get_table_names())
     assert {t.name for t in WORLD_TABLES} <= names
     assert migrations.migrate(engine) == SCHEMA_VERSION  # and again does nothing
+    engine.dispose()
+
+
+def test_a_v2_world_gets_the_career_tables(tmp_path: Path) -> None:
+    """v3 (M3) added games, stats, reports, polls, schemes, player state and news: an M1 world
+    or career (v2) gains them empty, and its world is kept."""
+    path = tmp_path / "m1.sqlite"
+    engine = create_database(path)
+    with engine.begin() as conn:
+        for table in reversed(CAREER_TABLES):
+            table.drop(conn)
+        conn.execute(text("INSERT INTO season (year, label) VALUES (2026, '2026')"))
+    write_meta(engine, {"schema_version": 2})
+    assert migrations.migrate(engine) == 2
+    assert read_meta(engine)["schema_version"] == SCHEMA_VERSION
+    with engine.connect() as conn:
+        names = set(inspect(conn).get_table_names())
+        assert conn.execute(text("SELECT year FROM season")).scalar() == 2026
+    assert {t.name for t in CAREER_TABLES} <= names
+    assert migrations.migrate(engine) == SCHEMA_VERSION
+    engine.dispose()
+
+
+def test_a_v3_career_gets_the_history_tables(tmp_path: Path) -> None:
+    """v4 (M5) added team seasons, champions and season totals."""
+    engine = create_database(tmp_path / "m3.sqlite")
+    with engine.begin() as conn:
+        for table in reversed(HISTORY_TABLES):
+            table.drop(conn)
+    write_meta(engine, {"schema_version": 3})
+    assert migrations.migrate(engine) == 3
+    with engine.connect() as conn:
+        names = set(inspect(conn).get_table_names())
+    assert {t.name for t in HISTORY_TABLES} <= names
+    assert read_meta(engine)["schema_version"] == SCHEMA_VERSION
+    engine.dispose()
+
+
+def test_a_v4_career_gets_the_management_tables(tmp_path: Path) -> None:
+    """v5 (M6): depth charts, staff and team state, and three player_state columns."""
+    engine = create_database(tmp_path / "m5.sqlite")
+    with engine.begin() as conn:
+        for table in reversed(MANAGEMENT_TABLES):
+            table.drop(conn)
+        conn.execute(text("DROP TABLE player_state"))
+        conn.execute(text("CREATE TABLE player_state (player_id INTEGER PRIMARY KEY, "
+                          "injury TEXT, injury_weeks SMALLINT NOT NULL DEFAULT 0)"))
+        conn.execute(text("INSERT INTO player_state VALUES (1, 'knee', 2)"))
+    write_meta(engine, {"schema_version": 4})
+    assert migrations.migrate(engine) == 4
+    with engine.connect() as conn:
+        names = set(inspect(conn).get_table_names())
+        row = conn.execute(text("SELECT injury, morale, season_ending, dev_points "
+                                "FROM player_state")).one()
+    assert {t.name for t in MANAGEMENT_TABLES} <= names
+    assert tuple(row) == ("knee", 70, 0, 0)
+    assert migrations.migrate(engine) == SCHEMA_VERSION  # again: nothing to do
     engine.dispose()
 
 

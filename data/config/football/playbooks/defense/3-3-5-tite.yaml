@@ -1,0 +1,17 @@
+# The 3-3-5 Tite: a nose and two 4i ends squeezing the inside run game, three linebackers and five
+# backs, and pressure from every angle.
+key: 3-3-5-tite
+name: 3-3-5 Tite
+summary: Tite front that clogs the interior with a nose and two 4i ends, then brings pressure from three linebackers and five defensive backs.
+packages:
+  "10": {nickel: 75, dime: 25}
+  "11": {nickel: 100}
+  "12": {nickel: 85, base: 15}
+  "13": {base: 70, nickel: 30}
+  "21": {nickel: 70, base: 30}
+  "22": {base: 60, nickel: 40}
+  short: {goal_line: 50, nickel: 50}
+fronts: {tite-3-3-5: 100, 3-4-okie: 100, dime-4-1-6: 100, goal-line-5-3: 100}
+coverages: {cover-3: 28, cover-1: 22, cover-4: 18, cover-6: 8, cover-2: 6, cover-2-man: 10, cover-0: 8}
+blitzes: {none: 44, mike: 8, will: 8, double-a: 5, nickel: 8, safety: 6, corner: 3, fire-zone: 10, sim: 5, zero: 3}
+plan: {blitz_rate: 65, shell: 50, man_zone: 45, press: 55}

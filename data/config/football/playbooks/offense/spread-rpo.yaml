@@ -1,0 +1,43 @@
+# Spread RPO: shotgun and pistol, three and four wide, the zone read and run-pass options that
+# put a defender in conflict on every snap, played fast.
+key: spread-rpo
+name: Spread RPO
+summary: Shotgun spread that makes defenders wrong on every snap with zone reads and run-pass options, played at tempo.
+formations: {gun-trips: 30, gun-doubles: 25, gun-spread: 18, pistol-trips: 15, gun-bunch: 7, gun-empty: 5}
+plays:
+  # runs
+  inside-zone: 8
+  zone-read: 12
+  outside-zone: 5
+  counter: 4
+  duo: 3
+  draw: 3
+  qb-power: 4
+  qb-draw: 2
+  speed-option: 3
+  # run-pass options
+  rpo-bubble: 6
+  rpo-glance: 5
+  rpo-stick: 5
+  # passes
+  quick-hitch: 4
+  speed-out: 3
+  snag: 2
+  smash: 3
+  flood: 2
+  mesh: 3
+  four-verts: 3
+  curl-flat: 2
+  dagger: 2
+  y-cross: 2
+  stick: 3
+  slants: 3
+  pa-boot: 2
+  pa-crossers: 2
+  pa-post: 2
+  bubble-screen: 7
+  rb-screen: 5
+  tunnel-screen: 4
+  deep-post: 2
+  double-move: 1
+plan: {run_pass: 50, tempo: 70, deep_shots: 50, fourth_down: 60, two_point: 55}

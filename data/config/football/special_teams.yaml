@@ -1,0 +1,46 @@
+# Kicks (engine/resolve_special.py). Distances are yards; "per 10" is per 10 points of the
+# composite named above its average starter (75), as everywhere in the engine. Returns weigh the
+# returner (`returns`) against the coverage unit's tackling and pursuit.
+
+kickoff:
+  distance: {mean: 60.0, per_10_leg: 3.0, sd: 4.5}    # from the kicking spot to where it lands
+  touchback: 0.93          # a kick landing in the end zone is downed there this often (else run out)
+  fair_catch: 0.55         # a kick landing between the goal line and the 25 is fair caught this often
+  out_of_bounds: 0.012
+  return: {mean: 19.5, per_10: 1.8, sd: 6.5}           # from where it was caught
+  # Breaking free: the returner gets `extra` more yards, or with chance `td` goes all the way.
+  breakaway: {chance: 0.045, per_10: 0.012, extra: 22, sd: 14, td: 0.3}
+  duration: 6              # seconds of game clock a returned kick takes
+
+onside:
+  expected: 0.1            # recovered by the kicking team, when everyone knows it's coming
+  surprise: 0.45           # when nobody does
+  distance: 11
+
+punt:
+  distance: {mean: 40.5, per_10_leg: 2.8, per_10_aim: 0.8, sd: 5.0}
+  fair_catch: 0.33
+  downed: 0.12             # downed or out of bounds with nobody touching it
+  return: {mean: 8.0, per_10: 1.6, sd: 6.0}
+  breakaway: {chance: 0.04, per_10: 0.015, extra: 24, sd: 14, td: 0.3}
+  block: 0.005
+  muff: 0.008              # a return man muffs it; the kicking team recovers half of them
+  pooch_from: 57           # from beyond the opponent's 43 the punter aims short of the goal line...
+  pooch_to: 9              # ...to land about this far from it
+  pooch_sd: 4.0
+  duration: 8
+
+field_goal:
+  snap: 17                 # a kick's distance is the yards to the goal line plus this
+  logit_at_20: 4.0         # an average kicker (75 leg, 75 aim) from 20 yards
+  per_yard: 0.13           # less per yard beyond 20
+  per_10_aim: 0.35
+  per_10_leg: 0.28         # power only counts beyond `leg_from` yards
+  leg_from: 38
+  block: 0.012
+  duration: 4
+
+extra_point:
+  logit: 3.5               # an average kicker's extra point (a 20-yard kick)
+  per_10_aim: 0.3
+  block: 0.006

@@ -1,0 +1,58 @@
+# Penalties (engine/penalties.py), with about the real FBS frequencies (per team-game, accepted:
+# about 6.2 for 55 yards). `rate` is per snap of the side named in `side` (the offense or the
+# defense) for the plays named in `plays` (any, run or pass: throws only), or per return for kick
+# fouls; tuning.yaml's `penalties.scale` scales them all.
+#
+# `when`: pre (before the snap: the play never happens), live (during the play: the play is wiped
+# out if the foul is accepted) or after (a dead-ball foul after the play: added to its result).
+# Enforcement is from the previous spot, half the distance to the goal when the yards would take
+# more than half; `spot` fouls go from where the foul was (pass interference: at the catch point,
+# at most `yards`). `first_down` gives the offense an automatic first down; `loss_of_down` costs it
+# the down. `who` lists the positions the offender is drawn from; `crowd` fouls happen more to a
+# visiting offense in a loud stadium.
+
+penalties:
+  # Offense, before the snap
+  - {key: false-start, name: False Start, side: offense, when: pre, rate: 0.0165, yards: 5,
+     who: [OT, OG, C, TE, WR], crowd: true}
+  - {key: delay-of-game, name: Delay of Game, side: offense, when: pre, rate: 0.0035, yards: 5, who: [QB],
+     crowd: true}
+  - {key: illegal-formation, name: Illegal Formation, side: offense, when: pre, rate: 0.0048, yards: 5,
+     who: [WR, TE, OT]}
+  # Defense, before the snap
+  - {key: offside, name: Offside, side: defense, when: pre, rate: 0.0062, yards: 5, who: [EDGE, DT, LB]}
+  - {key: encroachment, name: Encroachment, side: defense, when: pre, rate: 0.0016, yards: 5, who: [EDGE, DT]}
+  - {key: too-many-men, name: Too Many Men on the Field, side: defense, when: pre, rate: 0.0012, yards: 5,
+     who: [LB, CB, S]}
+  # Offense, during the play
+  - {key: holding, name: Holding, side: offense, when: live, plays: any, rate: 0.0128, yards: 10,
+     who: [OT, OG, C, TE, OT, OG]}
+  - {key: offensive-pass-interference, name: Offensive Pass Interference, side: offense, when: live,
+     plays: pass, rate: 0.0065, yards: 15, who: [WR, TE]}
+  - {key: illegal-block, name: Illegal Block in the Back, side: offense, when: live, plays: run,
+     rate: 0.0028, yards: 10, who: [WR, TE, OG]}
+  - {key: chop-block, name: Illegal Block Below the Waist, side: offense, when: live, plays: run,
+     rate: 0.0016, yards: 15, who: [OG, C, OT, FB]}
+  - {key: illegal-man-downfield, name: Ineligible Downfield on Pass, side: offense, when: live,
+     plays: pass, rate: 0.0022, yards: 5, who: [OG, C, OT]}
+  # Defense, during the play
+  - {key: defensive-holding, name: Defensive Holding, side: defense, when: live, plays: pass,
+     rate: 0.0095, yards: 10, first_down: true, who: [CB, S, LB]}
+  - {key: pass-interference, name: Pass Interference, side: defense, when: live, plays: pass,
+     rate: 0.0142, yards: 15, spot: true, first_down: true, who: [CB, CB, S, LB]}
+  - {key: roughing-the-passer, name: Roughing the Passer, side: defense, when: live, plays: pass,
+     rate: 0.0048, yards: 15, first_down: true, who: [EDGE, DT, LB]}
+  - {key: face-mask, name: Face Mask, side: defense, when: live, plays: any, rate: 0.0026, yards: 15,
+     first_down: true, who: [LB, S, CB, EDGE, DT]}
+  # After the play
+  - {key: personal-foul, name: Personal Foul, side: defense, when: after, plays: any, rate: 0.0042,
+     yards: 15, first_down: true, who: [LB, S, CB, DT, EDGE]}
+  - {key: unsportsmanlike, name: Unsportsmanlike Conduct, side: offense, when: after, plays: any,
+     rate: 0.0024, yards: 15, who: [WR, OG, OT, RB]}
+  - {key: targeting, name: Targeting, side: defense, when: after, plays: any, rate: 0.0007, yards: 15,
+     first_down: true, who: [S, LB, CB]}
+  # The return team, on kickoff and punt returns (the yards come off the return)
+  - {key: return-block, name: Illegal Block in the Back, side: return, when: kick, rate: 0.06, yards: 10,
+     who: [LB, S, CB, TE, RB]}
+  - {key: return-holding, name: Holding, side: return, when: kick, rate: 0.03, yards: 10,
+     who: [LB, TE, S, OG]}

@@ -1,0 +1,128 @@
+# Bowl season: the New Year's Six bowls (the CFP's quarterfinal and semifinal sites; cfp.yaml says
+# which host what each season) and the other bowls' lineup with their conference tie-ins, keyed by
+# the first season a lineup applies to. Later seasons reuse the latest lineup, its dates moved on
+# by whole years (ASSUMPTION: no lineup past 2026-27 is announced). Venue coordinates are to about
+# a mile, for keeping lower bowls near home. Lines marked ASSUMPTION are not announced.
+#
+# Sources (checked 2 Dec 2026):
+#   [ESPN-SKED] ESPN, the 2026-27 CFP and bowl schedule: each bowl's name, date and stadium.
+#     https://www.espn.com/college-football/story/_/id/48958840/2026-college-football-playoff-bowl-schedule-46-games
+#   [WIKI-2627] Wikipedia, "2026-27 NCAA football bowl games": the San Juan Bowl (16 Dec, Hiram
+#     Bithorn Stadium), the Arizona Bowl on 2 Jan; 84 places (12 CFP, 72 in 36 bowls).
+#     https://en.wikipedia.org/wiki/2026%E2%80%9327_NCAA_football_bowl_games
+#   [BOWLSEASON-APR26] Bowl Season, 17 Apr 2026: the 2025 conference-bowl agreements continue
+#     for 2026. https://thefriscobowl.com/?p=6091
+#   [FANSIDED-26] FanSided: the 2026-27 tie-ins bowl by bowl; schools that changed conference
+#     "revert back to the affiliation of their previous homes" for 2026; the LA Bowl folds.
+#     https://fansided.com/ncaaf/college-football-bowl-tie-ins-for-2026-27-after-cfp-uncertainty-delays-new-conference-connections
+#   [CBS-26] CBS Sports, 2026-27 bowl projections: each bowl's tie-in label ("ACC/ND vs. Big Ten").
+#     https://www.cbssports.com/college-football/bowls/predictions/
+#   [BIG12-26] Big 12, 2026-27 bowl selection: Big 12 order Alamo, Pop-Tarts, Texas, Liberty,
+#     Cactus, an ESPN Events pool, Independence; its Pac-12 legacy schools (Arizona, Arizona State,
+#     Colorado, Utah): Alamo, Las Vegas, Holiday, Sun, the pool, Independence.
+#     https://big12sports.com/news/2025/5/2/football-big-12-2025-bowl-selection-page.aspx
+#   [ACC-25] ACC, 2025 bowl affiliations: "Former Pac-12 teams, including Cal and Stanford, will
+#     be eligible for historical Pac-12 non-CFP bowl slots."
+#     https://theacc.com/sports/2025/8/6/2025-Bowl-Affiliations.aspx
+#   [SDS-SEC] Saturday Down South: the SEC's Citrus pick comes first, then its pool of six, then
+#     Birmingham and Gasparilla; the SEC plays in Las Vegas in even years, the Big Ten in the Mayo.
+#     https://www.saturdaydownsouth.com/sec-football/look-sec-releases-graphic-to-explain-how-bowl-selection-process-unfolds
+#   [FBS-SANJUAN] fbschedules.com: the ACC and the Sun Belt meet in the San Juan Bowl.
+#     https://fbschedules.com/acc-sun-belt-to-meet-in-first-ever-college-football-bowl-game-in-puerto-rico/
+#   [WIKI-PR] Wikipedia, "Puerto Rico Bowl": a Mid-American Conference tie-in, opponent unnamed.
+#     https://en.wikipedia.org/wiki/Puerto_Rico_Bowl
+#   [POINSETTIA-26] Bowl Season, 27 Aug 2026: the Poinsettia Bowl returns, the Pac-12 against a
+#     Power Four opponent from the ACC, Big Ten or Big 12.
+#     https://bowlseason.com/news/2026/8/27/general-poinsettia-bowl-returns-to-college-footballs-bowl-lineup-sdccu-returns-as-title-sponsor.aspx
+#   [CACTUS-26] Arizona State, Jun 2026: the Rate Bowl becomes the Cactus Bowl in Tempe, Bowl
+#     Season's only Big Ten v Big 12 game.
+#     https://thesundevils.com/news/2026/06/3/fiesta-sports-foundation-unveils-new-identity-for-cactus-bowl-with-refreshed-name-logo-venue
+#   [FBS-JUN26] fbschedules.com, 25 Jun 2026: from 2026 schools moving up from FCS can be
+#     bowl-eligible; with too few six-win teams, 5-7 teams are the alternates (no longer in APR
+#     order). https://fbschedules.com/ncaa-adopts-14-week-football-season-changes-fcs-to-fbs-bowl-eligibility/
+
+cfp_bowls:
+  - {key: cotton, name: Goodyear Cotton Bowl Classic, stadium: AT&T Stadium, city: Arlington, state: TX, latitude: 32.7473, longitude: -97.0945}
+  - {key: fiesta, name: Vrbo Fiesta Bowl, stadium: State Farm Stadium, city: Glendale, state: AZ, latitude: 33.5276, longitude: -112.2626}
+  - {key: orange, name: Capital One Orange Bowl, stadium: Hard Rock Stadium, city: Miami Gardens, state: FL, latitude: 25.958, longitude: -80.2389}
+  - {key: peach, name: Chick-fil-A Peach Bowl, stadium: Mercedes-Benz Stadium, city: Atlanta, state: GA, latitude: 33.7554, longitude: -84.4008}
+  - {key: rose, name: Rose Bowl Game, stadium: Rose Bowl, city: Pasadena, state: CA, latitude: 34.1613, longitude: -118.1676}
+  - {key: sugar, name: Allstate Sugar Bowl, stadium: Caesars Superdome, city: New Orleans, state: LA, latitude: 29.9511, longitude: -90.0812}
+
+lineups:
+  - first_season: 2026
+    rules:
+      wins: 6            # bowl-eligible at six wins (the season counts them as the NCAA does)
+      fallback_wins: 5   # too few six-win teams: 5-7 teams fill in, by record then ranking [FBS-JUN26]
+      independents: [fbs-independents]   # not a conference: two independents can meet
+      # Bowls pick in the order listed below. Each side of a bowl takes the next team of its
+      # tie-in in that tie-in's order (a conference's standings), weighing only the first `window`
+      # still available: within them it dodges a regular-season rematch or a same-conference game
+      # if it can, and lower bowls take the one nearest home.
+      tiers:
+        - {tier: 1, window: 2, near_home: false}
+        - {tier: 2, window: 3, near_home: true}
+        - {tier: 3, window: 4, near_home: true}
+    # The tie-ins are 2025's [BOWLSEASON-APR26], so for 2026 the schools that changed conference
+    # bowl with their 2025 one [FANSIDED-26], and the schools that left the Pac-12 fill its old
+    # slots [BIG12-26][ACC-25]. A side names these groups or a conference (its current members).
+    groups:
+      acc: {conferences: [acc], teams: [notre-dame]}   # "ACC/ND" [CBS-26]
+      big-ten: {conferences: [big-ten], excluding: [oregon, ucla, usc, washington]}
+      big-12: {conferences: [big-12], excluding: [arizona, arizona-state, colorado, utah]}
+      pac-12-legacy:
+        teams: [arizona, arizona-state, cal, colorado, oregon, oregon-state, stanford, ucla, usc, utah, washington, washington-state]
+      mountain-west:
+        conferences: [mountain-west]
+        teams: [boise-state, colorado-state, fresno-state, san-diego-state, utah-state]
+        excluding: [northern-illinois, utep]
+      mac: {conferences: [mac], teams: [northern-illinois]}
+      cusa: {conferences: [cusa], teams: [louisiana-tech, utep]}
+      sun-belt: {conferences: [sun-belt], teams: [texas-state], excluding: [louisiana-tech]}
+    # In selection order. sides: each side's tie-ins, the primary first, then the secondary ones
+    # it falls back on in order [FANSIDED-26][CBS-26]. The order follows the published pecking
+    # orders where there are any [BIG12-26][SDS-SEC]; the Group of Six bowls' is ASSUMPTION.
+    bowls:
+      # --- Tier 1: Power Four against Power Four ---
+      - {key: citrus, name: Citrus Bowl, date: 2027-01-02, tier: 1, sides: [[big-ten], [sec]], stadium: Camping World Stadium, city: Orlando, state: FL, latitude: 28.5392, longitude: -81.4029}
+      - {key: reliaquest, name: ReliaQuest Bowl, date: 2026-12-31, tier: 1, sides: [[big-ten], [sec]], stadium: Raymond James Stadium, city: Tampa, state: FL, latitude: 27.9759, longitude: -82.5033}
+      - {key: alamo, name: Valero Alamo Bowl, date: 2026-12-29, tier: 1, sides: [[big-12], [pac-12-legacy]], stadium: Alamodome, city: San Antonio, state: TX, latitude: 29.417, longitude: -98.4787}
+      - {key: pop-tarts, name: Pop-Tarts Bowl, date: 2026-12-29, tier: 1, sides: [[acc], [big-12]], stadium: Camping World Stadium, city: Orlando, state: FL, latitude: 28.5392, longitude: -81.4029}
+      - {key: gator, name: TaxSlayer Gator Bowl, date: 2026-12-30, tier: 1, sides: [[acc], [sec]], stadium: EverBank Stadium, city: Jacksonville, state: FL, latitude: 30.3239, longitude: -81.6373}
+      - {key: texas, name: Kinder's Texas Bowl, date: 2026-12-31, tier: 1, sides: [[big-12], [sec]], stadium: Reliant Stadium, city: Houston, state: TX, latitude: 29.6847, longitude: -95.4107}
+      # Even years: the SEC here and the Big Ten in the Mayo [SDS-SEC][CBS-26].
+      - {key: las-vegas, name: Las Vegas Bowl, date: 2026-12-31, tier: 1, sides: [[pac-12-legacy], [sec]], stadium: Allegiant Stadium, city: Las Vegas, state: NV, latitude: 36.0909, longitude: -115.1833}
+      - {key: music-city, name: Liberty Mutual Music City Bowl, date: 2026-12-30, tier: 1, sides: [[big-ten], [sec]], stadium: Nissan Stadium, city: Nashville, state: TN, latitude: 36.1665, longitude: -86.7713}
+      - {key: holiday, name: Trust & Will Holiday Bowl, date: 2026-12-28, tier: 1, sides: [[acc], [pac-12-legacy]], stadium: Snapdragon Stadium, city: San Diego, state: CA, latitude: 32.7838, longitude: -117.1225}
+      - {key: sun, name: Old El Paso Sun Bowl, date: 2026-12-31, tier: 1, sides: [[acc], [pac-12-legacy]], stadium: Sun Bowl Stadium, city: El Paso, state: TX, latitude: 31.773, longitude: -106.5082}
+      - {key: liberty, name: AutoZone Liberty Bowl, date: 2027-01-02, tier: 1, sides: [[big-12], [sec]], stadium: Simmons Bank Liberty Stadium, city: Memphis, state: TN, latitude: 35.1213, longitude: -89.9774}
+      - {key: dukes-mayo, name: Duke's Mayo Bowl, date: 2026-12-26, tier: 1, sides: [[acc], [big-ten]], stadium: Bank of America Stadium, city: Charlotte, state: NC, latitude: 35.2258, longitude: -80.8528}
+      - {key: pinstripe, name: Bad Boy Mowers Pinstripe Bowl, date: 2026-12-26, tier: 1, sides: [[acc], [big-ten]], stadium: Yankee Stadium, city: New York, state: NY, latitude: 40.8296, longitude: -73.9262}
+      - {key: cactus, name: Cactus Bowl, date: 2026-12-26, tier: 1, sides: [[big-12], [big-ten]], stadium: Mountain America Stadium, city: Tempe, state: AZ, latitude: 33.4264, longitude: -111.9326}   # [CACTUS-26]
+      # --- Tier 2: the Power Four's last picks, mostly against the Group of Six ---
+      - {key: birmingham, name: JLab Birmingham Bowl, date: 2026-12-29, tier: 2, sides: [[sec], [american]], stadium: Protective Stadium, city: Birmingham, state: AL, latitude: 33.524, longitude: -86.812}
+      - {key: military, name: Freedom Mortgage Military Bowl, date: 2026-12-28, tier: 2, sides: [[acc], [american]], stadium: Navy-Marine Corps Memorial Stadium, city: Annapolis, state: MD, latitude: 38.9846, longitude: -76.507}
+      - {key: fenway, name: Wasabi Fenway Bowl, date: 2026-12-26, tier: 2, sides: [[acc], [american]], stadium: Fenway Park, city: Boston, state: MA, latitude: 42.3467, longitude: -71.0972}
+      # The new Pac-12 (its champion first) against a legacy Pac-12 school [POINSETTIA-26][CBS-26].
+      - {key: poinsettia, name: SDCCU Poinsettia Bowl, date: 2026-12-23, tier: 2, sides: [[pac-12], [pac-12-legacy]], stadium: Snapdragon Stadium, city: San Diego, state: CA, latitude: 32.7838, longitude: -117.1225}
+      - {key: gasparilla, name: Union Home Mortgage Gasparilla Bowl, date: 2026-12-18, tier: 2, sides: [[sec, acc], [american, cusa]], stadium: Raymond James Stadium, city: Tampa, state: FL, latitude: 27.9759, longitude: -82.5033}
+      - {key: first-responder, name: SERVPRO First Responder Bowl, date: 2027-01-02, tier: 2, sides: [[acc, big-12], [american, cusa, sun-belt]], stadium: Gerald J. Ford Stadium, city: Dallas, state: TX, latitude: 32.8407, longitude: -96.7826}
+      - {key: armed-forces, name: Lockheed Martin Armed Forces Bowl, date: 2026-12-23, tier: 2, sides: [[big-12], [american, cusa]], stadium: Amon G. Carter Stadium, city: Fort Worth, state: TX, latitude: 32.7096, longitude: -97.3677}
+      - {key: independence, name: Radiance Technologies Independence Bowl, date: 2026-12-22, tier: 2, sides: [[big-12, pac-12-legacy], [american, cusa]], stadium: Independence Stadium, city: Shreveport, state: LA, latitude: 32.4752, longitude: -93.7965}
+      - {key: san-juan, name: TransPerfect San Juan Bowl, date: 2026-12-16, tier: 2, sides: [[acc], [sun-belt]], stadium: Hiram Bithorn Stadium, city: San Juan, state: PR, latitude: 18.4161, longitude: -66.072}   # [FBS-SANJUAN][WIKI-2627]
+      # --- Tier 3: the Group of Six ---
+      - {key: hawaii, name: Sheraton Hawai'i Bowl, date: 2026-12-24, tier: 3, sides: [[mountain-west], [american, cusa]], stadium: Clarence T.C. Ching Athletics Complex, city: Honolulu, state: HI, latitude: 21.2964, longitude: -157.8188}
+      - {key: new-mexico, name: Isleta New Mexico Bowl, date: 2026-12-24, tier: 3, sides: [[mountain-west], [cusa, sun-belt]], stadium: University Stadium, city: Albuquerque, state: NM, latitude: 35.067, longitude: -106.6283}
+      - {key: arizona, name: The Snoop Dogg Arizona Bowl, date: 2027-01-02, tier: 3, sides: [[mountain-west], [mac]], stadium: Casino Del Sol Stadium, city: Tucson, state: AZ, latitude: 32.2288, longitude: -110.9488}
+      - {key: idaho-potato, name: Famous Idaho Potato Bowl, date: 2026-12-21, tier: 3, sides: [[mac], [mountain-west]], stadium: Albertsons Stadium, city: Boise, state: ID, latitude: 43.6029, longitude: -116.1957}
+      - {key: new-orleans, name: New Orleans Bowl, date: 2026-12-23, tier: 3, sides: [[cusa], [sun-belt]], stadium: Caesars Superdome, city: New Orleans, state: LA, latitude: 29.9511, longitude: -90.0812}
+      - {key: boca-raton, name: Boca Raton Bowl, date: 2026-12-18, tier: 3, sides: [[american, sun-belt], [mac, cusa, mountain-west]], stadium: Flagler Credit Union Stadium, city: Boca Raton, state: FL, latitude: 26.3765, longitude: -80.1014}
+      - {key: frisco, name: Frisco Bowl, date: 2026-12-23, tier: 3, sides: [[american, mountain-west], [mac, sun-belt, cusa]], stadium: Ford Center at The Star, city: Frisco, state: TX, latitude: 33.1103, longitude: -96.835}
+      - {key: cure, name: StaffDNA Cure Bowl, date: 2026-12-22, tier: 3, sides: [[american, cusa], [sun-belt, mac]], stadium: Acrisure Bounce House, city: Orlando, state: FL, latitude: 28.6081, longitude: -81.1925}
+      - {key: myrtle-beach, name: Myrtle Beach Bowl, date: 2026-12-21, tier: 3, sides: [[sun-belt, american], [mac, cusa]], stadium: Brooks Stadium, city: Conway, state: SC, latitude: 33.7934, longitude: -79.0168}
+      # A MAC tie-in [WIKI-PR]; CBS lists "MAC/Pac-12 vs. Group of Six" [CBS-26].
+      - {key: puerto-rico, name: Puerto Rico Bowl, date: 2026-12-22, tier: 3, sides: [[mac, pac-12], [sun-belt, american, cusa]], stadium: Juan Ramon Loubriel Stadium, city: Bayamon, state: PR, latitude: 18.3983, longitude: -66.1567}
+      - {key: 68-ventures, name: 68 Ventures Bowl, date: 2026-12-26, tier: 3, sides: [[sun-belt, cusa], [mac, cusa]], stadium: Hancock Whitney Stadium, city: Mobile, state: AL, latitude: 30.6964, longitude: -88.1846}
+      # 2025's Xbox Bowl (Sun Belt v C-USA) [FANSIDED-26]; renamed for 2026 [ESPN-SKED].
+      - {key: frisco-classic, name: Frisco Football Classic, date: 2026-12-15, tier: 3, sides: [[sun-belt], [cusa]], stadium: Ford Center at The Star, city: Frisco, state: TX, latitude: 33.1103, longitude: -96.835}
+      - {key: salute-to-veterans, name: IS4S Salute to Veterans Bowl, date: 2026-12-15, tier: 3, sides: [[sun-belt, mac], [cusa, mac]], stadium: Cramton Bowl, city: Montgomery, state: AL, latitude: 32.3712, longitude: -86.2915}

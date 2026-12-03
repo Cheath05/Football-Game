@@ -1,0 +1,117 @@
+import { Skeleton, Stack, Text, Title } from '@mantine/core'
+import { Link } from '@tanstack/react-router'
+import { useMemo } from 'react'
+
+import { useSchedule } from '../api/hooks'
+import type { GameLine } from '../api/types'
+import QueryProblem from '../components/QueryProblem'
+import TeamCrest from '../components/TeamCrest'
+import { briefColors, matchup, rankPrefix, resultFor, shortDate, weekLabel } from '../lib/games'
+import { usePageHeader } from '../lib/pageHeader'
+
+type Row = { week: number; game: GameLine } | { week: number; game: null }
+
+// The career team's season, week by week: each opponent (ranked or not, home or away, a rivalry's
+// name), and the result once it's played. A played game opens its report; one still to come opens
+// the opponent's page. Open dates between games show as such.
+export default function SchedulePage() {
+  usePageHeader('Schedule')
+  const schedule = useSchedule()
+  const rows = useMemo<Row[]>(() => {
+    const games = [...(schedule.data?.games ?? [])].sort((a, b) => a.week - b.week || a.date.localeCompare(b.date))
+    if (!games.length) return []
+    const byWeek = new Set(games.map((g) => g.week))
+    const out: Row[] = []
+    for (let week = games[0].week; week <= games[games.length - 1].week; week++) {
+      if (!byWeek.has(week)) out.push({ week, game: null })
+      for (const game of games.filter((g) => g.week === week)) out.push({ week, game })
+    }
+    return out
+  }, [schedule.data])
+
+  if (schedule.error) return <QueryProblem error={schedule.error} onRetry={() => void schedule.refetch()} />
+  const data = schedule.data
+  return (
+    <Stack gap="md">
+      <Title order={2}>Schedule</Title>
+      {!data ? (
+        <Skeleton h={480} radius="lg" />
+      ) : (
+        <>
+          <Text size="sm" c="dimmed">
+            {data.season} · {rankPrefix(data.team.rank)}
+            {data.team.school} · {data.team.record}
+          </Text>
+          {rows.length === 0 ? (
+            <Text c="dimmed">No games scheduled.</Text>
+          ) : (
+            <ol className="cc-schedule">
+              {rows.map((row, i) => (row.game ? <ScheduleRow key={row.game.game_id} game={row.game} team={data.team.key} /> : <ByeRow key={`bye-${row.week}-${i}`} week={row.week} />))}
+            </ol>
+          )}
+        </>
+      )}
+    </Stack>
+  )
+}
+
+function ScheduleRow({ game, team }: { game: GameLine; team: string }) {
+  const m = matchup(game, team)
+  if (!m) return null
+  const result = resultFor(game, team)
+  const notes = [result ? null : m.them.record, game.name, game.conference_game && 'Conference', game.neutral && 'Neutral site'].filter(Boolean).join(' · ')
+  const body = (
+    <>
+      <span className="cc-sched-when">
+        <span className="cc-sched-week">{weekLabel(game.week)}</span>
+        <span className="cc-sched-date">{shortDate(game.date)}</span>
+      </span>
+      <span className="cc-sched-opp">
+        <TeamCrest abbr={m.them.abbr} colors={briefColors(m.them)} size={32} />
+        <span className="cc-sched-opp-text">
+          <span className="cc-sched-opp-name">
+            <span className="cc-sched-where">{m.where}</span> {rankPrefix(m.them.rank)}
+            {m.them.school}
+          </span>
+          {notes && <span className="cc-sched-notes">{notes}</span>}
+        </span>
+      </span>
+      <span className="cc-sched-result" data-outcome={result?.outcome}>
+        {result ? result.text : <ChevronGlyph />}
+      </span>
+    </>
+  )
+  const label = `${weekLabel(game.week)}, ${m.where} ${m.them.school}${result ? `, ${result.text}` : ''}`
+  return (
+    <li>
+      {game.status === 'final' ? (
+        <Link to="/games/$id" params={{ id: String(game.game_id) }} className="cc-sched-row" data-final aria-label={label}>
+          {body}
+        </Link>
+      ) : (
+        <Link to="/teams/$key" params={{ key: m.them.key }} className="cc-sched-row" aria-label={label}>
+          {body}
+        </Link>
+      )}
+    </li>
+  )
+}
+
+function ByeRow({ week }: { week: number }) {
+  return (
+    <li className="cc-sched-row cc-sched-bye">
+      <span className="cc-sched-when">
+        <span className="cc-sched-week">{weekLabel(week)}</span>
+      </span>
+      <span className="cc-dim">Open date</span>
+    </li>
+  )
+}
+
+function ChevronGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: 'var(--cc-dim)' }}>
+      <path d="m9 5.5 6.5 6.5L9 18.5" />
+    </svg>
+  )
+}

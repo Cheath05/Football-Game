@@ -1,0 +1,1874 @@
+{
+ "home": {
+  "key": "georgia",
+  "school": "Georgia",
+  "nickname": "Bulldogs",
+  "abbr": "UGA",
+  "color_primary": "#ba0c2f",
+  "color_secondary": "#000000",
+  "level": "FBS",
+  "offense": "spread-rpo",
+  "defense": "4-2-5"
+ },
+ "away": {
+  "key": "montana-state",
+  "school": "Montana State",
+  "nickname": "Bobcats",
+  "abbr": "MTST",
+  "color_primary": "#00205b",
+  "color_secondary": "#b9975b",
+  "level": "FCS",
+  "offense": "spread-rpo",
+  "defense": "4-3"
+ },
+ "roster": {
+  "4101": {
+   "name": "Cade Whitfield",
+   "pos": "C",
+   "jersey": 55,
+   "side": "home"
+  },
+  "4102": {
+   "name": "Marcus Rhodes",
+   "pos": "LG",
+   "jersey": 66,
+   "side": "home"
+  },
+  "4103": {
+   "name": "Jalen Webb",
+   "pos": "RG",
+   "jersey": 71,
+   "side": "home"
+  },
+  "4104": {
+   "name": "Darius Kirby",
+   "pos": "LT",
+   "jersey": 77,
+   "side": "home"
+  },
+  "4105": {
+   "name": "Tre Kessler",
+   "pos": "RT",
+   "jersey": 74,
+   "side": "home"
+  },
+  "4106": {
+   "name": "Logan Moore",
+   "pos": "TE",
+   "jersey": 87,
+   "side": "home"
+  },
+  "4107": {
+   "name": "Evan Pryce",
+   "pos": "RB",
+   "jersey": 24,
+   "side": "home"
+  },
+  "4108": {
+   "name": "Owen Mercer",
+   "pos": "QB",
+   "jersey": 11,
+   "side": "home"
+  },
+  "4109": {
+   "name": "Bryce Grant",
+   "pos": "X",
+   "jersey": 1,
+   "side": "home"
+  },
+  "4110": {
+   "name": "Andre Holcomb",
+   "pos": "Z",
+   "jersey": 8,
+   "side": "home"
+  },
+  "4111": {
+   "name": "Kendrick Calloway",
+   "pos": "SLOT",
+   "jersey": 15,
+   "side": "home"
+  },
+  "4112": {
+   "name": "Javon Tate",
+   "pos": "DT",
+   "jersey": 92,
+   "side": "home"
+  },
+  "4113": {
+   "name": "Isaiah Fairley",
+   "pos": "DT",
+   "jersey": 95,
+   "side": "home"
+  },
+  "4114": {
+   "name": "Kaden Hayes",
+   "pos": "EDGE",
+   "jersey": 44,
+   "side": "home"
+  },
+  "4115": {
+   "name": "Terrell Moss",
+   "pos": "EDGE",
+   "jersey": 9,
+   "side": "home"
+  },
+  "4116": {
+   "name": "Malik Vasquez",
+   "pos": "MIKE",
+   "jersey": 3,
+   "side": "home"
+  },
+  "4117": {
+   "name": "Corey Pruitt",
+   "pos": "WILL",
+   "jersey": 33,
+   "side": "home"
+  },
+  "4118": {
+   "name": "Trent Whitaker",
+   "pos": "NB",
+   "jersey": 21,
+   "side": "home"
+  },
+  "4119": {
+   "name": "Dominic Lindell",
+   "pos": "CB",
+   "jersey": 2,
+   "side": "home"
+  },
+  "4120": {
+   "name": "Grant Bell",
+   "pos": "CB",
+   "jersey": 5,
+   "side": "home"
+  },
+  "4121": {
+   "name": "Nolan Holloway",
+   "pos": "FS",
+   "jersey": 6,
+   "side": "home"
+  },
+  "4122": {
+   "name": "Desmond Dorsey",
+   "pos": "SS",
+   "jersey": 26,
+   "side": "home"
+  },
+  "-101": {
+   "name": "Desmond Fairley",
+   "pos": "C",
+   "jersey": 56,
+   "side": "away"
+  },
+  "-102": {
+   "name": "Nolan Tate",
+   "pos": "LG",
+   "jersey": 67,
+   "side": "away"
+  },
+  "-103": {
+   "name": "Grant Calloway",
+   "pos": "RG",
+   "jersey": 72,
+   "side": "away"
+  },
+  "-104": {
+   "name": "Dominic Holcomb",
+   "pos": "LT",
+   "jersey": 78,
+   "side": "away"
+  },
+  "-105": {
+   "name": "Trent Grant",
+   "pos": "RT",
+   "jersey": 75,
+   "side": "away"
+  },
+  "-106": {
+   "name": "Corey Mercer",
+   "pos": "TE",
+   "jersey": 88,
+   "side": "away"
+  },
+  "-107": {
+   "name": "Malik Pryce",
+   "pos": "RB",
+   "jersey": 22,
+   "side": "away"
+  },
+  "-108": {
+   "name": "Terrell Moore",
+   "pos": "QB",
+   "jersey": 7,
+   "side": "away"
+  },
+  "-109": {
+   "name": "Kaden Kessler",
+   "pos": "X",
+   "jersey": 2,
+   "side": "away"
+  },
+  "-110": {
+   "name": "Isaiah Kirby",
+   "pos": "Z",
+   "jersey": 9,
+   "side": "away"
+  },
+  "-111": {
+   "name": "Javon Webb",
+   "pos": "SLOT",
+   "jersey": 16,
+   "side": "away"
+  },
+  "-112": {
+   "name": "Kendrick Rhodes",
+   "pos": "DT",
+   "jersey": 93,
+   "side": "away"
+  },
+  "-113": {
+   "name": "Andre Whitfield",
+   "pos": "DT",
+   "jersey": 96,
+   "side": "away"
+  },
+  "-114": {
+   "name": "Bryce Dorsey",
+   "pos": "EDGE",
+   "jersey": 45,
+   "side": "away"
+  },
+  "-115": {
+   "name": "Owen Holloway",
+   "pos": "EDGE",
+   "jersey": 10,
+   "side": "away"
+  },
+  "-116": {
+   "name": "Evan Bell",
+   "pos": "MIKE",
+   "jersey": 4,
+   "side": "away"
+  },
+  "-117": {
+   "name": "Logan Lindell",
+   "pos": "WILL",
+   "jersey": 34,
+   "side": "away"
+  },
+  "-118": {
+   "name": "Tre Whitaker",
+   "pos": "NB",
+   "jersey": 22,
+   "side": "away"
+  },
+  "-119": {
+   "name": "Darius Pruitt",
+   "pos": "CB",
+   "jersey": 3,
+   "side": "away"
+  },
+  "-120": {
+   "name": "Jalen Vasquez",
+   "pos": "CB",
+   "jersey": 6,
+   "side": "away"
+  },
+  "-121": {
+   "name": "Marcus Moss",
+   "pos": "FS",
+   "jersey": 7,
+   "side": "away"
+  },
+  "-122": {
+   "name": "Cade Hayes",
+   "pos": "SS",
+   "jersey": 27,
+   "side": "away"
+  }
+ },
+ "ids": {
+  "home": [
+   4101,
+   4102,
+   4103,
+   4104,
+   4105,
+   4106,
+   4107,
+   4108,
+   4109,
+   4110,
+   4111,
+   4112,
+   4113,
+   4114,
+   4115,
+   4116,
+   4117,
+   4118,
+   4119,
+   4120,
+   4121,
+   4122
+  ],
+  "away": [
+   -101,
+   -102,
+   -103,
+   -104,
+   -105,
+   -106,
+   -107,
+   -108,
+   -109,
+   -110,
+   -111,
+   -112,
+   -113,
+   -114,
+   -115,
+   -116,
+   -117,
+   -118,
+   -119,
+   -120,
+   -121,
+   -122
+  ]
+ },
+ "start": {
+  "period": 1,
+  "clock": "15:00",
+  "home": 0,
+  "away": 0,
+  "offense": "away",
+  "down": null,
+  "distance": null,
+  "ball_on": "MTST 35",
+  "yardline": 35,
+  "timeouts": {
+   "home": 3,
+   "away": 3
+  },
+  "snap": 0
+ },
+ "snaps": [
+  {
+   "play": {
+    "n": 1,
+    "drive": null,
+    "period": 1,
+    "clock": "15:00",
+    "offense": "away",
+    "down": null,
+    "distance": null,
+    "ball_on": "MTST 35",
+    "yardline": 35,
+    "kind": "kickoff",
+    "text": "Reid Halvorsen kickoff 65 yds to the UGA 0, touchback.",
+    "yards": 65,
+    "home": 0,
+    "away": 0,
+    "tags": [],
+    "call": null,
+    "ids": []
+   },
+   "highlight": false,
+   "state": {
+    "period": 1,
+    "clock": "15:00",
+    "home": 0,
+    "away": 0,
+    "offense": "home",
+    "down": 1,
+    "distance": 10,
+    "ball_on": "UGA 25",
+    "yardline": 25,
+    "timeouts": {
+     "home": 3,
+     "away": 3
+    },
+    "snap": 1
+   }
+  },
+  {
+   "play": {
+    "n": 2,
+    "drive": 1,
+    "period": 1,
+    "clock": "15:00",
+    "offense": "home",
+    "down": 1,
+    "distance": 10,
+    "ball_on": "UGA 25",
+    "yardline": 25,
+    "kind": "run",
+    "text": "Marcus Bell rush for 6 yds to the UGA 31 (Brock Jensen).",
+    "yards": 6,
+    "home": 0,
+    "away": 0,
+    "tags": [],
+    "call": {
+     "formation": "Gun Doubles",
+     "play": "Inside Zone",
+     "front": "4-3 Over",
+     "coverage": "Cover 3",
+     "blitz": "Four-Man Rush"
+    },
+    "ids": []
+   },
+   "highlight": false,
+   "state": {
+    "period": 1,
+    "clock": "14:24",
+    "home": 0,
+    "away": 0,
+    "offense": "home",
+    "down": 2,
+    "distance": 4,
+    "ball_on": "UGA 31",
+    "yardline": 31,
+    "timeouts": {
+     "home": 3,
+     "away": 3
+    },
+    "snap": 2
+   }
+  },
+  {
+   "play": {
+    "n": 3,
+    "drive": 1,
+    "period": 1,
+    "clock": "14:24",
+    "offense": "home",
+    "down": 2,
+    "distance": 4,
+    "ball_on": "UGA 31",
+    "yardline": 31,
+    "kind": "pass",
+    "text": "Cade Whitfield pass complete to Darius Hayes for 22 yds to the MTST 47 (Kellen Marsh).",
+    "yards": 22,
+    "home": 0,
+    "away": 0,
+    "tags": [
+     "first_down",
+     "big"
+    ],
+    "call": {
+     "formation": "Gun Trips",
+     "play": "Smash",
+     "front": "4-3 Over",
+     "coverage": "Cover 3",
+     "blitz": "Four-Man Rush"
+    },
+    "ids": []
+   },
+   "highlight": true,
+   "state": {
+    "period": 1,
+    "clock": "13:51",
+    "home": 0,
+    "away": 0,
+    "offense": "home",
+    "down": 1,
+    "distance": 10,
+    "ball_on": "MTST 47",
+    "yardline": 53,
+    "timeouts": {
+     "home": 3,
+     "away": 3
+    },
+    "snap": 3
+   }
+  },
+  {
+   "play": {
+    "n": 4,
+    "drive": 1,
+    "period": 1,
+    "clock": "13:51",
+    "offense": "home",
+    "down": 1,
+    "distance": 10,
+    "ball_on": "MTST 47",
+    "yardline": 53,
+    "kind": "run",
+    "text": "Jalen Pruitt rush for 3 yds to the MTST 44 (Travis Odom).",
+    "yards": 3,
+    "home": 0,
+    "away": 0,
+    "tags": [],
+    "call": {
+     "formation": "Gun Doubles",
+     "play": "Inside Zone",
+     "front": "4-3 Over",
+     "coverage": "Cover 3",
+     "blitz": "Four-Man Rush"
+    },
+    "ids": []
+   },
+   "highlight": false,
+   "state": {
+    "period": 1,
+    "clock": "13:15",
+    "home": 0,
+    "away": 0,
+    "offense": "home",
+    "down": 2,
+    "distance": 7,
+    "ball_on": "MTST 44",
+    "yardline": 56,
+    "timeouts": {
+     "home": 3,
+     "away": 3
+    },
+    "snap": 4
+   }
+  },
+  {
+   "play": {
+    "n": 5,
+    "drive": 1,
+    "period": 1,
+    "clock": "13:15",
+    "offense": "home",
+    "down": 2,
+    "distance": 7,
+    "ball_on": "MTST 44",
+    "yardline": 56,
+    "kind": "pass",
+    "text": "Cade Whitfield pass complete to Tre Calloway for 44 yds, TOUCHDOWN.",
+    "yards": 44,
+    "home": 6,
+    "away": 0,
+    "tags": [
+     "td",
+     "big"
+    ],
+    "call": {
+     "formation": "Gun Trips",
+     "play": "Smash",
+     "front": "4-3 Over",
+     "coverage": "Cover 3",
+     "blitz": "Four-Man Rush"
+    },
+    "ids": []
+   },
+   "highlight": true,
+   "state": {
+    "period": 1,
+    "clock": "13:06",
+    "home": 6,
+    "away": 0,
+    "offense": "home",
+    "down": null,
+    "distance": null,
+    "ball_on": "MTST 3",
+    "yardline": 97,
+    "timeouts": {
+     "home": 3,
+     "away": 3
+    },
+    "snap": 5
+   }
+  },
+  {
+   "play": {
+    "n": 6,
+    "drive": 1,
+    "period": 1,
+    "clock": "13:06",
+    "offense": "home",
+    "down": null,
+    "distance": null,
+    "ball_on": "MTST 3",
+    "yardline": 97,
+    "kind": "xp",
+    "text": "Evan Kessler extra point is good.",
+    "yards": 0,
+    "home": 7,
+    "away": 0,
+    "tags": [],
+    "call": null,
+    "ids": []
+   },
+   "highlight": false,
+   "state": {
+    "period": 1,
+    "clock": "13:06",
+    "home": 7,
+    "away": 0,
+    "offense": "home",
+    "down": null,
+    "distance": null,
+    "ball_on": "UGA 35",
+    "yardline": 35,
+    "timeouts": {
+     "home": 3,
+     "away": 3
+    },
+    "snap": 6
+   }
+  },
+  {
+   "play": {
+    "n": 7,
+    "drive": null,
+    "period": 1,
+    "clock": "13:06",
+    "offense": "home",
+    "down": null,
+    "distance": null,
+    "ball_on": "UGA 35",
+    "yardline": 35,
+    "kind": "kickoff",
+    "text": "Evan Kessler kickoff 62 yds to the MTST 3, Dante Reyes return 23 yds to the MTST 26.",
+    "yards": 62,
+    "home": 7,
+    "away": 0,
+    "tags": [],
+    "call": null,
+    "ids": []
+   },
+   "highlight": false,
+   "state": {
+    "period": 1,
+    "clock": "13:00",
+    "home": 7,
+    "away": 0,
+    "offense": "away",
+    "down": 1,
+    "distance": 10,
+    "ball_on": "MTST 26",
+    "yardline": 26,
+    "timeouts": {
+     "home": 3,
+     "away": 3
+    },
+    "snap": 7
+   }
+  },
+  {
+   "play": {
+    "n": 8,
+    "drive": 2,
+    "period": 1,
+    "clock": "13:00",
+    "offense": "away",
+    "down": 1,
+    "distance": 10,
+    "ball_on": "MTST 26",
+    "yardline": 26,
+    "kind": "pass",
+    "text": "Tanner Hughes pass incomplete to Brady Kowalski, broken up by Javon Tate.",
+    "yards": 0,
+    "home": 7,
+    "away": 0,
+    "tags": [],
+    "call": {
+     "formation": "Gun Trips",
+     "play": "Smash",
+     "front": "Nickel 4-2-5",
+     "coverage": "Cover 3",
+     "blitz": "Four-Man Rush"
+    },
+    "ids": []
+   },
+   "highlight": false,
+   "state": {
+    "period": 1,
+    "clock": "12:55",
+    "home": 7,
+    "away": 0,
+    "offense": "away",
+    "down": 2,
+    "distance": 10,
+    "ball_on": "MTST 26",
+    "yardline": 26,
+    "timeouts": {
+     "home": 3,
+     "away": 3
+    },
+    "snap": 8
+   }
+  },
+  {
+   "play": {
+    "n": 9,
+    "drive": 2,
+    "period": 1,
+    "clock": "12:55",
+    "offense": "away",
+    "down": 2,
+    "distance": 10,
+    "ball_on": "MTST 26",
+    "yardline": 26,
+    "kind": "sack",
+    "text": "Tanner Hughes sacked at the MTST 18 for a loss of 8 yds (Kendrick Moss).",
+    "yards": -8,
+    "home": 7,
+    "away": 0,
+    "tags": [
+     "sack"
+    ],
+    "call": {
+     "formation": "Gun Empty",
+     "play": "Four Verticals",
+     "front": "Nickel 4-2-5",
+     "coverage": "Cover 3",
+     "blitz": "Four-Man Rush"
+    },
+    "ids": []
+   },
+   "highlight": false,
+   "state": {
+    "period": 1,
+    "clock": "12:19",
+    "home": 7,
+    "away": 0,
+    "offense": "away",
+    "down": 3,
+    "distance": 18,
+    "ball_on": "MTST 18",
+    "yardline": 18,
+    "timeouts": {
+     "home": 3,
+     "away": 3
+    },
+    "snap": 9
+   }
+  },
+  {
+   "play": {
+    "n": 10,
+    "drive": 2,
+    "period": 1,
+    "clock": "12:19",
+    "offense": "away",
+    "down": 3,
+    "distance": 18,
+    "ball_on": "MTST 18",
+    "yardline": 18,
+    "kind": "pass",
+    "text": "Tanner Hughes pass complete to Wyatt Lund for 9 yds to the MTST 27 (Bryce Holloway).",
+    "yards": 9,
+    "home": 7,
+    "away": 0,
+    "tags": [],
+    "call": {
+     "formation": "Gun Trips",
+     "play": "Smash",
+     "front": "Nickel 4-2-5",
+     "coverage": "Cover 3",
+     "blitz": "Four-Man Rush"
+    },
+    "ids": []
+   },
+   "highlight": false,
+   "state": {
+    "period": 1,
+    "clock": "11:40",
+    "home": 7,
+    "away": 0,
+    "offense": "away",
+    "down": 4,
+    "distance": 9,
+    "ball_on": "MTST 27",
+    "yardline": 27,
+    "timeouts": {
+     "home": 3,
+     "away": 3
+    },
+    "snap": 10
+   }
+  },
+  {
+   "play": {
+    "n": 11,
+    "drive": 2,
+    "period": 1,
+    "clock": "11:40",
+    "offense": "away",
+    "down": 4,
+    "distance": 9,
+    "ball_on": "MTST 27",
+    "yardline": 27,
+    "kind": "punt",
+    "text": "Garrett Nye punt 46 yds to the UGA 27, fair catch by Tre Calloway.",
+    "yards": 46,
+    "home": 7,
+    "away": 0,
+    "tags": [
+     "punt"
+    ],
+    "call": {
+     "formation": "Punt",
+     "play": "Punt",
+     "front": "Nickel 4-2-5",
+     "coverage": "Cover 3",
+     "blitz": "Four-Man Rush"
+    },
+    "ids": []
+   },
+   "highlight": false,
+   "state": {
+    "period": 1,
+    "clock": "11:31",
+    "home": 7,
+    "away": 0,
+    "offense": "home",
+    "down": 1,
+    "distance": 10,
+    "ball_on": "UGA 27",
+    "yardline": 27,
+    "timeouts": {
+     "home": 3,
+     "away": 3
+    },
+    "snap": 11
+   }
+  },
+  {
+   "play": {
+    "n": 12,
+    "drive": 3,
+    "period": 1,
+    "clock": "11:31",
+    "offense": "home",
+    "down": 1,
+    "distance": 10,
+    "ball_on": "UGA 27",
+    "yardline": 27,
+    "kind": "run",
+    "text": "Marcus Bell rush for 4 yds to the UGA 31 (Kellen Marsh).",
+    "yards": 4,
+    "home": 7,
+    "away": 0,
+    "tags": [],
+    "call": {
+     "formation": "Gun Doubles",
+     "play": "Inside Zone",
+     "front": "4-3 Over",
+     "coverage": "Cover 3",
+     "blitz": "Four-Man Rush"
+    },
+    "ids": []
+   },
+   "highlight": false,
+   "state": {
+    "period": 1,
+    "clock": "10:55",
+    "home": 7,
+    "away": 0,
+    "offense": "home",
+    "down": 2,
+    "distance": 6,
+    "ball_on": "UGA 31",
+    "yardline": 31,
+    "timeouts": {
+     "home": 3,
+     "away": 3
+    },
+    "snap": 12
+   }
+  },
+  {
+   "play": {
+    "n": 13,
+    "drive": 3,
+    "period": 1,
+    "clock": "10:55",
+    "offense": "home",
+    "down": 2,
+    "distance": 6,
+    "ball_on": "UGA 31",
+    "yardline": 31,
+    "kind": "pass",
+    "text": "Cade Whitfield pass complete to Logan Mercer for 11 yds to the UGA 42 (Brock Jensen).",
+    "yards": 11,
+    "home": 7,
+    "away": 0,
+    "tags": [
+     "first_down"
+    ],
+    "call": {
+     "formation": "Gun Trips",
+     "play": "Smash",
+     "front": "4-3 Over",
+     "coverage": "Cover 3",
+     "blitz": "Four-Man Rush"
+    },
+    "ids": []
+   },
+   "highlight": false,
+   "state": {
+    "period": 1,
+    "clock": "10:20",
+    "home": 7,
+    "away": 0,
+    "offense": "home",
+    "down": 1,
+    "distance": 10,
+    "ball_on": "UGA 42",
+    "yardline": 42,
+    "timeouts": {
+     "home": 3,
+     "away": 3
+    },
+    "snap": 13
+   }
+  },
+  {
+   "play": {
+    "n": 14,
+    "drive": 3,
+    "period": 1,
+    "clock": "10:20",
+    "offense": "home",
+    "down": 1,
+    "distance": 10,
+    "ball_on": "UGA 42",
+    "yardline": 42,
+    "kind": "pass",
+    "text": "Cade Whitfield pass intercepted by Micah Fontaine at the MTST 38, returned 9 yds to the MTST 47.",
+    "yards": 0,
+    "home": 7,
+    "away": 0,
+    "tags": [
+     "turnover"
+    ],
+    "call": {
+     "formation": "Gun Trips",
+     "play": "Smash",
+     "front": "4-3 Over",
+     "coverage": "Cover 3",
+     "blitz": "Four-Man Rush"
+    },
+    "ids": []
+   },
+   "highlight": true,
+   "state": {
+    "period": 1,
+    "clock": "10:06",
+    "home": 7,
+    "away": 0,
+    "offense": "away",
+    "down": 1,
+    "distance": 10,
+    "ball_on": "MTST 47",
+    "yardline": 47,
+    "timeouts": {
+     "home": 3,
+     "away": 3
+    },
+    "snap": 14
+   }
+  },
+  {
+   "play": {
+    "n": 15,
+    "drive": 4,
+    "period": 1,
+    "clock": "10:06",
+    "offense": "away",
+    "down": 1,
+    "distance": 10,
+    "ball_on": "MTST 47",
+    "yardline": 47,
+    "kind": "run",
+    "text": "Colby Sandoval rush for 2 yds to the MTST 49 (Isaiah Grant).",
+    "yards": 2,
+    "home": 7,
+    "away": 0,
+    "tags": [],
+    "call": {
+     "formation": "Gun Doubles",
+     "play": "Inside Zone",
+     "front": "Nickel 4-2-5",
+     "coverage": "Cover 3",
+     "blitz": "Four-Man Rush"
+    },
+    "ids": []
+   },
+   "highlight": false,
+   "state": {
+    "period": 1,
+    "clock": "9:30",
+    "home": 7,
+    "away": 0,
+    "offense": "away",
+    "down": 2,
+    "distance": 8,
+    "ball_on": "MTST 49",
+    "yardline": 49,
+    "timeouts": {
+     "home": 3,
+     "away": 3
+    },
+    "snap": 15
+   }
+  },
+  {
+   "play": {
+    "n": 16,
+    "drive": 4,
+    "period": 1,
+    "clock": "9:30",
+    "offense": "away",
+    "down": 2,
+    "distance": 8,
+    "ball_on": "MTST 49",
+    "yardline": 49,
+    "kind": "scramble",
+    "text": "Tanner Hughes scramble for 5 yds to the UGA 46 (Andre Whitaker).",
+    "yards": 5,
+    "home": 7,
+    "away": 0,
+    "tags": [],
+    "call": {
+     "formation": "Gun Spread",
+     "play": "Flood",
+     "front": "Nickel 4-2-5",
+     "coverage": "Cover 3",
+     "blitz": "Four-Man Rush"
+    },
+    "ids": []
+   },
+   "highlight": false,
+   "state": {
+    "period": 1,
+    "clock": "8:55",
+    "home": 7,
+    "away": 0,
+    "offense": "away",
+    "down": 3,
+    "distance": 3,
+    "ball_on": "UGA 46",
+    "yardline": 54,
+    "timeouts": {
+     "home": 3,
+     "away": 3
+    },
+    "snap": 16
+   }
+  },
+  {
+   "play": {
+    "n": 17,
+    "drive": 4,
+    "period": 1,
+    "clock": "8:55",
+    "offense": "away",
+    "down": 3,
+    "distance": 3,
+    "ball_on": "UGA 46",
+    "yardline": 54,
+    "kind": "run",
+    "text": "Colby Sandoval rush for 1 yd to the UGA 45 (Bryce Holloway).",
+    "yards": 1,
+    "home": 7,
+    "away": 0,
+    "tags": [],
+    "call": {
+     "formation": "Gun Doubles",
+     "play": "Inside Zone",
+     "front": "Nickel 4-2-5",
+     "coverage": "Cover 3",
+     "blitz": "Four-Man Rush"
+    },
+    "ids": []
+   },
+   "highlight": false,
+   "state": {
+    "period": 1,
+    "clock": "8:16",
+    "home": 7,
+    "away": 0,
+    "offense": "away",
+    "down": 4,
+    "distance": 2,
+    "ball_on": "UGA 45",
+    "yardline": 55,
+    "timeouts": {
+     "home": 3,
+     "away": 3
+    },
+    "snap": 17
+   }
+  },
+  {
+   "play": {
+    "n": 18,
+    "drive": 4,
+    "period": 1,
+    "clock": "8:16",
+    "offense": "away",
+    "down": 4,
+    "distance": 2,
+    "ball_on": "UGA 45",
+    "yardline": 55,
+    "kind": "run",
+    "text": "Colby Sandoval rush for no gain to the UGA 45 (Isaiah Grant).",
+    "yards": 0,
+    "home": 7,
+    "away": 0,
+    "tags": [
+     "fourth_down",
+     "turnover"
+    ],
+    "call": {
+     "formation": "Gun Doubles",
+     "play": "Inside Zone",
+     "front": "Nickel 4-2-5",
+     "coverage": "Cover 3",
+     "blitz": "Four-Man Rush"
+    },
+    "ids": []
+   },
+   "highlight": true,
+   "state": {
+    "period": 1,
+    "clock": "8:10",
+    "home": 7,
+    "away": 0,
+    "offense": "home",
+    "down": 1,
+    "distance": 10,
+    "ball_on": "UGA 45",
+    "yardline": 45,
+    "timeouts": {
+     "home": 3,
+     "away": 3
+    },
+    "snap": 18
+   }
+  },
+  {
+   "play": {
+    "n": 19,
+    "drive": 5,
+    "period": 1,
+    "clock": "8:10",
+    "offense": "home",
+    "down": 1,
+    "distance": 10,
+    "ball_on": "UGA 45",
+    "yardline": 45,
+    "kind": "run",
+    "text": "Marcus Bell rush for 7 yds to the MTST 48 (Brock Jensen).",
+    "yards": 7,
+    "home": 7,
+    "away": 0,
+    "tags": [],
+    "call": {
+     "formation": "Gun Doubles",
+     "play": "Inside Zone",
+     "front": "4-3 Over",
+     "coverage": "Cover 3",
+     "blitz": "Four-Man Rush"
+    },
+    "ids": []
+   },
+   "highlight": false,
+   "state": {
+    "period": 1,
+    "clock": "7:31",
+    "home": 7,
+    "away": 0,
+    "offense": "home",
+    "down": 2,
+    "distance": 3,
+    "ball_on": "MTST 48",
+    "yardline": 52,
+    "timeouts": {
+     "home": 3,
+     "away": 3
+    },
+    "snap": 19
+   }
+  },
+  {
+   "play": {
+    "n": 20,
+    "drive": 5,
+    "period": 1,
+    "clock": "7:31",
+    "offense": "home",
+    "down": 2,
+    "distance": 3,
+    "ball_on": "MTST 48",
+    "yardline": 52,
+    "kind": "pass",
+    "text": "Cade Whitfield pass complete to Darius Hayes for 15 yds to the MTST 33 (Micah Fontaine).",
+    "yards": 15,
+    "home": 7,
+    "away": 0,
+    "tags": [
+     "first_down"
+    ],
+    "call": {
+     "formation": "Gun Trips",
+     "play": "Smash",
+     "front": "4-3 Over",
+     "coverage": "Cover 3",
+     "blitz": "Four-Man Rush"
+    },
+    "ids": []
+   },
+   "highlight": false,
+   "state": {
+    "period": 1,
+    "clock": "6:55",
+    "home": 7,
+    "away": 0,
+    "offense": "home",
+    "down": 1,
+    "distance": 10,
+    "ball_on": "MTST 33",
+    "yardline": 67,
+    "timeouts": {
+     "home": 3,
+     "away": 3
+    },
+    "snap": 20
+   }
+  },
+  {
+   "play": {
+    "n": 21,
+    "drive": 5,
+    "period": 1,
+    "clock": "6:55",
+    "offense": "home",
+    "down": 1,
+    "distance": 10,
+    "ball_on": "MTST 33",
+    "yardline": 67,
+    "kind": "run",
+    "text": "Jalen Pruitt rush for 2 yds to the MTST 31 (Travis Odom).",
+    "yards": 2,
+    "home": 7,
+    "away": 0,
+    "tags": [],
+    "call": {
+     "formation": "Gun Doubles",
+     "play": "Inside Zone",
+     "front": "4-3 Over",
+     "coverage": "Cover 3",
+     "blitz": "Four-Man Rush"
+    },
+    "ids": []
+   },
+   "highlight": false,
+   "state": {
+    "period": 1,
+    "clock": "6:20",
+    "home": 7,
+    "away": 0,
+    "offense": "home",
+    "down": 2,
+    "distance": 8,
+    "ball_on": "MTST 31",
+    "yardline": 69,
+    "timeouts": {
+     "home": 3,
+     "away": 3
+    },
+    "snap": 21
+   }
+  },
+  {
+   "play": {
+    "n": 22,
+    "drive": 5,
+    "period": 1,
+    "clock": "6:20",
+    "offense": "home",
+    "down": 2,
+    "distance": 8,
+    "ball_on": "MTST 31",
+    "yardline": 69,
+    "kind": "pass",
+    "text": "Cade Whitfield pass incomplete to Tre Calloway.",
+    "yards": 0,
+    "home": 7,
+    "away": 0,
+    "tags": [],
+    "call": {
+     "formation": "Gun Trips",
+     "play": "Smash",
+     "front": "4-3 Over",
+     "coverage": "Cover 3",
+     "blitz": "Four-Man Rush"
+    },
+    "ids": []
+   },
+   "highlight": false,
+   "state": {
+    "period": 1,
+    "clock": "6:14",
+    "home": 7,
+    "away": 0,
+    "offense": "home",
+    "down": 3,
+    "distance": 8,
+    "ball_on": "MTST 31",
+    "yardline": 69,
+    "timeouts": {
+     "home": 3,
+     "away": 3
+    },
+    "snap": 22
+   }
+  },
+  {
+   "play": {
+    "n": 23,
+    "drive": 5,
+    "period": 1,
+    "clock": "6:14",
+    "offense": "home",
+    "down": 3,
+    "distance": 8,
+    "ball_on": "MTST 31",
+    "yardline": 69,
+    "kind": "pass",
+    "text": "Cade Whitfield pass complete to Kaden Moore for 5 yds to the MTST 26 (Kellen Marsh).",
+    "yards": 5,
+    "home": 7,
+    "away": 0,
+    "tags": [],
+    "call": {
+     "formation": "Gun Trips",
+     "play": "Smash",
+     "front": "4-3 Over",
+     "coverage": "Cover 3",
+     "blitz": "Four-Man Rush"
+    },
+    "ids": []
+   },
+   "highlight": false,
+   "state": {
+    "period": 1,
+    "clock": "5:40",
+    "home": 7,
+    "away": 0,
+    "offense": "home",
+    "down": 4,
+    "distance": 3,
+    "ball_on": "MTST 26",
+    "yardline": 74,
+    "timeouts": {
+     "home": 3,
+     "away": 3
+    },
+    "snap": 23
+   }
+  },
+  {
+   "play": {
+    "n": 24,
+    "drive": 5,
+    "period": 1,
+    "clock": "5:40",
+    "offense": "home",
+    "down": 4,
+    "distance": 3,
+    "ball_on": "MTST 26",
+    "yardline": 74,
+    "kind": "fg",
+    "text": "Evan Kessler 43 yd field goal is good.",
+    "yards": 43,
+    "home": 10,
+    "away": 0,
+    "tags": [
+     "fg"
+    ],
+    "call": {
+     "formation": "Field Goal",
+     "play": "Field Goal",
+     "front": "4-3 Over",
+     "coverage": "Cover 3",
+     "blitz": "Four-Man Rush"
+    },
+    "ids": []
+   },
+   "highlight": true,
+   "state": {
+    "period": 1,
+    "clock": "5:35",
+    "home": 10,
+    "away": 0,
+    "offense": "home",
+    "down": null,
+    "distance": null,
+    "ball_on": "UGA 35",
+    "yardline": 35,
+    "timeouts": {
+     "home": 3,
+     "away": 3
+    },
+    "snap": 24
+   }
+  },
+  {
+   "play": {
+    "n": 25,
+    "drive": null,
+    "period": 1,
+    "clock": "5:35",
+    "offense": "home",
+    "down": null,
+    "distance": null,
+    "ball_on": "UGA 35",
+    "yardline": 35,
+    "kind": "kickoff",
+    "text": "Evan Kessler kickoff 65 yds to the MTST 0, touchback.",
+    "yards": 65,
+    "home": 10,
+    "away": 0,
+    "tags": [],
+    "call": null,
+    "ids": []
+   },
+   "highlight": false,
+   "state": {
+    "period": 1,
+    "clock": "5:35",
+    "home": 10,
+    "away": 0,
+    "offense": "away",
+    "down": 1,
+    "distance": 10,
+    "ball_on": "MTST 25",
+    "yardline": 25,
+    "timeouts": {
+     "home": 3,
+     "away": 3
+    },
+    "snap": 25
+   }
+  },
+  {
+   "play": {
+    "n": 26,
+    "drive": 6,
+    "period": 1,
+    "clock": "5:35",
+    "offense": "away",
+    "down": 1,
+    "distance": 10,
+    "ball_on": "MTST 25",
+    "yardline": 25,
+    "kind": "run",
+    "text": "Colby Sandoval rush for 12 yds to the MTST 37 (Andre Whitaker).",
+    "yards": 12,
+    "home": 10,
+    "away": 0,
+    "tags": [
+     "first_down"
+    ],
+    "call": {
+     "formation": "Gun Doubles",
+     "play": "Inside Zone",
+     "front": "Nickel 4-2-5",
+     "coverage": "Cover 3",
+     "blitz": "Four-Man Rush"
+    },
+    "ids": []
+   },
+   "highlight": false,
+   "state": {
+    "period": 1,
+    "clock": "4:58",
+    "home": 10,
+    "away": 0,
+    "offense": "away",
+    "down": 1,
+    "distance": 10,
+    "ball_on": "MTST 37",
+    "yardline": 37,
+    "timeouts": {
+     "home": 3,
+     "away": 3
+    },
+    "snap": 26
+   }
+  },
+  {
+   "play": {
+    "n": 27,
+    "drive": 6,
+    "period": 1,
+    "clock": "4:58",
+    "offense": "away",
+    "down": 1,
+    "distance": 10,
+    "ball_on": "MTST 37",
+    "yardline": 37,
+    "kind": "pass",
+    "text": "Tanner Hughes pass complete to Dante Reyes for 63 yds, TOUCHDOWN.",
+    "yards": 63,
+    "home": 10,
+    "away": 6,
+    "tags": [
+     "td",
+     "big"
+    ],
+    "call": {
+     "formation": "Gun Trips",
+     "play": "Smash",
+     "front": "Nickel 4-2-5",
+     "coverage": "Cover 3",
+     "blitz": "Four-Man Rush"
+    },
+    "ids": []
+   },
+   "highlight": true,
+   "state": {
+    "period": 1,
+    "clock": "4:50",
+    "home": 10,
+    "away": 6,
+    "offense": "away",
+    "down": null,
+    "distance": null,
+    "ball_on": "UGA 3",
+    "yardline": 97,
+    "timeouts": {
+     "home": 3,
+     "away": 3
+    },
+    "snap": 27
+   }
+  },
+  {
+   "play": {
+    "n": 28,
+    "drive": 6,
+    "period": 1,
+    "clock": "4:50",
+    "offense": "away",
+    "down": null,
+    "distance": null,
+    "ball_on": "UGA 3",
+    "yardline": 97,
+    "kind": "xp",
+    "text": "Reid Halvorsen extra point is good.",
+    "yards": 0,
+    "home": 10,
+    "away": 7,
+    "tags": [],
+    "call": null,
+    "ids": []
+   },
+   "highlight": false,
+   "state": {
+    "period": 1,
+    "clock": "4:50",
+    "home": 10,
+    "away": 7,
+    "offense": "home",
+    "down": null,
+    "distance": null,
+    "ball_on": "UGA 35",
+    "yardline": 35,
+    "timeouts": {
+     "home": 3,
+     "away": 3
+    },
+    "snap": 28
+   }
+  }
+ ],
+ "drives": {
+  "5": {
+   "n": 1,
+   "team": "home",
+   "period": 1,
+   "start_clock": "15:00",
+   "start": "UGA 25",
+   "plays": 4,
+   "yards": 75,
+   "seconds": 114,
+   "result": "TD",
+   "points": 7
+  },
+  "10": {
+   "n": 2,
+   "team": "away",
+   "period": 1,
+   "start_clock": "13:00",
+   "start": "MTST 26",
+   "plays": 3,
+   "yards": 1,
+   "seconds": 80,
+   "result": "PUNT",
+   "points": 0
+  },
+  "13": {
+   "n": 3,
+   "team": "home",
+   "period": 1,
+   "start_clock": "11:31",
+   "start": "UGA 27",
+   "plays": 3,
+   "yards": 15,
+   "seconds": 71,
+   "result": "INT",
+   "points": 0
+  },
+  "17": {
+   "n": 4,
+   "team": "away",
+   "period": 1,
+   "start_clock": "10:06",
+   "start": "MTST 47",
+   "plays": 4,
+   "yards": 8,
+   "seconds": 110,
+   "result": "DOWNS",
+   "points": 0
+  },
+  "23": {
+   "n": 5,
+   "team": "home",
+   "period": 1,
+   "start_clock": "8:10",
+   "start": "UGA 45",
+   "plays": 6,
+   "yards": 29,
+   "seconds": 150,
+   "result": "FG",
+   "points": 3
+  },
+  "27": {
+   "n": 6,
+   "team": "away",
+   "period": 1,
+   "start_clock": "5:35",
+   "start": "MTST 25",
+   "plays": 2,
+   "yards": 75,
+   "seconds": 45,
+   "result": "TD",
+   "points": 7
+  }
+ },
+ "playbook": [
+  {
+   "play": "inside-zone",
+   "formation": "gun-trips",
+   "play_name": "Inside Zone",
+   "formation_name": "Gun Trips",
+   "tag": "RUN"
+  },
+  {
+   "play": "zone-read",
+   "formation": "gun-trips",
+   "play_name": "Zone Read",
+   "formation_name": "Gun Trips",
+   "tag": "RUN"
+  },
+  {
+   "play": "rpo-bubble",
+   "formation": "gun-trips",
+   "play_name": "RPO Bubble",
+   "formation_name": "Gun Trips",
+   "tag": "RPO"
+  },
+  {
+   "play": "mesh",
+   "formation": "gun-trips",
+   "play_name": "Mesh",
+   "formation_name": "Gun Trips",
+   "tag": "PASS"
+  },
+  {
+   "play": "smash",
+   "formation": "gun-trips",
+   "play_name": "Smash",
+   "formation_name": "Gun Trips",
+   "tag": "PASS"
+  },
+  {
+   "play": "pa-post",
+   "formation": "gun-trips",
+   "play_name": "PA Post",
+   "formation_name": "Gun Trips",
+   "tag": "PA"
+  },
+  {
+   "play": "bubble-screen",
+   "formation": "gun-trips",
+   "play_name": "Bubble Screen",
+   "formation_name": "Gun Trips",
+   "tag": "SCREEN"
+  },
+  {
+   "play": "four-verts",
+   "formation": "gun-trips",
+   "play_name": "Four Verticals",
+   "formation_name": "Gun Trips",
+   "tag": "SHOT"
+  },
+  {
+   "play": "inside-zone",
+   "formation": "gun-doubles",
+   "play_name": "Inside Zone",
+   "formation_name": "Gun Doubles",
+   "tag": "RUN"
+  },
+  {
+   "play": "zone-read",
+   "formation": "gun-doubles",
+   "play_name": "Zone Read",
+   "formation_name": "Gun Doubles",
+   "tag": "RUN"
+  },
+  {
+   "play": "rpo-bubble",
+   "formation": "gun-doubles",
+   "play_name": "RPO Bubble",
+   "formation_name": "Gun Doubles",
+   "tag": "RPO"
+  },
+  {
+   "play": "mesh",
+   "formation": "gun-doubles",
+   "play_name": "Mesh",
+   "formation_name": "Gun Doubles",
+   "tag": "PASS"
+  },
+  {
+   "play": "smash",
+   "formation": "gun-doubles",
+   "play_name": "Smash",
+   "formation_name": "Gun Doubles",
+   "tag": "PASS"
+  },
+  {
+   "play": "pa-post",
+   "formation": "gun-doubles",
+   "play_name": "PA Post",
+   "formation_name": "Gun Doubles",
+   "tag": "PA"
+  },
+  {
+   "play": "bubble-screen",
+   "formation": "gun-doubles",
+   "play_name": "Bubble Screen",
+   "formation_name": "Gun Doubles",
+   "tag": "SCREEN"
+  },
+  {
+   "play": "four-verts",
+   "formation": "gun-doubles",
+   "play_name": "Four Verticals",
+   "formation_name": "Gun Doubles",
+   "tag": "SHOT"
+  },
+  {
+   "play": "inside-zone",
+   "formation": "pistol-trips",
+   "play_name": "Inside Zone",
+   "formation_name": "Pistol Trips",
+   "tag": "RUN"
+  },
+  {
+   "play": "zone-read",
+   "formation": "pistol-trips",
+   "play_name": "Zone Read",
+   "formation_name": "Pistol Trips",
+   "tag": "RUN"
+  },
+  {
+   "play": "rpo-bubble",
+   "formation": "pistol-trips",
+   "play_name": "RPO Bubble",
+   "formation_name": "Pistol Trips",
+   "tag": "RPO"
+  },
+  {
+   "play": "mesh",
+   "formation": "pistol-trips",
+   "play_name": "Mesh",
+   "formation_name": "Pistol Trips",
+   "tag": "PASS"
+  },
+  {
+   "play": "smash",
+   "formation": "pistol-trips",
+   "play_name": "Smash",
+   "formation_name": "Pistol Trips",
+   "tag": "PASS"
+  },
+  {
+   "play": "pa-post",
+   "formation": "pistol-trips",
+   "play_name": "PA Post",
+   "formation_name": "Pistol Trips",
+   "tag": "PA"
+  },
+  {
+   "play": "bubble-screen",
+   "formation": "pistol-trips",
+   "play_name": "Bubble Screen",
+   "formation_name": "Pistol Trips",
+   "tag": "SCREEN"
+  },
+  {
+   "play": "four-verts",
+   "formation": "pistol-trips",
+   "play_name": "Four Verticals",
+   "formation_name": "Pistol Trips",
+   "tag": "SHOT"
+  }
+ ],
+ "defense": {
+  "fronts": [
+   {
+    "key": "4-3-over",
+    "name": "4-3 Over"
+   },
+   {
+    "key": "nickel-4-2-5",
+    "name": "Nickel 4-2-5"
+   },
+   {
+    "key": "3-4-okie",
+    "name": "3-4 Okie"
+   }
+  ],
+  "coverages": [
+   {
+    "key": "cover-1",
+    "name": "Cover 1"
+   },
+   {
+    "key": "cover-3",
+    "name": "Cover 3"
+   },
+   {
+    "key": "cover-4",
+    "name": "Cover 4"
+   }
+  ],
+  "blitzes": [
+   {
+    "key": "none",
+    "name": "Four-Man Rush"
+   },
+   {
+    "key": "mike",
+    "name": "Mike Blitz"
+   },
+   {
+    "key": "zero",
+    "name": "Zero Blitz"
+   }
+  ]
+ }
+}

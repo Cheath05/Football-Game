@@ -1,0 +1,60 @@
+{
+  "date": "2026-09-06",
+  "phase": "regular",
+  "week": 2,
+  "weeks_played": [
+    0,
+    1
+  ],
+  "user_games": [
+    {
+      "game_id": 101,
+      "season": 2026,
+      "week": 1,
+      "date": "2026-09-05",
+      "kind": "regular",
+      "name": null,
+      "neutral": false,
+      "conference_game": false,
+      "status": "final",
+      "home": {
+        "key": "georgia",
+        "school": "Georgia",
+        "abbr": "UGA",
+        "nickname": "Bulldogs",
+        "color_primary": "#ba0c2f",
+        "color_secondary": "#000000",
+        "level": "FBS",
+        "conference": "SEC",
+        "overall": 87,
+        "prestige": 92,
+        "rank": 2,
+        "record": "1-0",
+        "score": 30
+      },
+      "away": {
+        "key": "montana-state",
+        "school": "Montana State",
+        "abbr": "MTST",
+        "nickname": "Bobcats",
+        "color_primary": "#00205b",
+        "color_secondary": "#b9975b",
+        "level": "FCS",
+        "conference": "Big Sky",
+        "overall": null,
+        "prestige": 20,
+        "rank": null,
+        "record": "0-1",
+        "score": 27
+      },
+      "overtimes": 1
+    }
+  ],
+  "headlines": [
+    "Iowa State beats Kansas State in Dublin, 24-21.",
+    "Georgia survives Montana State in overtime, 30-27.",
+    "No. 6 Notre Dame wins at No. 8 Miami, 28-21.",
+    "Marcus Bell (RB, Georgia) is out two weeks with a sprained ankle.",
+    "Georgia climbs to No. 2 in the AP poll."
+  ]
+}

@@ -1,0 +1,35 @@
+# Air Raid: four wide from the gun, mesh, verticals, Y-cross and stick, with draws and screens to
+# keep the box honest, at a fast pace.
+key: air-raid
+name: Air Raid
+summary: Four-wide shotgun passing attack built on mesh, verticals and quick game, with draws and screens to keep defenses honest.
+formations: {gun-spread: 35, gun-trips: 25, gun-doubles: 20, gun-empty: 10, gun-bunch: 10}
+plays:
+  inside-zone: 9
+  draw: 9
+  outside-zone: 4
+  duo: 4
+  counter: 3
+  qb-draw: 2
+  rpo-bubble: 4
+  rpo-stick: 3
+  mesh: 9
+  four-verts: 7
+  y-cross: 6
+  stick: 5
+  smash: 5
+  quick-hitch: 5
+  speed-out: 4
+  slants: 4
+  snag: 3
+  flood: 3
+  curl-flat: 3
+  dagger: 3
+  pa-crossers: 2
+  pa-post: 1
+  bubble-screen: 8
+  rb-screen: 6
+  tunnel-screen: 5
+  deep-post: 3
+  double-move: 2
+plan: {run_pass: 62, tempo: 75, deep_shots: 60, fourth_down: 60, two_point: 55}

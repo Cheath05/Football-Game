@@ -1,0 +1,335 @@
+"""The career loop (docs/SEASON.md, "Advancing"): play a career forward, event by event, in date
+order through the whole season.
+
+The events:
+- **Game days:** every scheduled game on a date, of any kind (regular, title, cfp, bowl,
+  fcs_playoff). FBS teams play on the snap engine and two FCS teams on the score model; rosters
+  are loaded once a day for the teams playing, injured players left out. A game's key names its
+  random streams; its seed is the career's.
+- **FCS selection** (the day after the FCS's last regular week): its playoff field, bracket and the
+  Celebration Bowl.
+- **Title games** (the day after the regular season's last week): drawn from the final standings.
+- **Selection day:** the committee's final ranking, the CFP field and bracket, and the bowls.
+- **The season's end**, after the CFP final: final polls, champions and team seasons; the career
+  goes to the offseason, and ``next_season`` rolls it over (career/rollover.py).
+
+A game day stores every result (career/store.py); injury clocks drop once a calendar week; the
+polls come after regular weeks and title games (the committee's until selection day); bracket
+rounds are created as their teams become known; news is written. Each event is committed, and
+``on_week`` runs after a game day (the API autosaves).
+
+Results never depend on how the season is advanced: each depends only on the seed, the game's
+key and the state earlier events left.
+"""
+
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from datetime import date, timedelta
+from typing import Any, Literal
+
+from sqlalchemy import Connection, and_, func, select
+
+from cfbcoach.career.meta import CareerMeta, calendar_format_season, read_career, write_career
+from cfbcoach.career.news import (
+    FinishedGame,
+    NewsDesk,
+    injury_story,
+    ranking_story,
+    ranks_of,
+    result_story,
+    upset_stories,
+)
+from cfbcoach.career.polls import latest_before, season_results, weekly_polls
+from cfbcoach.career.postseason import (
+    PostseasonState,
+    cfp_selection,
+    cfp_selection_date,
+    fcs_selection,
+    fcs_selection_date,
+    finished,
+    mark_ticked,
+    progress_brackets,
+    read_state,
+    season_end,
+    title_setup,
+    title_setup_date,
+    write_state,
+)
+from cfbcoach.career.sim import Played, Simulator, default_sim
+from cfbcoach.career.store import injured, record_injuries, store_result, tick_injuries
+from cfbcoach.career.teams import Teams, load_teams_info
+from cfbcoach.defs.season import load_season_config
+from cfbcoach.persistence.schema import game, team_scheme
+from cfbcoach.season.calendar import SeasonCalendar, season_calendar
+from cfbcoach.season.results import GameResult
+
+AdvanceTo = Literal["week", "next_event", "user_game", "regular_season_end", "postseason_end",
+                    "season_end", "next_season"]
+# Events on the same day run in this order, setting up before playing.
+_ORDER = {"fcs": 0, "titles": 1, "selection": 2, "games": 5, "end": 9}
+
+
+@dataclass(frozen=True)
+class AdvanceResult:
+    date: str
+    phase: str
+    week: int | None
+    weeks_played: tuple[int, ...]  # the calendar weeks of the game days played
+    user_game_ids: tuple[int, ...]  # the user's games played, in order
+    headlines: tuple[str, ...]  # what happened, newest last
+
+
+def career_calendar(meta: CareerMeta) -> SeasonCalendar:
+    return season_calendar(load_season_config().calendar, meta.season,
+                           format_season=calendar_format_season(meta))
+
+
+def advance(conn: Connection, to: AdvanceTo, *, sim: Simulator | None = None,
+            on_week: Callable[[int], None] | None = None) -> AdvanceResult:
+    """Play the career forward:
+    - ``week``: the next week's game days (Sunday to Saturday) and the steps before them;
+    - ``next_event``: up to and including the next game day;
+    - ``user_game``: up to and including the user's next game;
+    - ``regular_season_end``: through the regular season's last week;
+    - ``postseason_end`` and ``season_end``: through the CFP final, the season's end;
+    - ``next_season``: to the season's end, then over to the next season's preseason.
+
+    From the preseason, the first step moves the date to the first game week (``week`` and
+    ``next_event`` stop there). ``conn`` must not be inside a transaction: every event is
+    committed as it finishes."""
+    meta = read_career(conn)
+    simulator = sim or default_sim()
+    desk = NewsDesk(conn, meta.season)
+    weeks: list[int] = []
+    user_games: list[int] = []
+    extra: list[str] = []
+
+    def result() -> AdvanceResult:
+        return AdvanceResult(date=meta.game_date, phase=meta.phase, week=meta.week,
+                             weeks_played=tuple(weeks), user_game_ids=tuple(user_games),
+                             headlines=tuple(extra + desk.headlines))
+
+    if to == "next_season":
+        if meta.phase != "offseason":
+            done = advance(conn, "season_end", sim=simulator, on_week=on_week)
+            weeks.extend(done.weeks_played)
+            user_games.extend(done.user_game_ids)
+            extra.extend(done.headlines)
+            meta = read_career(conn)
+            if meta.phase != "offseason":
+                return result()
+        from cfbcoach.career.rollover import rollover
+
+        meta = rollover(conn, meta, simulator, NewsDesk(conn, meta.season + 1), extra)
+        conn.commit()
+        if on_week is not None:
+            on_week(-1)
+        return result()
+
+    calendar = career_calendar(meta)
+    if meta.phase == "preseason":
+        first = meta.week if meta.week is not None else calendar.weeks[0].number
+        start = calendar.week(first).saturday - timedelta(days=5)  # game week's Monday
+        meta = meta.model_copy(update={"phase": "regular", "week": first,
+                                       "game_date": start.isoformat()})
+        desk.post(meta.game_date, "season", None, f"The {meta.season} season kicks off",
+                  f"Week {first} games are on {calendar.week(first).saturday:%A, %B} "
+                  f"{calendar.week(first).saturday.day}.")
+        write_career(conn, meta)
+        conn.commit()
+        if to in ("week", "next_event"):
+            return result()
+    if meta.phase == "offseason":
+        extra.append(f"The {meta.season} season is over: next comes the {meta.season + 1} season")
+        return result()
+
+    teams = load_teams_info(conn, meta.season)
+    state = read_state(conn, meta.season)
+    week_ends: date | None = None
+    while True:
+        event = next_event(conn, meta, teams, state, calendar)
+        if event is None:
+            break
+        day, kind = event
+        if to == "regular_season_end" and day > calendar.last_week.saturday:
+            break
+        if to == "week" and week_ends is not None and day > week_ends:
+            break
+        mine: list[int] = []
+        if kind == "games":
+            mine = play_day(conn, meta, day, simulator, teams, calendar, desk, state)
+            user_games.extend(mine)
+            if calendar.week_number(day) not in weeks:
+                weeks.append(calendar.week_number(day))
+            if week_ends is None:
+                week_ends = day + timedelta(days=(5 - day.weekday()) % 7)
+        elif kind == "fcs":
+            fcs_selection(conn, meta, teams, state, calendar, desk)
+        elif kind == "titles":
+            title_setup(conn, meta, teams, state, calendar, desk)
+        elif kind == "selection":
+            cfp_selection(conn, meta, teams, state, calendar, desk)
+        else:
+            results = season_results(conn, meta.season, teams)
+            weekly_polls(conn, seed=meta.seed, season=meta.season,
+                         played=calendar.week_number(day), teams=teams, results=results,
+                         calendar=calendar, committee=False)
+            season_end(conn, meta, teams, state, desk)
+        meta = _moved_on(conn, meta, teams, state, calendar, day)
+        write_state(conn, state)
+        write_career(conn, meta)
+        conn.commit()
+        if kind == "games" and on_week is not None:
+            on_week(calendar.week_number(day))
+        if (kind == "end"
+                or (to == "next_event" and kind == "games")
+                or (to == "user_game" and mine)):
+            break
+    return result()
+
+
+def next_event(conn: Connection, meta: CareerMeta, teams: Teams, state: PostseasonState,
+               calendar: SeasonCalendar) -> tuple[date, str] | None:
+    """The next thing to happen: (its date, its kind)."""
+    options: list[tuple[date, int, str]] = []
+    first = conn.execute(select(func.min(game.c.date)).where(
+        game.c.season == meta.season, game.c.status == "scheduled")).scalar()
+    if first is not None:
+        options.append((date.fromisoformat(first), _ORDER["games"], "games"))
+    if state.fcs is None:
+        options.append((fcs_selection_date(calendar), _ORDER["fcs"], "fcs"))
+    if not state.titles:
+        options.append((title_setup_date(calendar), _ORDER["titles"], "titles"))
+    if state.cfp is None:
+        options.append((cfp_selection_date(meta), _ORDER["selection"], "selection"))
+    if first is None and not state.done and finished(conn, meta, teams, state):
+        last = conn.execute(select(func.max(game.c.date)).where(
+            game.c.season == meta.season)).scalar()
+        options.append((date.fromisoformat(str(last)), _ORDER["end"], "end"))
+    if not options:
+        return None
+    day, _, kind = min(options)
+    return day, kind
+
+
+def _moved_on(conn: Connection, meta: CareerMeta, teams: Teams, state: PostseasonState,
+              calendar: SeasonCalendar, day: date) -> CareerMeta:
+    """The meta after an event: the date, the phase, the next event's week and the record."""
+    if state.done:
+        phase = "offseason"
+    else:
+        regular_left = conn.execute(select(game.c.id).where(and_(
+            game.c.season == meta.season, game.c.kind == "regular",
+            game.c.status == "scheduled",
+            game.c.date <= calendar.last_week.saturday.isoformat())).limit(1)).first()
+        phase = "regular" if regular_left is not None else "postseason"
+    upcoming = None if state.done else next_event(conn, meta, teams, state, calendar)
+    today = max(date.fromisoformat(meta.game_date), day)
+    return meta.model_copy(update={
+        "phase": phase, "game_date": today.isoformat(),
+        "week": calendar.week_number(upcoming[0]) if upcoming is not None else None,
+        "record": record_of(season_results(conn, meta.season, teams), meta.team)})
+
+
+def play_day(conn: Connection, meta: CareerMeta, day: date, sim: Simulator, teams: Teams,
+             calendar: SeasonCalendar, desk: NewsDesk, state: PostseasonState) -> list[int]:
+    """Play, store and report one game day. Returns the user's game ids."""
+    rows = conn.execute(select(game).where(and_(
+        game.c.season == meta.season, game.c.date == day.isoformat(),
+        game.c.status == "scheduled")).order_by(game.c.key)).all()
+    week = calendar.week_number(day)
+    out = injured(conn)
+    schemes = {teams.by_id[r.team_id].key: (r.offense, r.defense)
+               for r in conn.execute(select(team_scheme.c.team_id, team_scheme.c.offense,
+                                            team_scheme.c.defense))}
+    engine_keys = sorted({teams.by_id[tid].key for r in rows if _engine_game(r, teams)
+                          for tid in (r.home_id, r.away_id)})
+    loaded = sim.load_teams(conn, engine_keys, season=meta.season, unavailable=out,
+                            playbooks={k: schemes[k] for k in engine_keys if k in schemes})
+    # The AP poll going into the day (the newest at or before its week's number).
+    going_in = ranks_of(latest_before(conn, meta.season, "ap", week + 1, teams))
+
+    finished_games: list[FinishedGame] = []
+    user_ids: list[int] = []
+    user_games: list[tuple[FinishedGame, Played]] = []
+    new_injuries: list[dict[str, Any]] = []
+    kinds: set[str] = set()
+    for r in rows:
+        home, away = teams.by_id[r.home_id], teams.by_id[r.away_id]
+        mine = meta.team in (home.key, away.key)
+        if _engine_game(r, teams):
+            played = sim.play(loaded[home.key], loaded[away.key], key=r.key, seed=meta.seed,
+                              season=meta.season, neutral=bool(r.neutral), keep_report=mine)
+        else:
+            played = sim.play_fast(home.key, away.key, home_rating=float(home.overall or 50),
+                                   away_rating=float(away.overall or 50), key=r.key,
+                                   seed=meta.seed, neutral=bool(r.neutral))
+        store_result(conn, r.id, r.home_id, r.away_id, played)
+        new_injuries.extend(played.injuries)
+        kinds.add(r.kind)
+        done = FinishedGame(home, away, played.home, played.away, played.overtimes,
+                            bool(r.neutral), r.name, week)
+        finished_games.append(done)
+        if mine:
+            user_ids.append(r.id)
+            user_games.append((done, played))
+        if r.kind == "title":
+            winner = home if played.home > played.away else away
+            desk.post(day.isoformat(), "postseason", winner,
+                      f"{winner.school} wins the {r.name}",
+                      f"{winner.school} {max(played.home, played.away)}, "
+                      f"{(away if winner is home else home).school} "
+                      f"{min(played.home, played.away)}.")
+
+    if mark_ticked(state, week):
+        tick_injuries(conn)
+    record_injuries(conn, new_injuries)
+    results = season_results(conn, meta.season, teams)
+    rankings = []
+    if kinds & {"regular", "title"}:
+        rankings = weekly_polls(conn, seed=meta.seed, season=meta.season, played=week,
+                                teams=teams, results=results, calendar=calendar,
+                                committee=state.cfp is None)
+    if kinds & {"cfp", "fcs_playoff"}:
+        progress_brackets(conn, meta, teams, state, calendar)
+
+    stamp = day.isoformat()
+    user = teams.by_key[meta.team]
+    record = record_of(results, meta.team)
+    for done, played in user_games:
+        headline, body = result_story(done, meta.team, going_in, record)
+        desk.post(stamp, "result", user, headline, body)
+        side = "home" if done.home.key == meta.team else "away"
+        for injury in played.injuries:
+            if injury["team"] == side and int(injury["weeks"]) > 0:
+                desk.post(stamp, "injury", user, *injury_story(user, injury))
+    for headline in upset_stories(finished_games, going_in):
+        desk.post(stamp, "upset", None, headline, headline + ".")
+    if rankings:
+        after = ranks_of(rankings[0])
+        move = ranking_story(user, going_in.get(meta.team), after.get(meta.team), "AP Top 25")
+        if move is not None:
+            poll_day = (day + timedelta(days=1)).isoformat()
+            desk.post(poll_day, "ranking", user, move,
+                      f"{move}, after week {week}. {user.school} is {record}.")
+    return user_ids
+
+
+def _engine_game(row: Any, teams: Teams) -> bool:
+    """FBS teams play on the snap engine; two FCS teams on the score model."""
+    return "FBS" in (teams.by_id[row.home_id].level, teams.by_id[row.away_id].level)
+
+
+def record_of(results: Sequence[GameResult], team: str) -> str:
+    """"7-2 (4-2)": overall, then conference."""
+    wins = losses = conf_wins = conf_losses = 0
+    for r in results:
+        if not r.involves(team):
+            continue
+        won = r.winner == team
+        wins += won
+        losses += not won
+        if r.conference:
+            conf_wins += won
+            conf_losses += not won
+    return f"{wins}-{losses} ({conf_wins}-{conf_losses})"

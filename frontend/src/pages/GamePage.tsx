@@ -1,0 +1,71 @@
+import { Skeleton, Stack, Text } from '@mantine/core'
+import { useNavigate, useParams, useSearch } from '@tanstack/react-router'
+import { useCallback } from 'react'
+
+import { ApiError } from '../api/client'
+import { useGameReport, usePlaybooks } from '../api/hooks'
+import GameReportView from '../components/game/GameReportView'
+import PageBack from '../components/PageBack'
+import WatchButton from '../components/WatchButton'
+import QueryProblem from '../components/QueryProblem'
+import { usePageHeader } from '../lib/pageHeader'
+import { NotFoundPage } from './ComingSoonPage'
+
+// A game of the season: the exhibition's scoreboard and report, the tab kept in the address. The
+// player's own games keep their whole report; any other game's is rebuilt from its box score, with
+// no plays, drives or scoring, so those tabs aren't shown.
+export default function GamePage() {
+  const { id } = useParams({ from: '/games/$id' })
+  const search = useSearch({ from: '/games/$id' })
+  const navigate = useNavigate({ from: '/games/$id' })
+  const gameId = Number(id)
+  const game = useGameReport(gameId)
+  const catalog = usePlaybooks()
+  const report = game.data
+  usePageHeader(report ? `${report.away.school} at ${report.home.school}` : null, '/schedule')
+  const playbookName = useCallback(
+    (kind: 'offense' | 'defense', key: string) => catalog.data?.[kind].find((p) => p.key === key)?.name ?? key,
+    [catalog.data],
+  )
+
+  if (!Number.isInteger(gameId) || gameId <= 0) return <NotFoundPage />
+  if (game.error) {
+    if (game.error instanceof ApiError && game.error.answered && game.error.status === 404) {
+      return (
+        <Stack gap="md">
+          <PageBack parent="/schedule" />
+          <Text c="dimmed">This game hasn’t been played, or isn’t in this career.</Text>
+        </Stack>
+      )
+    }
+    return <QueryProblem error={game.error} onRetry={() => void game.refetch()} />
+  }
+  return (
+    <Stack gap="md">
+      <PageBack parent="/schedule" />
+      {!report ? (
+        <>
+          <Skeleton h={150} radius="lg" />
+          <Skeleton h={90} radius="lg" />
+          <Skeleton h={400} radius="lg" />
+        </>
+      ) : (
+        <GameReportView
+          report={report}
+          tab={search.tab ?? 'box'}
+          onTab={(tab) => void navigate({ search: (prev) => ({ ...prev, tab: tab === 'box' ? undefined : tab }), replace: true })}
+          side={search.side ?? 'away'}
+          onSide={(side) => void navigate({ search: (prev) => ({ ...prev, side: side === 'away' ? undefined : side }), replace: true })}
+          playbookName={playbookName}
+          actions={
+            'commands' in report ? (
+              <div className="cc-game-buttons">
+                <WatchButton request={{ replay: gameId }} label="Watch again" variant="default" />
+              </div>
+            ) : undefined
+          }
+        />
+      )}
+    </Stack>
+  )
+}

@@ -1,23 +1,26 @@
 // Adapted from footsim frontend/src/components/Layout.tsx @124b08b
-import { AppShell, Badge, Button, Center, Group, Loader, NavLink, Text, Title } from '@mantine/core'
+import { AppShell, Badge, Button, Center, Group, Loader, Menu, NavLink, Text, Title } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
 import { Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useState } from 'react'
 
 import { ApiError, errorText } from '../api/client'
 import { useCareer, useSaveCareer } from '../api/hooks'
-import { careerAbbr, careerDetail, careerName, careerSchool } from '../lib/career'
+import { careerAbbr, careerDetail, careerName, careerSchool, careerTeam } from '../lib/career'
 import { useDevice } from '../lib/device'
-import { NAV, isBrowsePath, type NavPath } from '../nav'
+import { NAV, isBrowsePath, isWorldPath, type NavPath } from '../nav'
 import StartPage from '../pages/StartPage'
+import AdvanceSummary from './AdvanceSummary'
 import BrowseShell from './BrowseShell'
+import ContinueButton from './ContinueButton'
 import { Crest, MoreSheet, NavGlyph, type NavItem, TabBar } from './PhoneNav'
 import VersionTag from './VersionTag'
 
 // The frame around every page. With no career loaded (the server answers 409), or at /start, it is
-// the start page alone, except for the world's pages (teams and players), which have a light frame
-// of their own (BrowseShell). With a career, a computer gets a header and a side menu; a phone gets
-// a compact header, the tab bar at the bottom and a More sheet for the other pages. The pages run
+// the start page alone, except for the world's pages (teams and players) and exhibition games, which
+// have a light frame of their own (BrowseShell). With a career, a computer gets a header and a side menu; a phone gets
+// a compact header, the tab bar at the bottom and a More sheet for the other pages. The header has
+// Continue on every page (on a phone its menu holds Save too), and the frame shows what it played. The pages run
 // edge to edge in the iPhone app, so the header clears the status bar and the tab bar the home
 // indicator.
 export default function Layout() {
@@ -48,7 +51,12 @@ export default function Layout() {
   const detail = careerDetail(meta)
   // The school's short form on the crest; the slot's number while the save doesn't name a school.
   const crest = careerAbbr(meta) ?? (careerSchool(meta) ? null : String(slot))
-  const at = (to: NavPath) => (to === '/' ? path === '/' : to === '/world' ? isBrowsePath(path) : path.startsWith(to))
+  const at = (to: NavPath) => {
+    if (to === '/') return path === '/'
+    if (to === '/world') return isWorldPath(path)
+    if (to === '/schedule') return path.startsWith('/schedule') || path.startsWith('/games/') // a game opens from the schedule
+    return path.startsWith(to)
+  }
   const go = (to: NavPath) => {
     closeMore()
     void navigate({ to })
@@ -85,16 +93,20 @@ export default function Layout() {
               </Text>
             )}
           </div>
-          <Button
-            variant="default"
-            size={phone ? 'md' : 'sm'}
-            h={phone ? 44 : undefined}
-            loading={saveCareer.isPending}
-            onClick={onSave}
-            style={{ flexShrink: 0 }}
-          >
-            {saveLabel}
-          </Button>
+          {!phone && (
+            <Button variant="default" size="md" loading={saveCareer.isPending} onClick={onSave} style={{ flexShrink: 0 }}>
+              {saveLabel}
+            </Button>
+          )}
+          <ContinueButton
+            extra={
+              phone && (
+                <Menu.Item onClick={onSave} disabled={saveCareer.isPending}>
+                  {saveCareer.isPending ? 'Saving…' : saveLabel}
+                </Menu.Item>
+              )
+            }
+          />
         </Group>
       </AppShell.Header>
       <AppShell.Navbar p="sm">
@@ -129,6 +141,7 @@ export default function Layout() {
         )}
         <Outlet />
       </AppShell.Main>
+      <AdvanceSummary team={careerTeam(meta)} />
       {phone && (
         <>
           <AppShell.Footer>

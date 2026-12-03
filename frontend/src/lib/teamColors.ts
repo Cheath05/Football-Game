@@ -83,3 +83,23 @@ export function bannerColors([primary, secondary]: readonly [string, string]): B
     shadow: light ? '0 1px 2px rgba(0, 0, 0, 0.35)' : 'none',
   }
 }
+
+const FALLBACK = '#c5ceda' // a light grey, when neither of a school's colours shows on the dark page
+
+/** The school colour that shows best on the dark surfaces (its primary, unless that would vanish),
+ * for marks such as a stat bar or a drive's edge. */
+export function markColor([primary, secondary]: readonly [string, string]): string {
+  if (contrast(primary, SURFACE) >= 2) return primary
+  if (contrast(secondary, SURFACE) >= 2) return secondary
+  return FALLBACK
+}
+
+/** Two teams' mark colours, told apart: when they'd look alike (red against red), the second team
+ * gets its other colour, or the light grey. */
+export function markColors(first: readonly [string, string], second: readonly [string, string]): [string, string] {
+  const a = markColor(first)
+  const b = markColor(second)
+  if (contrast(a, b) >= 1.6) return [a, b]
+  const other = second.find((c) => c !== b && contrast(c, SURFACE) >= 2 && contrast(c, a) >= 1.6)
+  return [a, other ?? (contrast(FALLBACK, a) >= 1.6 ? FALLBACK : '#ffffff')]
+}

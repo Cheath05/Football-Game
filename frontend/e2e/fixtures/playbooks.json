@@ -1,0 +1,56 @@
+{
+  "offense": [
+    {
+      "key": "spread",
+      "name": "Spread",
+      "summary": "Three and four wide, zone reads and quick throws: space the field and make the defense cover all of it."
+    },
+    {
+      "key": "air-raid",
+      "name": "Air Raid",
+      "summary": "Four verticals, mesh and stick out of the gun: throw it early and often."
+    },
+    {
+      "key": "pro-style",
+      "name": "Pro Style",
+      "summary": "Under center and in the pistol, play action off a downhill run game."
+    },
+    {
+      "key": "power-run",
+      "name": "Power Run",
+      "summary": "Two backs and tight ends, power and counter: wear the front down."
+    },
+    {
+      "key": "flexbone",
+      "name": "Flexbone",
+      "summary": "The triple option: dive, keep or pitch, and the occasional shot over the top."
+    }
+  ],
+  "defense": [
+    {
+      "key": "4-3",
+      "name": "4-3",
+      "summary": "Four down linemen and three linebackers: sound against the run, zone behind it."
+    },
+    {
+      "key": "3-4",
+      "name": "3-4",
+      "summary": "Three down linemen; pressure can come from any of four linebackers."
+    },
+    {
+      "key": "4-2-5",
+      "name": "4-2-5",
+      "summary": "A nickel defense built for spread offenses: a fifth defensive back on the field every down."
+    },
+    {
+      "key": "3-3-5",
+      "name": "3-3-5 Stack",
+      "summary": "Linebackers stacked behind the line and safeties who blitz: disguise and confuse."
+    },
+    {
+      "key": "multiple",
+      "name": "Multiple",
+      "summary": "Fronts and coverages change with the opponent's personnel and the down."
+    }
+  ]
+}

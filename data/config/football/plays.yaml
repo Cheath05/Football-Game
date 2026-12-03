@@ -1,0 +1,144 @@
+# Offensive plays. Playbooks pick from these (with their own weights); the situation multipliers
+# for each tag are in coordinators.yaml, and a play can override them with `situations`.
+#
+# Every play has a `tag` (the play-call sheet's: RUN, PASS, RPO, PA, SCREEN, SHOT) and a `kind`
+# (how it is resolved: run, pass, rpo, kneel, spike). `families` limits the formations it is run
+# from (default: shotgun, pistol and under_center); `backs` is how many backs it needs in the
+# backfield, and `lead` a skill spot that must be a tight end or fullback.
+#
+# Runs: `scheme` (for scheme-vs-front modifiers), `carrier` (RB or QB), the offense's `blockers`
+# at the point of attack (spots: LT LG C RG RT X Z SLOT Y RB) and the defenders they meet there
+# (each a list of defensive roles, the first one on the field: E1 E2 edges, T1-T3 interior
+# linemen, M W S linebackers, NB DB nickel and dime backs, C1 C2 corners, FS SS safeties).
+# `cutback` is how much the back's vision can find a backside lane (0-1). Options read a
+# defender (`read`): the quarterback keeps when he crashes on the back.
+#
+# Passes: `concept` (for concept-vs-coverage modifiers), `drop` (timing: quick, dropback, pa,
+# boot, shot, screen, rpo, hail), `protect` (5: the line alone, 6: and the back, 7: and the tight
+# end, as far as they aren't reads) and up to three `reads` in order, each [spot, route, zone,
+# air yards], where the zone is where the ball is caught: short_out, short_in, mid_out, mid_in,
+# deep_out or deep_mid.
+#
+# `beats` says which defensive tendencies a play punishes (blitz, man, two_high, single_high,
+# box), for the offensive coordinator's counters (coordinator.py), on top of its tag's.
+
+plays:
+  # --- Runs -------------------------------------------------------------------------------
+  - {key: inside-zone, name: Inside Zone, tag: RUN, kind: run, scheme: inside_zone, carrier: RB,
+     backs: 1, blockers: [LG, C, RG, Y], defenders: [[T2, T1], [T1, T3], [M, W], [E1, E2]],
+     cutback: 0.7}
+  - {key: outside-zone, name: Outside Zone, tag: RUN, kind: run, scheme: outside_zone, carrier: RB,
+     backs: 1, blockers: [RG, RT, Y], defenders: [[E2, T3], [T2, T1], [W, S], [SS, NB]],
+     cutback: 1.0, beats: {two_high: 0.3}}
+  - {key: power, name: Power, tag: RUN, kind: run, scheme: power, carrier: RB, backs: 1,
+     blockers: [RG, RT, Y, LG, SLOT], defenders: [[E2], [T2, T1], [M, W], [S, W, SS]], cutback: 0.2}
+  - {key: counter, name: Counter, tag: RUN, kind: run, scheme: counter, carrier: RB, backs: 1,
+     blockers: [LG, Y, RT, RG], defenders: [[E2, T3], [M, W], [W, S], [SS, NB]], cutback: 0.3,
+     beats: {blitz: 0.2}}
+  - {key: duo, name: Duo, tag: RUN, kind: run, scheme: duo, carrier: RB, backs: 1,
+     blockers: [LG, C, RG, Y], defenders: [[T1], [T2, T3], [M], [E2, E1]], cutback: 0.5}
+  - {key: draw, name: Draw, tag: RUN, kind: run, scheme: draw, carrier: RB, backs: 1,
+     families: [shotgun, pistol], blockers: [LG, C, RG], defenders: [[T1], [T2], [M, W], [E1, E2]],
+     cutback: 0.6, beats: {blitz: 0.4, two_high: 0.3}}
+  - {key: toss, name: Toss Sweep, tag: RUN, kind: run, scheme: sweep, carrier: RB, backs: 1,
+     blockers: [RT, Y, SLOT], defenders: [[E2], [S, W, NB], [C2]], cutback: 0.4}
+  - {key: iso, name: Iso Lead, tag: RUN, kind: run, scheme: iso, carrier: RB, backs: 2, lead: SLOT,
+     families: [under_center, pistol], blockers: [C, RG, SLOT], defenders: [[T2, T1], [M], [E2, E1]],
+     cutback: 0.3}
+  - {key: qb-power, name: QB Power, tag: RUN, kind: run, scheme: power, carrier: QB, backs: 1,
+     families: [shotgun, pistol], blockers: [RG, RT, LG, RB], defenders: [[E2], [T2], [M], [S, W]],
+     cutback: 0.3, beats: {two_high: 0.3}}
+  - {key: qb-draw, name: QB Draw, tag: RUN, kind: run, scheme: draw, carrier: QB,
+     families: [shotgun], blockers: [LG, C, RG], defenders: [[T1], [T2], [M, W]], cutback: 0.6,
+     beats: {man: 0.4, blitz: 0.3}}
+  - {key: zone-read, name: Zone Read, tag: RUN, kind: run, scheme: inside_zone, carrier: RB,
+     backs: 1, families: [shotgun, pistol], read: [E1, T1], blockers: [LG, C, RG, RT],
+     defenders: [[T1, T2], [T2, T3], [M], [E2, E1]], cutback: 0.6, beats: {two_high: 0.3}}
+  - {key: speed-option, name: Speed Option, tag: RUN, kind: run, scheme: option, carrier: QB,
+     backs: 1, families: [shotgun, pistol], read: [E2, S], blockers: [RT, Y],
+     defenders: [[E2], [S, W, NB], [C2, SS]], cutback: 0.3}
+
+  # --- Run-pass options: a run unless the conflict defender (`read`) plays the run --------
+  - {key: rpo-bubble, name: RPO Bubble, tag: RPO, kind: rpo, scheme: inside_zone, carrier: RB,
+     backs: 1, families: [shotgun, pistol], read: [NB, S, SS], blockers: [LG, C, RG, Y],
+     defenders: [[T2, T1], [T1, T3], [M, W], [W, S]], cutback: 0.6, concept: bubble, drop: rpo,
+     protect: 5, reads: [[SLOT, bubble, short_out, -1]], beats: {box: 0.4}}
+  - {key: rpo-glance, name: RPO Glance, tag: RPO, kind: rpo, scheme: inside_zone, carrier: RB,
+     backs: 1, families: [shotgun, pistol], read: [M, W], blockers: [LG, C, RG, Y],
+     defenders: [[T2, T1], [T1, T3], [M, W], [W, S]], cutback: 0.6, concept: glance, drop: rpo,
+     protect: 5, reads: [[Z, glance, mid_in, 9]], beats: {box: 0.4, single_high: 0.2}}
+  - {key: rpo-stick, name: RPO Stick, tag: RPO, kind: rpo, scheme: duo, carrier: RB, backs: 1,
+     families: [shotgun, pistol], read: [W, S, M], blockers: [LG, C, RG, RT],
+     defenders: [[T1], [T2, T3], [M], [W, S]], cutback: 0.5, concept: stick, drop: rpo,
+     protect: 5, reads: [[Y, stick, short_in, 5]], beats: {box: 0.4}}
+
+  # --- Quick game -------------------------------------------------------------------------
+  - {key: quick-hitch, name: Quick Hitch, tag: PASS, kind: pass, concept: hitch, drop: quick,
+     protect: 5, reads: [[X, hitch, short_out, 5], [Z, hitch, short_out, 5], [SLOT, seam, deep_mid, 17]],
+     beats: {blitz: 0.5, two_high: 0.3}}
+  - {key: speed-out, name: Speed Out, tag: PASS, kind: pass, concept: out, drop: quick, protect: 5,
+     reads: [[Z, out, short_out, 5], [SLOT, out, short_out, 4], [X, fade, deep_out, 20]],
+     beats: {blitz: 0.4, two_high: 0.2}}
+  - {key: snag, name: Snag, tag: PASS, kind: pass, concept: snag, drop: quick, protect: 5,
+     reads: [[SLOT, snag, short_in, 6], [Y, flat, short_out, 2], [Z, corner, mid_out, 13]],
+     beats: {blitz: 0.3}}
+
+  # --- Dropback concepts --------------------------------------------------------------------
+  - {key: smash, name: Smash, tag: PASS, kind: pass, concept: smash, drop: dropback, protect: 6,
+     reads: [[SLOT, corner, mid_out, 15], [X, hitch, short_out, 5], [Y, check, short_in, 4]],
+     beats: {two_high: 0.5}}
+  - {key: flood, name: Flood, tag: PASS, kind: pass, concept: flood, drop: dropback, protect: 6,
+     reads: [[SLOT, out, mid_out, 12], [Z, go, deep_out, 24], [Y, flat, short_out, 3]],
+     beats: {single_high: 0.4}}
+  - {key: mesh, name: Mesh, tag: PASS, kind: pass, concept: mesh, drop: dropback, protect: 5,
+     reads: [[SLOT, mesh, short_in, 5], [Y, mesh, short_in, 6], [RB, wheel, short_out, 5]],
+     beats: {man: 0.7, blitz: 0.2}}
+  - {key: four-verts, name: Four Verticals, tag: PASS, kind: pass, concept: four_verts,
+     drop: dropback, protect: 5, reads: [[SLOT, seam, deep_mid, 19], [Y, seam, deep_mid, 19],
+     [X, go, deep_out, 28]], beats: {single_high: 0.6}}
+  - {key: curl-flat, name: Curl Flat, tag: PASS, kind: pass, concept: curl_flat, drop: dropback,
+     protect: 6, reads: [[X, curl, mid_out, 11], [SLOT, flat, short_out, 3], [Z, curl, mid_out, 11]],
+     beats: {single_high: 0.3}}
+  - {key: dagger, name: Dagger, tag: PASS, kind: pass, concept: dagger, drop: dropback, protect: 6,
+     reads: [[Z, dig, mid_in, 16], [SLOT, seam, deep_mid, 21], [Y, check, short_in, 4]],
+     beats: {two_high: 0.4}}
+  - {key: y-cross, name: Y-Cross, tag: PASS, kind: pass, concept: y_cross, drop: dropback, protect: 6,
+     reads: [[Y, cross, mid_in, 14], [Z, post, deep_mid, 24], [SLOT, flat, short_out, 3]],
+     beats: {single_high: 0.4, man: 0.2}}
+  - {key: stick, name: Stick, tag: PASS, kind: pass, concept: stick, drop: quick, protect: 5,
+     reads: [[Y, stick, short_in, 5], [SLOT, flat, short_out, 3], [X, fade, deep_out, 20]],
+     beats: {single_high: 0.3, blitz: 0.2}}
+  - {key: slants, name: Slants, tag: PASS, kind: pass, concept: slants, drop: quick, protect: 5,
+     reads: [[X, slant, short_in, 7], [Z, slant, short_in, 7], [SLOT, flat, short_out, 3]],
+     beats: {man: 0.5, blitz: 0.5}}
+
+  # --- Play action --------------------------------------------------------------------------
+  - {key: pa-boot, name: PA Boot, tag: PA, kind: pass, concept: boot, drop: boot, protect: 6,
+     reads: [[Y, drag, mid_out, 9], [SLOT, flat, short_out, 4], [Z, corner, deep_out, 22]],
+     beats: {box: 0.6}}
+  - {key: pa-crossers, name: PA Crossers, tag: PA, kind: pass, concept: crossers, drop: pa,
+     protect: 7, reads: [[Z, cross, mid_in, 16], [X, post, deep_mid, 26], [RB, check, short_out, 3]],
+     beats: {box: 0.6, man: 0.3}}
+  - {key: pa-post, name: PA Post, tag: PA, kind: pass, concept: shot, drop: pa, protect: 7,
+     reads: [[X, post, deep_mid, 30], [Z, dig, mid_in, 15]], beats: {box: 0.7, single_high: 0.3}}
+
+  # --- Screens ------------------------------------------------------------------------------
+  - {key: rb-screen, name: RB Screen, tag: SCREEN, kind: pass, concept: screen, drop: screen,
+     protect: 5, reads: [[RB, screen, short_in, -2]], beats: {blitz: 0.9}}
+  - {key: bubble-screen, name: Bubble Screen, tag: SCREEN, kind: pass, concept: screen, drop: screen,
+     protect: 5, reads: [[SLOT, bubble, short_out, -1]], beats: {blitz: 0.6, box: 0.4}}
+  - {key: tunnel-screen, name: Tunnel Screen, tag: SCREEN, kind: pass, concept: screen, drop: screen,
+     protect: 5, reads: [[Z, tunnel, short_in, 0]], beats: {blitz: 0.7}}
+
+  # --- Shots --------------------------------------------------------------------------------
+  - {key: deep-post, name: Deep Post, tag: SHOT, kind: pass, concept: shot, drop: shot, protect: 7,
+     reads: [[Z, post, deep_mid, 32], [X, go, deep_out, 34], [Y, dig, mid_in, 14]],
+     beats: {single_high: 0.5, man: 0.3}}
+  - {key: double-move, name: Double Move, tag: SHOT, kind: pass, concept: shot, drop: shot, protect: 7,
+     reads: [[X, sluggo, deep_out, 30], [Z, dig, mid_in, 15]], beats: {man: 0.4, two_high: -0.2}}
+
+  # --- Specials (called by the clock and the score, never from a playbook's weights) --------
+  - {key: hail-mary, name: Hail Mary, tag: SHOT, kind: pass, concept: hail, drop: hail, protect: 5,
+     reads: [[X, go, deep_out, 48], [Z, go, deep_out, 48], [SLOT, go, deep_mid, 48]]}
+  - {key: kneel, name: Kneel, tag: RUN, kind: kneel, families: [under_center]}
+  - {key: spike, name: Spike, tag: PASS, kind: spike}

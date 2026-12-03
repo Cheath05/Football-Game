@@ -1,0 +1,17 @@
+# The 3-4: three linemen and four linebackers, the fourth rusher coming from anywhere, zone
+# pressure behind it.
+key: 3-4
+name: 3-4
+summary: Three down linemen and four linebackers that bring the fourth rusher from anywhere, with fire-zone pressure behind a Cover 3 shell.
+packages:
+  "10": {nickel: 60, dime: 40}
+  "11": {base: 45, nickel: 55}
+  "12": {base: 90, nickel: 10}
+  "13": {base: 100}
+  "21": {base: 100}
+  "22": {base: 100}
+  short: {goal_line: 50, base: 50}
+fronts: {3-4-okie: 100, nickel-4-2-5: 100, dime-4-1-6: 100, goal-line-5-3: 100}
+coverages: {cover-3: 34, cover-1: 22, cover-4: 14, cover-2: 8, cover-6: 8, cover-2-man: 6, cover-0: 4}
+blitzes: {none: 50, mike: 6, will: 6, double-a: 4, nickel: 6, safety: 4, corner: 3, fire-zone: 11, sim: 7, zero: 3}
+plan: {blitz_rate: 55, shell: 45, man_zone: 40, press: 45}

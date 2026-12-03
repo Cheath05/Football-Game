@@ -2,6 +2,7 @@
 """Command-line tools: `uv run cfbcoach --help`."""
 
 import argparse
+from pathlib import Path
 
 from cfbcoach import __version__
 from cfbcoach.api.session import default_base_world
@@ -69,6 +70,97 @@ def _build_world(args: argparse.Namespace) -> int:
     return 0 if result.passed else 1
 
 
+def _world(args: argparse.Namespace) -> Path | None:
+    """The world a command plays in: --world, else the base world. None (with a message) when
+    it isn't there."""
+    path = Path(args.world) if args.world else default_base_world()
+    if not path.exists():
+        print(f"error: no world at {path}: run cfbcoach build-world (or pass --world)")
+        return None
+    return path
+
+
+def _play_game(args: argparse.Namespace) -> int:
+    import json
+
+    from cfbcoach.api.session import open_read_only
+    from cfbcoach.engine import play_exhibition
+    from cfbcoach.engine.report import boxscore_lines
+
+    path = _world(args)
+    if path is None:
+        return 1
+    engine = open_read_only(path)
+    try:
+        with engine.connect() as conn:
+            report = play_exhibition(conn, args.home, args.away, seed=args.seed,
+                                     neutral=args.neutral)
+    except ValueError as exc:
+        print(f"error: {exc}")
+        return 1
+    finally:
+        engine.dispose()
+    print(json.dumps(report.to_json(), indent=1) if args.json
+          else "\n".join(boxscore_lines(report)))
+    return 0
+
+
+def _bench(args: argparse.Namespace) -> int:
+    from cfbcoach.calibration.batch import bench
+
+    path = _world(args)
+    if path is None:
+        return 1
+    result = bench(path, args.games, args.seed)
+    print(f"{result.games} games, {result.snaps} snaps in {result.seconds:.2f} s: "
+          f"{result.ms_per_game:.2f} ms a game, {result.us_per_snap:.1f} µs a snap")
+    return 0
+
+
+def _calibrate(args: argparse.Namespace) -> int:
+    from cfbcoach.calibration.batch import load_targets, run_batch
+    from cfbcoach.calibration.report import lines, rows, write
+
+    path = _world(args)
+    if path is None:
+        return 1
+    targets = load_targets()
+    fcs = targets.fcs_games if args.fcs is None else args.fcs
+
+    def progress(done: int, total: int) -> None:
+        if done % 100 == 0 or done == total:
+            print(f"  {done}/{total} games", flush=True)
+
+    batch = run_batch(path, args.games, args.seed, fcs, progress=progress)
+    print("\n".join(lines(batch, targets)))
+    print(f"wrote {write(batch, targets)}")
+    bands, _ = rows(batch, targets)
+    out = [r.label for r in bands if not r.ok]
+    if out:
+        print(f"out of band: {', '.join(out)}")
+    return 1 if args.strict and out else 0
+
+
+def _sim_season(args: argparse.Namespace) -> int:
+    from pathlib import Path
+
+    from cfbcoach.career.simseason import BUDGET_SECONDS, sim_season
+
+    world = Path(args.world) if args.world else default_base_world()
+    if not world.exists():
+        print(f"error: no world at {world}: run cfbcoach build-world")
+        return 1
+    runs = sim_season(world=world, seed=args.seed, team=args.team, seasons=args.seasons)
+    for run in runs:
+        verdict = "PASS" if run.passed else "FAIL"
+        print(f"{run.season}: regular season {run.season_seconds:.1f}s (budget "
+              f"{BUDGET_SECONDS:.0f}s), postseason {run.postseason_seconds:.1f}s, start or "
+              f"rollover {run.start_seconds:.1f}s: {verdict}; report {run.report}")
+        for name, ok, detail in run.checks:
+            print(f"  {'ok  ' if ok else 'FAIL'} {name}: {detail}")
+    return 0 if all(run.passed for run in runs) else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="cfbcoach")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -100,6 +192,43 @@ def main(argv: list[str] | None = None) -> int:
     build.add_argument("--seed", type=int, default=2026,
                        help="the seed for everything generated (default 2026)")
     build.set_defaults(func=_build_world)
+
+    game = sub.add_parser("play-game", help="play one game between two teams (FBS or FCS) "
+                                            "and print its box score")
+    game.add_argument("home", help="the home team's key (ohio-state)")
+    game.add_argument("away", help="the away team's key")
+    game.add_argument("--seed", type=int, default=1, help="the game's seed (default 1)")
+    game.add_argument("--neutral", action="store_true", help="a neutral site")
+    game.add_argument("--json", action="store_true", help="print the GameReport JSON")
+    game.add_argument("--world", help="the world or save to play in (default: the base world)")
+    game.set_defaults(func=_play_game)
+
+    bench_cmd = sub.add_parser("bench", help="time the engine: ms per game, µs per snap")
+    bench_cmd.add_argument("--games", type=int, default=200, help="games to play (default 200)")
+    bench_cmd.add_argument("--seed", type=int, default=1, help="the matchups' seed (default 1)")
+    bench_cmd.add_argument("--world", help="the world to play in (default: the base world)")
+    bench_cmd.set_defaults(func=_bench)
+
+    cal = sub.add_parser("calibrate", help="play a batch of games and compare its stats with "
+                                           "the calibration targets")
+    cal.add_argument("--games", type=int, default=200, help="FBS games (default 200)")
+    cal.add_argument("--seed", type=int, default=1, help="the batch's seed (default 1)")
+    cal.add_argument("--fcs", type=int, default=None,
+                     help="FBS-against-FCS games (default: the targets file's)")
+    cal.add_argument("--world", help="the world to play in (default: the base world)")
+    cal.add_argument("--strict", action="store_true",
+                     help="exit 1 when a stat is out of its band")
+    cal.set_defaults(func=_calibrate)
+
+    season = sub.add_parser("sim-season", help="play a career's seasons in a temporary save, "
+                                               "timed and checked, with a report a season "
+                                               "(data/reports/season-<year>.md)")
+    season.add_argument("--seasons", type=int, default=1,
+                        help="whole seasons to play, with the rollover between them")
+    season.add_argument("--seed", type=int, default=1, help="the career's seed (default 1)")
+    season.add_argument("--world", help="the base world to start from (default: the built one)")
+    season.add_argument("--team", help="the user's team key (default: the top program)")
+    season.set_defaults(func=_sim_season)
 
     args = parser.parse_args(argv)
     result: int = args.func(args)

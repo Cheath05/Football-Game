@@ -1,0 +1,46 @@
+# The rollover between seasons (career/rollover.py): player progression, the placeholder freshman
+# classes and programs' prestige. Placeholders: M6 refines development and M7 replaces the
+# freshman classes with recruiting.
+
+# A returning player's overall gain over the offseason, by the year in the program he just
+# finished (1 = his first season): young players grow, older ones level off. Scaled by his
+# development trait, with some spread, and never past his potential.
+progression:
+  gain: {1: 4.0, 2: 3.0, 3: 2.0, 4: 1.0, 5: 0.5}
+  sd: 1.5
+  trait: {normal: 1.0, impact: 1.3, star: 1.6, elite: 2.0}
+
+# League balance: after progression and the freshman classes, every position's starters (the
+# team rating's lineup, roster.yaml) are brought back to the level they had at the end of the
+# season, by moving everyone at that position the same amount (at most max_shift a year). So
+# development is relative: a player still grows against his peers, but the league's talent at
+# each position stays where it was, and the engine's calibration with it. Without it, returning
+# starters' growth outran the freshmen and scoring crept up about a point a season (3-season run,
+# Dec 2026: RBs +4.6 and QBs +2.4 over three rollovers, linebackers +0.6).
+balance:
+  starters: true
+  max_shift: 5
+
+# Each FBS team's incoming class: enough to refill toward the roster minimum (roster.yaml), at
+# least class_min and at most class_max, never past the roster maximum. Positions below their
+# floor come first, then those furthest below the typical roster's shape (generation.yaml).
+# A freshman's overall starts at a point of his position's overalls, lifted by the program's
+# prestige, with some spread; his potential and trait come from generation.yaml's settings.
+freshmen:
+  class_min: 16
+  class_max: 30
+  base: p25
+  drop: 5.0
+  prestige_lift: 0.12     # overall points per prestige point above 50
+  sd: 4.0
+  min_overall: 40
+  home_state_share: 0.55
+
+# Prestige drifts a little each year: up with winning and titles, a little back toward 50.
+prestige:
+  win_pct: 8.0            # (winning percentage - 0.5) x this
+  conference_title: 1.0
+  playoff: 1.0
+  national_title: 2.0
+  regression: 0.04        # (50 - prestige) x this
+  max_change: 4
