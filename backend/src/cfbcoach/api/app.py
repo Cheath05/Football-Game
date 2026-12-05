@@ -16,8 +16,11 @@ from starlette.convertors import Convertor, register_url_convertor
 from cfbcoach import __version__
 from cfbcoach.api.career import router as career_router
 from cfbcoach.api.exhibition import router as exhibition_router
+from cfbcoach.api.live import router as live_router
+from cfbcoach.api.money import router as money_router
+from cfbcoach.api.recruiting import router as recruiting_router
 from cfbcoach.api.routes import router
-from cfbcoach.api.session import CareerSession, NoCareer, NoWorld, default_session
+from cfbcoach.api.session import CareerSession, LiveOpen, NoCareer, NoWorld, default_session
 from cfbcoach.api.world import router as world_router
 from cfbcoach.core.build_info import build_info
 from cfbcoach.core.paths import REPO_ROOT
@@ -59,6 +62,10 @@ def create_app(session: CareerSession | None = None,
     def _no_career(_request: Request, exc: NoCareer) -> JSONResponse:
         return _error(409, str(exc))
 
+    @app.exception_handler(LiveOpen)
+    def _live_open(_request: Request, exc: LiveOpen) -> JSONResponse:
+        return _error(409, str(exc))
+
     @app.exception_handler(NoWorld)
     def _no_world(_request: Request, exc: NoWorld) -> JSONResponse:
         return _error(409, str(exc))
@@ -90,6 +97,9 @@ def create_app(session: CareerSession | None = None,
     app.include_router(world_router)
     app.include_router(exhibition_router)
     app.include_router(career_router)
+    app.include_router(money_router)
+    app.include_router(live_router)
+    app.include_router(recruiting_router)  # M7
 
     if frontend is not None and (frontend / "index.html").exists():
         if (frontend / "assets").is_dir():  # a missing asset is a 404, never the page

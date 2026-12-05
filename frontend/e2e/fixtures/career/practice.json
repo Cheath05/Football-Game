@@ -1,0 +1,75 @@
+{
+  "focus": "balanced",
+  "options": [
+    {
+      "key": "balanced",
+      "name": "Balanced",
+      "oc": 0,
+      "dc": 0,
+      "st": 0,
+      "development": 1.0,
+      "injury": 1.0,
+      "recovery": 1.0
+    },
+    {
+      "key": "offense",
+      "name": "Offense",
+      "oc": 3,
+      "dc": -1,
+      "st": 0,
+      "development": 0.8,
+      "injury": 1.2,
+      "recovery": 1.0
+    },
+    {
+      "key": "defense",
+      "name": "Defense",
+      "oc": -1,
+      "dc": 3,
+      "st": 0,
+      "development": 0.8,
+      "injury": 1.2,
+      "recovery": 1.0
+    },
+    {
+      "key": "special_teams",
+      "name": "Special teams",
+      "oc": 0,
+      "dc": 0,
+      "st": 6,
+      "development": 0.8,
+      "injury": 0.9,
+      "recovery": 1.0
+    },
+    {
+      "key": "development",
+      "name": "Develop young players",
+      "oc": -2,
+      "dc": -2,
+      "st": -1,
+      "development": 2.5,
+      "injury": 1.0,
+      "recovery": 1.0
+    },
+    {
+      "key": "conditioning",
+      "name": "Conditioning",
+      "oc": -1,
+      "dc": -1,
+      "st": 0,
+      "development": 0.6,
+      "injury": 0.5,
+      "recovery": 0.75
+    },
+    {
+      "key": "game_prep",
+      "name": "Game prep",
+      "oc": 4,
+      "dc": 4,
+      "st": 2,
+      "development": 0.5,
+      "injury": 1.3,
+      "recovery": 1.0
+    }
+  ]
+}

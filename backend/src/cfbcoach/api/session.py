@@ -34,6 +34,11 @@ class NoCareer(Exception):
     pass
 
 
+class LiveOpen(Exception):
+    """The career's game is being watched live: it can't be advanced, swapped or deleted until
+    the game ends (or is left)."""
+
+
 class NoWorld(Exception):
     """There's no world to browse: no career is loaded and the base world isn't built (or can't
     be read)."""
@@ -97,17 +102,41 @@ class CareerSession:
         # Writes are serialised; SQLite has one writer anyway.
         self.lock = threading.RLock()
         self._busy = False
+        self._live: str | None = None  # the live game (api/live.py) holding the career
 
     @property
     def busy(self) -> bool:
         """A game is being watched or simulated, so the career mustn't be swapped out."""
-        return self._busy
+        return self._busy or self._live is not None
+
+    @property
+    def live(self) -> str | None:
+        """The live game holding the career, if any."""
+        return self._live
+
+    def hold_live(self, live_id: str) -> None:
+        """The career's game is being watched (docs/LIVE.md): advancing, loading, starting and
+        deleting careers are refused (``LiveOpen``) until ``release_live``. Unlike
+        ``simulating`` this takes no lock for the game's life, so the pages keep reading."""
+        with self.lock:
+            self._live = live_id
+
+    def release_live(self, live_id: str | None = None) -> None:
+        """The watched game ended or was left (``live_id``: only if it's the one holding)."""
+        with self.lock:
+            if live_id is None or self._live == live_id:
+                self._live = None
+
+    def refuse_live(self) -> None:
+        if self._live is not None:
+            raise LiveOpen("a game is being watched live: finish it or leave it first")
 
     @contextmanager
     def simulating(self) -> Iterator[None]:
         """Hold the career while the season is played forward: the lock (one writer), and
         ``busy`` for the routes that would swap or delete it."""
         with self.lock:
+            self.refuse_live()
             self._busy = True
             try:
                 yield
@@ -143,6 +172,7 @@ class CareerSession:
         ``seed`` is drawn by the caller (the API), never by the simulation. On any failure the
         slot stays empty and a career open in another slot stays open."""
         with self.lock:
+            self.refuse_live()
             if not self.base_world.exists():
                 raise NoWorld(NOT_BUILT)
             if (self.saves.slot_dir(slot) / CAREER).exists():  # before closing anything
@@ -173,6 +203,7 @@ class CareerSession:
         """Load the save (or autosave) in ``slot``. If that fails, a career open in another
         slot stays open."""
         with self.lock:
+            self.refuse_live()
             if self.slot == slot:
                 self.close()  # its working copy is about to be replaced
             working = self.saves.load(slot, autosave=autosave)
@@ -181,6 +212,7 @@ class CareerSession:
     def delete(self, slot: int) -> None:
         """Delete the career in ``slot``; if it's the one being played, it's closed first."""
         with self.lock:
+            self.refuse_live()
             if self.slot == slot:
                 self.close()
             self.saves.delete(slot)

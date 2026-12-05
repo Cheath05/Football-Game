@@ -1,12 +1,13 @@
 import { Card, Skeleton, Stack, Text, Title } from '@mantine/core'
 import { Link, useParams } from '@tanstack/react-router'
 
-import { usePlayer } from '../api/hooks'
+import { usePlaybooks, usePlayer } from '../api/hooks'
 import type { AttributeGroup, PlayerDetail } from '../api/types'
 import PageBack from '../components/PageBack'
 import TeamCrest from '../components/TeamCrest'
 import { WorldProblem } from '../components/WorldProblem'
 import { usePageHeader } from '../lib/pageHeader'
+import { injuryText, moraleColor, moraleWord, playerFitWord } from '../lib/management'
 import { className, height, hometown, ratingColor, weight } from '../lib/players'
 import { groupsFor, isKeyGroup } from '../lib/positions'
 import { alpha } from '../lib/teamColors'
@@ -38,6 +39,7 @@ export default function PlayerPage() {
     <Stack gap="md">
       <PageBack parent={parent} />
       <Header player={p} />
+      <CareerState player={p} />
       <Ratings player={p} />
     </Stack>
   )
@@ -101,6 +103,52 @@ function Fact({ label, value, wide = false }: { label: string; value: string; wi
         {value}
       </Text>
     </div>
+  )
+}
+
+/** In a career (M6): his morale, how he fits his team's playbook (and the one he'd fit best), and
+ * any injury. The base world has none of these. */
+function CareerState({ player: p }: { player: PlayerDetail }) {
+  const books = usePlaybooks().data
+  const bookName = (key: string) => books?.offense.find((b) => b.key === key)?.name ?? books?.defense.find((b) => b.key === key)?.name ?? key
+  const morale = p.morale ?? null
+  const fit = p.scheme_fit ?? null
+  const hurt = injuryText(p.injury, p.injury_weeks, p.season_ending)
+  if (morale === null && fit === null && !hurt) return null
+  return (
+    <section className="cc-career-state" aria-label="This season">
+      {hurt && (
+        <div className="cc-career-tile" data-hurt>
+          <div className="cc-label">Injury</div>
+          <div className="cc-career-value">{hurt}</div>
+        </div>
+      )}
+      {morale !== null && (
+        <div className="cc-career-tile">
+          <div className="cc-label">Morale</div>
+          <div className="cc-career-value" style={{ color: moraleColor(morale) }}>
+            {moraleWord(morale)} <span className="cc-num">{morale}</span>
+          </div>
+          <div className="cc-career-sub">Wins, playing time and his coach’s discipline move it.</div>
+        </div>
+      )}
+      {fit && (
+        <div className="cc-career-tile">
+          <div className="cc-label">Scheme fit</div>
+          <div className="cc-career-value" style={{ color: fit.fit === null ? undefined : ratingColor(fit.fit) }}>
+            {fit.fit === null ? 'Not a factor' : (
+              <>
+                {playerFitWord(fit.fit)} <span className="cc-num">{fit.fit}</span>
+              </>
+            )}
+          </div>
+          <div className="cc-career-sub">
+            {fit.fit === null ? `The ${bookName(fit.playbook)} doesn’t lean on his position.` : `In the ${bookName(fit.playbook)}.`}
+            {fit.best && fit.best !== fit.playbook && fit.best_fit !== null && ` Best in the ${bookName(fit.best)} (${fit.best_fit}).`}
+          </div>
+        </div>
+      )}
+    </section>
   )
 }
 

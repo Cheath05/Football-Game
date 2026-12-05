@@ -5,10 +5,12 @@ import { ApiError, api } from './client'
 import type {
   AdvanceOut,
   AdvanceTo,
+  CandidatesOut,
   Career,
   CareerSettings,
   Conferences,
   DashboardOut,
+  DepthChartOut,
   ExhibitionRequest,
   GameInfo,
   GameReport,
@@ -24,10 +26,14 @@ import type {
   PlaybookCatalog,
   PlayerDetail,
   PollKind,
+  PracticeOut,
   RankingsOut,
   SaveSlots,
+  SchemeIn,
+  SchemeOut,
   ScheduleOut,
   ScoreboardOut,
+  StaffOut,
   StandingsOut,
   TeamDetail,
   WorldInfo,
@@ -77,6 +83,9 @@ export const useCareer = () =>
     queryKey: ['career'],
     queryFn: () => api.get<Career>('/career'),
     retry: (count, error) => !(error instanceof ApiError && error.status === 409) && count < 2,
+    // A page that asks whether there's a career mustn't ask the server again as it mounts: retrying an
+    // answered 409 puts the query back to pending, the frame shows its loader, the page remounts…
+    retryOnMount: false,
   })
 
 // What never changes while the server runs: kept when everything else is fetched again.
@@ -232,3 +241,81 @@ export const useTeamSeasons = (key: string) =>
     ...CAREER,
     enabled: useCareerLoaded(),
   })
+
+// --- Management (M6): the depth chart, the scheme, the staff and practice ------------------------
+
+/** The user's depth chart: as it will play, the healthy in order and the injured after them. */
+export const useDepthChart = () =>
+  useQuery({ queryKey: ['depth-chart'], queryFn: () => api.get<DepthChartOut>('/depth-chart'), ...CAREER, enabled: useCareerLoaded() })
+
+/** Change positions of the chart (only those sent), or put it back to the engine's own order. The
+ * answer replaces the chart: a PUT's also says who now plays out of position. */
+export function useSetDepthChart() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationKey: ['depth-chart'],
+    mutationFn: (change: { chart: Record<string, number[]> } | 'auto') =>
+      change === 'auto' ? api.post<DepthChartOut>('/depth-chart/auto') : api.put<DepthChartOut>('/depth-chart', change),
+    onSuccess: (chart) => client.setQueryData(['depth-chart'], chart),
+  })
+}
+
+/** The user's playbooks, game plan, the roster's fit for each playbook and the coordinators. */
+export const useScheme = () => useQuery({ queryKey: ['scheme'], queryFn: () => api.get<SchemeOut>('/scheme'), ...CAREER, enabled: useCareerLoaded() })
+
+/** Change the playbooks or sliders. Players' scheme fit follows the playbook, so the roster and
+ * player pages are fetched again. */
+export function useSetScheme() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationKey: ['scheme'],
+    mutationFn: (change: SchemeIn) => api.put<SchemeOut>('/scheme', change),
+    onSuccess: (scheme, change) => {
+      client.setQueryData(['scheme'], scheme)
+      if (change.offense || change.defense) {
+        void client.invalidateQueries({ queryKey: ['team'] })
+        void client.invalidateQueries({ queryKey: ['player'] })
+      }
+    },
+  })
+}
+
+/** The user's staff, its budget and the room left in it. */
+export const useStaff = () => useQuery({ queryKey: ['staff'], queryFn: () => api.get<StaffOut>('/staff'), ...CAREER, enabled: useCareerLoaded() })
+
+/** The free agents for a role, best first. */
+export const useCandidates = (role: string | null) =>
+  useQuery({
+    queryKey: ['staff', 'candidates', role],
+    queryFn: () => api.get<CandidatesOut>(`/staff/candidates${query({ role })}`),
+    ...CAREER,
+    enabled: useCareerLoaded() && !!role,
+  })
+
+/** Hire a free agent into his role's opening, or let a coach go (he joins the free agents). The
+ * staff, the candidates, the coordinators on the playbook page and the news change with it. */
+export function useStaffMove() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationKey: ['staff'],
+    mutationFn: ({ move, staffId }: { move: 'hire' | 'fire'; staffId: number }) => api.post<StaffOut>(`/staff/${move}`, { staff_id: staffId }),
+    onSuccess: (staff) => {
+      client.setQueryData(['staff'], staff)
+      void client.invalidateQueries({ queryKey: ['staff', 'candidates'] })
+      void client.invalidateQueries({ queryKey: ['scheme'] })
+      void client.invalidateQueries({ queryKey: ['dashboard'] })
+    },
+  })
+}
+
+/** The week's practice focus and what each one does. */
+export const usePractice = () => useQuery({ queryKey: ['practice'], queryFn: () => api.get<PracticeOut>('/practice'), ...CAREER, enabled: useCareerLoaded() })
+
+export function useSetPractice() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationKey: ['practice'],
+    mutationFn: (focus: string) => api.put<PracticeOut>('/practice', { focus }),
+    onSuccess: (practice) => client.setQueryData(['practice'], practice),
+  })
+}

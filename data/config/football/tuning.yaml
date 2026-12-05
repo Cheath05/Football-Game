@@ -114,7 +114,7 @@ run:
   stuff: {base: -1.6, per: 0.95}        # logit of a stop at or behind the line, less this x advantage
   stuff_loss: 3.5         # a stuff loses up to this many yards
   vision_per_10: 0.2      # vision above 75 avoids stuffs (log)
-  gain: {base: 2.26, per: 1.4, sd: 2.1} # yards before contact
+  gain: {base: 2.22, per: 1.4, sd: 2.1} # yards before contact
   cutback: {chance: 0.3, per_10: 0.35, bonus: 2.5}
   option: {right: 0.62, per_10: 0.08, win: 1.0, lose: -0.6}  # read: chance right (decide), numbers it makes
   rpo: {commit: 0.45, right: 0.65, per_10: 0.08, open: 0.9, closed: -0.5}

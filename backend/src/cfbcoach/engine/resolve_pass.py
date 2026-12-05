@@ -132,6 +132,7 @@ def resolve_pass(g: "Game", s: Snap, bonus: float = 0.0) -> Result:
             rusher = who
             break
     res.rusher = rusher
+    res.t_pressure = pressure_at
 
     # --- the reads
     sep_cfg = tp.separation
@@ -230,6 +231,8 @@ def resolve_pass(g: "Game", s: Snap, bonus: float = 0.0) -> Result:
             return _scramble(g, s, res, qb)
         if v < ws + wt:
             res.throwaway = True
+            res.t_throw = pressure_at
+            res.read = best_i
             res.grounding = rnd() < pr.grounding
             res.duration = fb.tuning.clock.duration.incomplete[0]
             res.target = om[reads[best_i].spot] if best_i >= 0 else None
@@ -238,6 +241,7 @@ def resolve_pass(g: "Game", s: Snap, bonus: float = 0.0) -> Result:
         forced = True
         t_throw = pressure_at
     hit = pressured or (pressure_at < t_throw + 0.35)
+    res.t_throw = t_throw
     return _throw(g, s, res, target, seps[target], defenders[target], hit, forced)
 
 
@@ -257,6 +261,9 @@ def _throw(g: "Game", s: Snap, res: Result, i: int, sep: float, defender: Man | 
     res.target = receiver
     res.route = r.route
     res.zone = r.zone
+    res.read = i
+    res.sep = sep
+    res.defender = defender
     acc_cfg = tp.accuracy
     accuracy = (qb.acc_s, qb.acc_m, qb.acc_d)[depth]
     quality = 0.0
@@ -316,11 +323,13 @@ def _throw(g: "Game", s: Snap, res: Result, i: int, sep: float, defender: Man | 
     if screen:
         if rnd() < _sigmoid(yac.screen_stuff - fb.vs_blitz[SCREEN][call.extra]):
             gained = air + 2.0 * rnd()
+            res.contact = gained
             pool = call.l1 + call.l2
             tackler: Man | None = dm[pool[int(rnd() * len(pool))]]
             yards, assist, broken = gained, None, 0
         else:
             start = air + yac.screen + yac.spread * (2.0 * rnd() - 1.0)
+            res.contact = start
             yards, tackler, assist, broken = run_down(
                 rng, tk, receiver, dm, (call.l1, call.l2, call.l3), 1, start, float(room),
                 chain=yac.chain)
@@ -328,6 +337,7 @@ def _throw(g: "Game", s: Snap, res: Result, i: int, sep: float, defender: Man | 
         start = air + max(0.0, yac.base[depth] + yac.sep * max(0.0, sep)
                           + yac.spread * (2.0 * rnd() - 1.0))
         first = defender if defender is not None and sep < 1.5 else None
+        res.contact = start
         b = yac.breakaway  # now and then he gets loose: open, and quicker than whoever's near
         chase = defender.pursuit if defender is not None else 75.0
         if rnd() < _sigmoid(b.logit + b.sep * max(0.0, sep)
@@ -413,6 +423,7 @@ def _scramble(g: "Game", s: Snap, res: Result, qb: Man) -> Result:
     res.kind = "scramble"
     sc = tp.scramble
     gain = sc.mean + sc.per_10 * edge(qb.speed, 75.0) + sc.sd * normal(rng)
+    res.contact = max(-2.0, gain)
     yards, tackler, assist, broken = run_down(rng, fb.tuning.tackle, qb, s.def_men,
                                               (call.l1, call.l2, call.l3), 1, max(-2.0, gain),
                                               float(s.room))

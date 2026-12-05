@@ -2,30 +2,44 @@
 
 1. Players' season totals are kept (``player_season_stat``), then the finished season's game lines
    are pruned (game rows, team seasons and the user's own box scores and reports stay).
-2. Players whose last season (5-in-5) is over leave.
+2. Players whose last season (5-in-5) is over leave; the portal's transfers join their new teams
+   and its unsigned players leave (career/portal.py).
 3. Returning players progress: young ones toward their potential by development trait, older
-   ones level off (data/config/development.yaml).
+   ones level off (data/config/development.yaml), helped by their position coaches, strength
+   coach, training center and weight room.
 4. Every FBS team gets a placeholder freshman class from the world build's player maker, sized to
    refill toward the roster minimum and kept under the maximum, positions below their floor
    first (M7 replaces it with recruiting).
 5. Each position's starters are brought back to last season's level (league balance), injuries
-   clear, and prestige drifts a little with results.
-6. The next season: its membership, schedule and preseason polls, and the career's meta on July 1.
+   clear, chemistry is set from the returning starters, and prestige drifts a little with
+   results.
+6. AI staff budgets follow their payrolls; the user's depth chart is filled afresh. (The
+   coaching carousel ran in December: career/loop.py's offseason steps.)
+7. Money: the finished season's last months are posted; the new season's finance rows (the AD's
+   budget, the NIL collective grown with results), revenue-share split and AI facility
+   upgrades (money/).
+8. The next season: its membership, schedule and preseason polls, and the career's meta on July 1.
 
 Every draw comes from a stream keyed by the player or team and the season.
 """
 
 import json
 from collections import Counter, defaultdict
+from collections.abc import Mapping
+from datetime import timedelta
 from typing import Any
 
 from sqlalchemy import Connection, and_, bindparam, delete, func, or_, select, update
 
+from cfbcoach.career.depth import fill_depth
 from cfbcoach.career.meta import CareerMeta, calendar_format_season, write_career
 from cfbcoach.career.new import store_schedule
 from cfbcoach.career.news import NewsDesk
 from cfbcoach.career.polls import preseason_polls
+from cfbcoach.career.portal import sign_transfers
+from cfbcoach.career.practice import set_chemistry, starters
 from cfbcoach.career.sim import Simulator
+from cfbcoach.career.staff import development_boosts, rebudget
 from cfbcoach.career.teams import load_teams_info
 from cfbcoach.core.rng import derive_random, normal
 from cfbcoach.defs.development import DevelopmentDef, load_development
@@ -33,6 +47,8 @@ from cfbcoach.defs.loader import load_game, load_world
 from cfbcoach.defs.season import load_season_config
 from cfbcoach.domain.attributes import ATTRIBUTE_KEYS
 from cfbcoach.domain.positions import POSITION_KEYS
+from cfbcoach.money.finance import ai_upgrades, facility_boosts, post_months, season_finances
+from cfbcoach.money.pay import auto_allocate
 from cfbcoach.persistence.schema import (
     STAT_GROUPS,
     champion,
@@ -50,6 +66,7 @@ from cfbcoach.persistence.schema import (
 )
 from cfbcoach.ratings.overall import load_overall
 from cfbcoach.ratings.profiles import load_profiles
+from cfbcoach.recruiting import hooks as recruiting_hooks
 from cfbcoach.season.calendar import season_calendar
 from cfbcoach.season.schedule import generate_schedule, schedule_teams
 from cfbcoach.world.eligibility import SEASONS
@@ -76,13 +93,21 @@ def rollover(conn: Connection, meta: CareerMeta, sim: Simulator, desk: NewsDesk,
     season_totals(conn, done)
     prune(conn, done, user_id)
     level = starter_levels(conn)  # the season's starters, before anyone leaves
+    returning = starters(conn)
     left = graduate(conn, done)
-    progress(conn, done, meta.seed, dev)
-    arrived = freshmen(conn, year, meta.seed, dev)
+    signed, gone = sign_transfers(conn, done)
+    boosts = development_boosts(conn)
+    for tid, lift in facility_boosts(conn).items():
+        boosts[tid] = {p: v * lift for p, v in boosts.get(tid, {}).items()}
+    progress(conn, done, meta.seed, dev, boosts)
+    arrived = recruiting_hooks.at_rollover(conn, meta, year, dev, headlines)  # M7: signees
     if dev.balance.starters:
         balance(conn, level, dev.balance.max_shift)
-    conn.execute(update(player_state).values(injury=None, injury_weeks=0))
+    conn.execute(update(player_state).values(injury=None, injury_weeks=0, season_ending=False,
+                                             dev_points=0.0))
+    set_chemistry(conn, returning)
     drift_prestige(conn, done, dev)
+    rebudget(conn)
 
     conn.execute(season.insert(), [{"year": year, "label": str(year)}])
     conn.execute(membership.insert(), [
@@ -98,8 +123,13 @@ def rollover(conn: Connection, meta: CareerMeta, sim: Simulator, desk: NewsDesk,
                                  config.rivalries, derive_random(meta.seed, "schedule", year))
     store_schedule(conn, schedule, new_teams, year)
     preseason_polls(conn, seed=meta.seed, season=year, teams=new_teams)
+    fill_depth(conn, sim, meta.team, season=year)
 
     start = load_game().career_start.replace(year=year)
+    post_months(conn, done, start - timedelta(days=1))
+    season_finances(conn, year, done)
+    auto_allocate(conn, year)
+    ai_upgrades(conn, year, start, user_id)
     meta = meta.model_copy(update={
         "season": year, "game_date": start.isoformat(), "phase": "preseason",
         "week": min(g.week for g in schedule), "record": "0-0 (0-0)"})
@@ -107,9 +137,11 @@ def rollover(conn: Connection, meta: CareerMeta, sim: Simulator, desk: NewsDesk,
     desk.post(meta.game_date, "season", new_teams.by_key[meta.team],
               f"The {year} season begins at {school}",
               f"{left.get(user_id, 0)} players left {school} after {done}, and "
-              f"{arrived.get(user_id, 0)} freshmen arrived.")
+              f"{arrived.get(user_id, 0)} freshmen arrived. Across the FBS, {signed} transfers "
+              f"joined new teams and {gone} portal players went unsigned.")
     headlines.extend(desk.headlines)
     desk.headlines.clear()
+    recruiting_hooks.start(conn, meta)  # M7: the next class
     write_career(conn, meta)
     return meta
 
@@ -180,14 +212,17 @@ def graduate(conn: Connection, done: int) -> dict[int, int]:
     return {int(tid): int(n) for tid, n in leaving}
 
 
-def progress(conn: Connection, done: int, seed: int, dev: DevelopmentDef) -> None:
-    """Returning players' offseason growth (career/rollover.py's docstring)."""
+def progress(conn: Connection, done: int, seed: int, dev: DevelopmentDef,
+             boosts: Mapping[int, Mapping[str, float]] | None = None) -> None:
+    """Returning players' offseason growth (career/rollover.py's docstring); a team's
+    position coaches and strength coach scale its players' expected gains (``boosts``)."""
     model = load_overall()
     p = dev.progression
+    boosts = boosts or {}
     cols = [player_attr.c[k] for k in ATTRIBUTE_KEYS]
     rows = conn.execute(select(player.c.id, player.c.key, player.c.position, player.c.overall,
                                player.c.potential, player.c.dev_trait, player.c.enrolled_season,
-                               *cols)
+                               player.c.team_id, *cols)
                         .join(player_attr, player_attr.c.player_id == player.c.id)
                         .where(player.c.status == "active", player.c.team_id.is_not(None))
                         .order_by(player.c.id)).all()
@@ -195,13 +230,14 @@ def progress(conn: Connection, done: int, seed: int, dev: DevelopmentDef) -> Non
     for r in rows:
         year = max(1, min(SEASONS, done - int(r.enrolled_season) + 1))
         rng = derive_random(seed, "progression", done, r.key)
-        gain = normal(rng, p.gain.get(year, 0.0) * p.trait.get(r.dev_trait, 1.0), p.sd)
+        boost = boosts.get(int(r.team_id), {}).get(r.position, 1.0)
+        gain = normal(rng, p.gain.get(year, 0.0) * p.trait.get(r.dev_trait, 1.0) * boost, p.sd)
         target = max(int(r.overall) - 1, min(int(r.potential), int(r.overall) + round(gain)))
         if target == r.overall:
             continue
         # The overall moves about 1.7 points for every point on all the ratings, so the ratings
         # are moved by exactly what reaches the new overall.
-        ratings = shift_to(model, r.position, [float(v) for v in r[7:]], target)
+        ratings = shift_to(model, r.position, [float(v) for v in r[8:]], target)
         overall = model.overall(r.position, ratings)
         overall_rows.append({"pid": r.id, "overall": overall})
         attr_rows.append({"pid": r.id, **dict(zip(ATTRIBUTE_KEYS, ratings, strict=True))})

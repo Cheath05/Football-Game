@@ -23,14 +23,19 @@ from cfbcoach.career.loop import advance
 from cfbcoach.career.meta import read_career
 from cfbcoach.career.new import start_career, world_season
 from cfbcoach.career.polls import season_results
+from cfbcoach.career.portal import portal_counts
 from cfbcoach.career.teams import Teams, load_teams_info
 from cfbcoach.core.paths import data_dir
 from cfbcoach.defs.loader import load_world
 from cfbcoach.defs.postseason import load_postseason
+from cfbcoach.money.finance import reserves_all
+from cfbcoach.money.pay import cap
 from cfbcoach.persistence.database import check_schema, open_database
 from cfbcoach.persistence.migrations import migrate
 from cfbcoach.persistence.saves import SaveManager
-from cfbcoach.persistence.schema import game, membership, player, team
+from cfbcoach.persistence.schema import finance, game, membership, player, player_pay, team
+from cfbcoach.recruiting.actions import set_auto
+from cfbcoach.recruiting.checks import recruiting_checks
 
 BUDGET_SECONDS = 15.0
 REAL = {"points": 26.2, "home_win": "about 57-60%", "fcs": "92-95%", "margin_sd": "15-16"}
@@ -79,6 +84,7 @@ def sim_season(*, world: Path, seed: int, team: str | None = None, seasons: int 
                 chosen = team or _default_team(conn)
                 meta = start_career(conn, mode="classic", team=chosen, coach="Sim Season",
                                     seed=seed)
+                set_auto(conn, True)  # M7: the assistant recruits for the sim's team
                 conn.commit()
             started = time.perf_counter() - began
             log(f"career started in {started:.2f}s: {meta.school}, seed {seed}")
@@ -111,7 +117,8 @@ def sim_season(*, world: Path, seed: int, team: str | None = None, seasons: int 
                         began = time.perf_counter()
                         advance(conn, "next_season")
                         started = time.perf_counter() - began
-                        roster_checks = rollover_checks(conn, year + 1)
+                        roster_checks = rollover_checks(conn, year + 1) + money_checks(conn, year)
+                        roster_checks += recruiting_checks(conn, year + 1)  # M7
                         log(f"rollover to {year + 1} in {started:.1f}s")
         finally:
             engine.dispose()
@@ -177,6 +184,38 @@ def rollover_checks(conn: Connection, year: int) -> list[tuple[str, bool, str]]:
              rules.min_players <= low and high <= rules.max_players, f"{low}-{high}"),
             ("position floors kept", below == 0, f"{below} short"),
             ("5-in-5: nobody past his last season", stale == 0, f"{stale}")]
+
+
+def money_checks(conn: Connection, done: int) -> list[tuple[str, bool, str]]:
+    """After the rollover out of ``done``: its portal window (entry rate, transfers signed) and
+    every program's money (the cap kept, reserves in a sane range, next season's books set)."""
+    year = done + 1
+    counts = portal_counts(conn, done)
+    entered = sum(counts.values())
+    # Of the players with eligibility left at the window: those still on FBS rosters (not this
+    # year's freshmen) and those who left unsigned.
+    returning = conn.execute(select(func.count()).select_from(player).join(
+        team, team.c.id == player.c.team_id).where(
+        team.c.level == "FBS", player.c.status == "active",
+        player.c.enrolled_season < year)).scalar() or 0
+    rate = entered / max(1, returning + counts.get("unsigned", 0))
+    over = [t for t, total in conn.execute(
+        select(player_pay.c.team_id, func.sum(player_pay.c.revenue_share))
+        .where(player_pay.c.season == year).group_by(player_pay.c.team_id))
+        if total > cap(year)]
+    held = sorted(reserves_all(conn).values())
+    middle = held[len(held) // 2] if held else 0
+    books = conn.execute(select(func.count()).select_from(finance)
+                         .where(finance.c.season == year)).scalar()
+    return [("portal entrants 8-18% of FBS rosters", 0.08 <= rate <= 0.18,
+             f"{entered} ({rate:.1%}); {counts.get('signed', 0)} signed, "
+             f"{counts.get('unsigned', 0)} unsigned"),
+            ("transfers signed", counts.get("signed", 0) > 0, f"{counts.get('signed', 0)}"),
+            ("revenue share within the cap", not over, f"{len(over)} over"),
+            ("reserves sane (median -$20M to $150M)", -2e9 <= middle <= 1.5e10,
+             f"median ${middle / 1e8:.1f}M, low ${held[0] / 1e8:.1f}M, high "
+             f"${held[-1] / 1e8:.1f}M" if held else "none"),
+            ("next season's finances", books == 138, f"{books} programs")]
 
 
 def postseason_report(conn: Connection, run: SimSeason) -> list[str]:

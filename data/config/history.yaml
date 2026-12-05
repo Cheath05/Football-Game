@@ -1,0 +1,144 @@
+# The season's honours (M9, backend/src/cfbcoach/history/): awards, All-Americans, the NFL Draft,
+# records and the Hall of Fame. Scores are in standard deviations of a position's pool unless said.
+
+awards:
+  min_games: 6              # a season line needs this many games to count in full
+  noise: 0.25               # narrative: a player's season story, sd in score units (stream per player-season)
+  team:                     # team success in a player's score
+    win: 0.10               # per win above six
+    ap: 0.8                 # No. 1 in the final AP poll; falls to 0 past No. 25
+    weight: 1.0             # scales the two above for most awards
+  # A position's score: production (season stats) against the overall rating.
+  weights:
+    QB: {production: 1.0, rating: 0.35}
+    RB: {production: 1.0, rating: 0.35}
+    WR: {production: 1.0, rating: 0.35}
+    TE: {production: 0.8, rating: 0.5}
+    FB: {production: 0.4, rating: 0.8}
+    OT: {production: 0.0, rating: 1.0}
+    OG: {production: 0.0, rating: 1.0}
+    C: {production: 0.0, rating: 1.0}
+    EDGE: {production: 0.7, rating: 0.6}
+    DT: {production: 0.6, rating: 0.7}
+    LB: {production: 0.7, rating: 0.6}
+    CB: {production: 0.6, rating: 0.7}
+    S: {production: 0.6, rating: 0.7}
+    K: {production: 1.0, rating: 0.3}
+    P: {production: 1.0, rating: 0.3}
+    LS: {production: 0.0, rating: 1.0}
+  # Production in "yards": what a line is worth.
+  production:
+    pass_yds: 0.55
+    pass_td: 20
+    pass_int: -35
+    rush_yds: 1.0
+    rush_td: 20
+    rec: 1.0
+    rec_yds: 1.0
+    rec_td: 20
+    tkl: 8
+    tfl: 12
+    sacks: 25
+    def_int: 40
+    pd: 8
+    ff: 25
+    def_td: 40
+    fgm: 30
+    fg_miss: -20
+    xpm: 3
+    punt_avg: 30            # per yard of average over 38 (with 20 punts or more)
+    in20: 3
+    kr_yds: 0.5
+    pr_yds: 1.0
+    ret_td: 60
+  heisman:
+    voters: 870
+    voter_noise: 0.35
+    candidates: 25
+    finalists: 4
+    shown: 10               # the vote's top ten
+    team_weight: 1.6        # the Heisman leans on winning more than other awards
+    position: {QB: 1.0, RB: 0.85, WR: 0.7, TE: 0.45, default: 0.3}
+  coach:
+    expected_ranked: [10.8, 0.2]   # expected wins for a preseason No. r: a - b·r
+    expected_unranked: [3.0, 0.07] # unranked: a + b·prestige
+  # The national awards: who's eligible, and how the winner is chosen ("heisman" uses the
+  # Heisman score without the vote; otherwise each position's own).
+  list:
+    - {key: heisman, name: Heisman Trophy, about: The most outstanding player}
+    - {key: maxwell, name: Maxwell Award, about: The best all-around player, positions: [QB, RB, WR, TE], score: heisman}
+    - {key: walter_camp, name: Walter Camp Award, about: The player of the year, positions: [QB, RB, WR, TE, EDGE, DT, LB, CB, S], score: heisman}
+    - {key: davey_obrien, name: Davey O'Brien Award, about: The best quarterback, positions: [QB]}
+    - {key: doak_walker, name: Doak Walker Award, about: The best running back, positions: [RB]}
+    - {key: biletnikoff, name: Biletnikoff Award, about: The best receiver, positions: [WR]}
+    - {key: mackey, name: John Mackey Award, about: The best tight end, positions: [TE]}
+    - {key: outland, name: Outland Trophy, about: The best interior lineman, positions: [OT, OG, C, DT]}
+    - {key: rimington, name: Rimington Trophy, about: The best center, positions: [C]}
+    - {key: bednarik, name: Chuck Bednarik Award, about: The defensive player of the year, positions: [EDGE, DT, LB, CB, S]}
+    - {key: nagurski, name: Bronko Nagurski Trophy, about: The best defensive player, positions: [EDGE, DT, LB, CB, S]}
+    - {key: butkus, name: Butkus Award, about: The best linebacker, positions: [LB]}
+    - {key: thorpe, name: Jim Thorpe Award, about: The best defensive back, positions: [CB, S]}
+    - {key: lombardi, name: Lombardi Award, about: The best lineman or linebacker, positions: [OT, OG, C, EDGE, DT, LB]}
+    - {key: lou_groza, name: Lou Groza Award, about: The best place-kicker, positions: [K]}
+    - {key: ray_guy, name: Ray Guy Award, about: The best punter, positions: [P]}
+    - {key: coach_of_the_year, name: Coach of the Year, about: The head coach who did the most with his team}
+    - {key: broyles, name: Broyles Award, about: The best assistant coach}
+  finalists: 3              # shown under each position award
+
+# AP-style All-America teams (three) and all-conference teams (two): slots and how many.
+all_teams:
+  slots: {QB: 1, RB: 2, WR: 3, TE: 1, OT: 2, OG: 2, C: 1, EDGE: 2, DT: 2, LB: 3, CB: 2, S: 2, K: 1, P: 1, RET: 1}
+  all_america: 3
+  all_conference: 2
+
+draft:
+  day: "04-24"              # the draft's date in the year after the season
+  rounds: [32, 32, 36, 37, 41, 41, 38]   # 257 picks, compensatory picks in rounds 3-7
+  noise: 1.5                # a scout's view of a prospect, sd in grade points
+  potential: 0.15           # per point of potential over overall
+  position: {QB: 4, EDGE: 3, OT: 3, CB: 2, WR: 2, DT: 1, S: 0, LB: 0, TE: 0, RB: -1, OG: -1, C: -2, FB: -6, K: -8, P: -8, LS: -12}
+  speed: {positions: [RB, WR, CB, S, EDGE, LB, TE], center: 85, per_point: 0.15}
+  size:                     # inches over the position's norm
+    per_inch: 0.25
+    norms: {QB: 75, OT: 78, OG: 76, C: 75, DT: 75, EDGE: 76, TE: 77}
+  declare:                  # underclassmen with eligibility left, by year in the program
+    - {class_year: 3, best: 90, chance: 0.8}     # juniors in the top 90 prospects
+    - {class_year: 4, best: 220, chance: 0.85}   # seniors: most go, a few use their fifth year
+    - {class_year: 5, best: 400, chance: 0.95}
+
+records:
+  keep: 5                   # each list's length
+  stats:
+    - {key: pass_yds, label: Passing yards, group: passing, field: yds}
+    - {key: pass_td, label: Passing touchdowns, group: passing, field: td}
+    - {key: rush_yds, label: Rushing yards, group: rushing, field: yds}
+    - {key: rush_td, label: Rushing touchdowns, group: rushing, field: td}
+    - {key: rec, label: Receptions, group: receiving, field: rec}
+    - {key: rec_yds, label: Receiving yards, group: receiving, field: yds}
+    - {key: rec_td, label: Receiving touchdowns, group: receiving, field: td}
+    - {key: tkl, label: Tackles, group: defense, field: tkl}
+    - {key: sacks, label: Sacks, group: defense, field: sacks}
+    - {key: def_int, label: Interceptions, group: defense, field: int}
+    - {key: fgm, label: Field goals made, group: kicking, field: fgm}
+
+hall_of_fame:
+  bar: 8.0                  # points to be inducted
+  heisman: 10
+  heisman_finalist: 2
+  award: 4                  # any other national award
+  all_america: [4, 2, 1]    # first, second, third team
+  conference_poy: 1.5
+  all_conference: 0.5       # first team
+  stats:                    # a career this good is worth 3 points, more in proportion
+    pass_yds: 10000
+    rush_yds: 4000
+    rec_yds: 3500
+    tkl: 350
+    sacks: 30
+    def_int: 15
+  stat_points: 3
+  coach:                    # head coaches' seasons in the career
+    per_win: 0.1
+    national_title: 5
+    conference_title: 1
+    playoff: 0.5

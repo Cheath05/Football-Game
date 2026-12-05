@@ -29,10 +29,13 @@ staff:
   free_agents: 160               # the pool kept between seasons
   age: [30, 66]
   contract_years: [1, 5]
+  salary_curve: [45, 90]         # skill paid the bottom of the range, and the top (a square curve)
   budget_margin: 0.10            # a team's staff budget: what its staff costs plus this share
   development_per_point: 0.012   # a position coach's development above 60 adds this to growth
   strength_per_point: 0.004      # the strength coach's, for every position
   scheme_preference: 0.6         # how much a coordinator's favourite playbook counts (z-score)
+  vacant_rating: 45              # a coordinator's play-calling while the job is empty
+  user_head_coach: 60            # the user's own ratings as head coach
   carousel:
     retire_age: 62
     retire_chance: 0.12          # a year, for every year past retire_age (and at it)
@@ -41,6 +44,8 @@ staff:
     coordinator_leave_chance: 0.08
     poach_rating: 74             # coordinators this good are head-coaching candidates
     poach_chance: 0.5            # a candidate takes an open head job this often
+    renew_chance: 0.7            # an AI team keeps a coach whose contract ran out
+    pool_retire_age: 68          # free agents this old leave the pool
 
 # The user's weekly practice focus. oc/dc/st add to the coordinators' play-calling for the
 # week's game (how well calls are chosen: never ability); development multiplies the young
@@ -74,3 +79,43 @@ morale:
   coach_per_point: 0.03          # the head coach's discipline above 60
   drift: 0.08                    # back toward start, a week
   chemistry_new: 60              # a new career's chemistry
+
+# The depth chart (docs/SEASON.md, "M6"): each engine position's chart, best first. Its first
+# players start in these slots (the engine's own order); the rest are backups. KR and PR name the
+# returners. Eligible: who may be listed at a position without being flagged out of position.
+depth:
+  slots:
+    QB: [QB1]
+    RB: [RB1, RB2]
+    FB: [FB]
+    WR: [X, Z, SLOT, Y]
+    TE: [TE1, TE2]
+    OT: [LT, RT]
+    OG: [LG, RG]
+    C: [C]
+    EDGE: [EDGE L, EDGE R]
+    DT: [DT1, DT2]
+    LB: [MIKE, WILL, SAM]
+    CB: [CB1, CB2, NB]
+    S: [FS, SS]
+    K: [K]
+    P: [P]
+    LS: [LS]
+    KR: [KR]
+    PR: [PR]
+  eligible:
+    OT: [OT, OG]
+    OG: [OG, OT, C]
+    C: [C, OG]
+    RB: [RB, FB]
+    FB: [FB, RB, TE]
+    EDGE: [EDGE, LB, DT]
+    DT: [DT, EDGE]
+    LB: [LB, EDGE, S]
+    CB: [CB, S]
+    S: [S, CB]
+
+# Scheme fit (0-100): how well a player suits his side's playbook, from the measures of
+# football/playbook_fit.yaml that read his position, as a z-score against the league's:
+# center + per_sd x z. A playbook that doesn't lean on his position leaves him at null.
+scheme_fit: {center: 50, per_sd: 20}

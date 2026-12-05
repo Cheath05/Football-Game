@@ -104,6 +104,12 @@ export interface RosterPlayer {
   home_town: string | null
   home_state: string | null
   source: 'ea' | 'generated' | string
+  // In a career (M6; null in the base world):
+  morale?: number | null // 0-100
+  injury?: string | null
+  injury_weeks?: number // games still to miss
+  season_ending?: boolean
+  scheme_fit?: number | null // 0-100 in his team's playbook
 }
 
 /** GET /api/teams/{key} */
@@ -163,6 +169,12 @@ export interface PlayerDetail {
   overall: number
   source: 'ea' | 'generated' | string
   attributes: AttributeGroup[] // empty when he has no ratings
+  // In a career (M6; null in the base world):
+  morale?: number | null
+  injury?: string | null
+  injury_weeks?: number
+  season_ending?: boolean
+  scheme_fit?: SchemeFitBrief | null
 }
 
 /** What a save says about its career. Careers arrive in M3; until then it may hold anything. */
@@ -802,4 +814,122 @@ export interface HistoryOut {
 export interface TeamSeasonsOut {
   team: RankedTeam
   seasons: TeamSeason[] // finished seasons, newest first
+}
+
+// --- Management (M6): docs/SEASON.md "M6" -----------------------------------------------------
+
+/** A player's fit in his team's playbook (GET /api/players/{id}). */
+export interface SchemeFitBrief {
+  playbook: string // his team's, on his side of the ball
+  fit: number | null // 0-100; null: the playbook doesn't lean on his position
+  best: string | null // the playbook he'd fit best
+  best_fit: number | null
+}
+
+export interface DepthPlayer {
+  id: number
+  first_name: string
+  last_name: string
+  position: string // his own
+  jersey: number | null
+  overall: number
+  depth: number // where the user listed him, 1 = first
+  slot: string | null // the starting slot he plays ("X", "MIKE"); null: a backup, or hurt
+  out_of_position: boolean
+  injury: string | null
+  injury_weeks: number
+  season_ending: boolean
+}
+
+export interface DepthPosition {
+  position: string // an engine position, or KR / PR
+  slots: string[] // its starters' slots, in order
+  size: number // how many the chart holds
+  players: DepthPlayer[] // as they will play: the healthy in order, then the injured
+}
+
+/** GET/PUT /api/depth-chart, POST /api/depth-chart/auto */
+export interface DepthChartOut {
+  stored: boolean
+  positions: DepthPosition[]
+  flags: { position: string; player: number; plays: string }[] // PUT only: out of position (plays: his own position)
+}
+
+export const PLAN_KEYS = ['run_pass', 'tempo', 'deep_shots', 'fourth_down', 'two_point', 'blitz_rate', 'shell', 'man_zone', 'press'] as const
+export type PlanKey = (typeof PLAN_KEYS)[number]
+/** The game plan's sliders, 0-100; null: the playbook's default. */
+export type GamePlan = Record<PlanKey, number | null>
+
+export interface PlaybookBrief {
+  key: string
+  name: string
+  summary: string
+}
+
+/** GET/PUT /api/scheme */
+export interface SchemeOut {
+  offense: string
+  defense: string
+  plan: GamePlan
+  defaults?: Partial<GamePlan> // the playbooks' own slider values, when the server gives them
+  fit: { offense: Record<string, number>; defense: Record<string, number> } // roster fit (z-score sums)
+  coordinators: { offense: { name: string; prefers: string | null } | null; defense: { name: string; prefers: string | null } | null }
+  catalog: { offense: PlaybookBrief[]; defense: PlaybookBrief[] }
+}
+
+export interface SchemeIn {
+  offense?: string
+  defense?: string
+  plan?: Partial<GamePlan> // only the sliders sent change; null resets one
+}
+
+export interface Coach {
+  id: number
+  first_name: string
+  last_name: string
+  role: string // HC OC DC STC QB RB WR TE OL DL LB DB RC SC
+  role_name: string
+  is_user: boolean
+  team: string | null
+  play_calling: number
+  development: number
+  recruiting: number
+  discipline: number
+  skill: 'play_calling' | 'development' | 'recruiting' | 'discipline' | string // the rating his role is about
+  offense: string | null // favourite playbooks
+  defense: string | null
+  age: number
+  salary: number // US cents a year
+  contract_years: number
+}
+
+/** GET /api/staff, POST /api/staff/hire, POST /api/staff/fire */
+export interface StaffOut {
+  budget: number // cents a year, for the assistants
+  payroll: number
+  room: number
+  coaches: { role: string; role_name: string; coach: Coach | null }[] // null: an opening
+}
+
+/** GET /api/staff/candidates?role= */
+export interface CandidatesOut {
+  role: string
+  candidates: Coach[] // free agents, best first
+}
+
+export interface PracticeOption {
+  key: string
+  name: string
+  oc: number // play-calling points for the game
+  dc: number
+  st: number
+  development: number // young players' development, × normal
+  injury: number // practice-injury risk, × normal
+  recovery: number // how long injuries last, × normal
+}
+
+/** GET/PUT /api/practice */
+export interface PracticeOut {
+  focus: string
+  options: PracticeOption[]
 }

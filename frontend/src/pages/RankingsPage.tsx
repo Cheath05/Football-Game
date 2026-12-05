@@ -44,7 +44,7 @@ export default function RankingsPage() {
         <>
           {data.weeks.length > 0 && (
             <WeekPicker
-              options={data.weeks.map((w) => ({ value: w, label: `Week ${w}` }))}
+              options={data.weeks.map((w) => ({ value: w, label: data.week_labels?.[String(w)] ?? `Week ${w}` }))}
               value={data.week}
               onChange={(week) => void navigate({ search: (prev) => ({ ...prev, week }), replace: true })}
             />

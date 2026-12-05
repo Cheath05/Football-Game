@@ -1,0 +1,52 @@
+# The choreographer (engine/choreo, docs/LIVE.md "Choreography"): how a resolved snap is drawn.
+# Presentation only: nothing here changes a result. Distances in yards, times in seconds.
+
+speed:
+  slow: 5.5           # top speed (yd/s) of the slowest player...
+  fast: 10.0          # ...and of the fastest, by the speed composite between these two
+  low: 35.0
+  high: 95.0
+  jog: 0.55           # share of top speed for jogging (routes' releases, coverage drops)
+  run: 0.85           # running a route, pursuing
+  burst: 0.95         # a ball carrier in the open, a tackler closing
+  push: 0.3           # an engaged lineman driving his man
+
+ball:
+  gravity: 10.7       # yd/s² (32 ft/s²): a kick's arc
+  pass_speed: 21.0    # yd/s, a thrown ball's average over the ground
+  pass_release: 0.2   # seconds added to every throw's flight
+  snap_gun: 0.35      # the shotgun snap's flight
+  hand_height: 1.1    # a carried ball's height
+
+pass:
+  # where the quarterback sets up (yards behind the line) and by when, by drop, from the gun
+  # (under center adds the second number's worth of steps)
+  drops:
+    quick: [6.0, 0.8]
+    dropback: [7.0, 1.3]
+    pa: [8.0, 1.8]
+    boot: [6.5, 1.9]
+    shot: [8.0, 1.7]
+    screen: [7.0, 1.0]
+    rpo: [5.0, 0.9]
+    hail: [9.0, 2.0]
+  under_center: 0.3   # extra seconds to drop from under center
+  boot_width: 8.0     # a bootleg's roll-out
+  sit: 0.4            # a receiver settles this long before a hitch or curl is thrown
+
+run:
+  mesh: [0.9, 1.0]    # handoff time from the gun, from under center
+  inside: [1.5, 3.2]  # the hole's distance from the ball: inside runs
+  outside: [6.0, 9.0] # outside runs (outside zone, toss, the option)
+  cut: [1.5, 4.0]     # a cut's sideways step when a tackle is broken
+
+kick:
+  kickoff_hang: [1.4, 0.045]   # hang time: base plus seconds per yard of distance
+  punt_hang: [1.6, 0.055]
+  fg_hang: [0.9, 0.028]
+  punt_depth: 14.0    # the punter's depth
+  hold_depth: 7.0     # the holder's depth
+  punt_at: 2.0        # the punt leaves his foot
+  kick_at: 1.3        # a field goal leaves the kicker's foot
+
+after: 0.6            # the picture runs on this long after the whistle

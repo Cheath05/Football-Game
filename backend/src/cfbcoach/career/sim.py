@@ -116,11 +116,15 @@ class EngineSim:
              neutral: bool, keep_report: bool) -> Played:
         from cfbcoach.engine import GameSetup, TeamInput, play_game
 
-        report = play_game(GameSetup(key=key, seed=seed, season=season,
-                                     home=cast(TeamInput, home), away=cast(TeamInput, away),
-                                     neutral=neutral))
+        setup = GameSetup(key=key, seed=seed, season=season, home=cast(TeamInput, home),
+                          away=cast(TeamInput, away), neutral=neutral)
+        report = play_game(setup)
         if keep_report:
+            from cfbcoach.live.setup import setup_json
+
             full = report.to_json()
+            full["commands"] = []
+            full["live_setup"] = setup_json(setup)  # to watch it again (about 13 KB compressed)
             sides = (full["home"], full["away"])
             return Played(
                 home=sides[0]["score"], away=sides[1]["score"], overtimes=full["overtimes"],

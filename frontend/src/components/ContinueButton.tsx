@@ -35,7 +35,7 @@ export default function ContinueButton({ hero = false, detail, extra }: { hero?:
   const offseason = phase === 'offseason'
   const items = MENU[phase] ?? MENU.regular
   return (
-    <div className="cc-continue" data-hero={hero || undefined}>
+    <div className="cc-continue" data-hero={hero || undefined} data-alone={(items.length === 0 && !extra) || undefined}>
       <Button className="cc-continue-main" size={hero ? 'xl' : 'md'} loading={pending} onClick={() => run(offseason ? 'next_season' : 'week')}>
         <span className="cc-continue-label">
           {offseason ? (hero ? 'Start next season' : 'Next season') : 'Continue'}

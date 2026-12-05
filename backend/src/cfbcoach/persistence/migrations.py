@@ -22,6 +22,7 @@ from cfbcoach.persistence.schema import (
     CAREER_TABLES,
     HISTORY_TABLES,
     MANAGEMENT_TABLES,
+    MONEY_TABLES,
     PLAYER_STATE_V5,
     SCHEMA_VERSION,
     WORLD_TABLES,
@@ -59,12 +60,20 @@ def _v5_management(conn: Connection) -> None:
             conn.execute(text(f"ALTER TABLE player_state ADD COLUMN {name} {kind}"))
 
 
+def _v6_money(conn: Connection) -> None:
+    """v6 (M8): finances, the ledger, facilities, players' pay and the transfer portal, empty
+    to start (a career gets its money set up the first time it advances)."""
+    for table in MONEY_TABLES:
+        table.create(conn, checkfirst=True)
+
+
 # Target version -> the step that upgrades from the version before it.
 MIGRATIONS: dict[int, Callable[[Connection], None]] = {
     2: _v2_world_tables,
     3: _v3_career_tables,
     4: _v4_history_tables,
     5: _v5_management,
+    6: _v6_money,
 }
 
 

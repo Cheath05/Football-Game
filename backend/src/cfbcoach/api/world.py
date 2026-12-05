@@ -17,7 +17,9 @@ from sqlalchemy.exc import DBAPIError
 
 from cfbcoach.api.routes import Session
 from cfbcoach.api.session import NoWorld
+from cfbcoach.career.fit import player_fit
 from cfbcoach.defs.loader import load_game, load_world
+from cfbcoach.defs.management import load_management
 from cfbcoach.domain.attributes import ATTRIBUTES, GROUPS
 from cfbcoach.domain.positions import BY_KEY as POSITIONS
 from cfbcoach.domain.positions import POSITION_KEYS
@@ -28,8 +30,10 @@ from cfbcoach.persistence.schema import (
     membership,
     player,
     player_attr,
+    player_state,
     season,
     team,
+    team_scheme,
 )
 from cfbcoach.world.eligibility import class_year
 from cfbcoach.world.team_ratings import TeamRatings, team_ratings
@@ -116,6 +120,19 @@ class RosterPlayerOut(BaseModel):
     home_town: str | None
     home_state: str | None
     source: str  # ea or generated
+    # In a career (null in the base world):
+    morale: int | None = None  # 0-100
+    injury: str | None = None
+    injury_weeks: int = 0  # games still to miss
+    season_ending: bool = False
+    scheme_fit: int | None = None  # 0-100 in his team's playbook (career/fit.py)
+
+
+class SchemeFitOut(BaseModel):
+    playbook: str  # his team's, on his side of the ball
+    fit: int | None  # 0-100; null: the playbook doesn't lean on his position
+    best: str | None  # the playbook he'd fit best
+    best_fit: int | None
 
 
 class TeamOut(BaseModel):
@@ -180,6 +197,12 @@ class PlayerOut(BaseModel):
     overall: int
     source: str
     attributes: list[AttributeGroupOut]  # every group (domain/attributes.py), in order
+    # In a career (null in the base world):
+    morale: int | None = None
+    injury: str | None = None
+    injury_weeks: int = 0
+    season_ending: bool = False
+    scheme_fit: SchemeFitOut | None = None
 
 
 # --- Endpoints ------------------------------------------------------------------------------
@@ -246,6 +269,9 @@ def team_detail(key: str, session: Session) -> TeamOut:
         ratings = team_ratings(conn, load_world().roster, [row.id])
         players = conn.execute(
             select(player).where(player.c.team_id == row.id, player.c.status == "active")).all()
+        states = _states(conn, [p.id for p in players])
+        schemes = _schemes(conn, row.id)
+        attrs = _attributes(conn, [p.id for p in players]) if schemes else {}
     roster = sorted(players, key=lambda p: (_POSITION_ORDER.get(p.position, len(POSITION_KEYS)),
                                             -p.overall, p.last_name, p.first_name, p.id))
     counts = dict.fromkeys(POSITION_KEYS, 0)
@@ -264,7 +290,8 @@ def team_detail(key: str, session: Session) -> TeamOut:
             ea_position=p.ea_position, jersey=p.jersey, redshirted=bool(p.redshirted),
             overall=p.overall, height_in=p.height_in, weight_lb=p.weight_lb,
             home_town=p.home_town, home_state=p.home_state, source=p.source,
-            **_class(p.enrolled_season, year)) for p in roster],
+            scheme_fit=_fit(p, attrs.get(p.id), schemes, brief=True),
+            **states.get(p.id, {}), **_class(p.enrolled_season, year)) for p in roster],
         position_counts=counts,
     )
 
@@ -283,7 +310,10 @@ def player_detail(player_id: int, session: Session) -> PlayerOut:
                    team.c.color_secondary).where(team.c.id == p.team_id)).first()
         attrs = conn.execute(
             select(player_attr).where(player_attr.c.player_id == player_id)).first()
+        state = _states(conn, [player_id]).get(player_id, {})
+        schemes = None if p.team_id is None else _schemes(conn, p.team_id)
     values: dict[str, Any] = {} if attrs is None else dict(attrs._mapping)
+    fit = _fit(p, values, schemes, brief=False)
     groups = [
         AttributeGroupOut(group=group, label=label, items=[
             AttributeOut(key=a.key, abbr=a.abbr, label=a.label, value=values[a.key])
@@ -302,11 +332,57 @@ def player_detail(player_id: int, session: Session) -> PlayerOut:
         last_season=p.last_season, seasons_left=max(0, p.last_season - year + 1),
         height_in=p.height_in, weight_lb=p.weight_lb, home_town=p.home_town,
         home_state=p.home_state, overall=p.overall, source=p.source, attributes=groups,
-        **_class(p.enrolled_season, year),
+        scheme_fit=None if fit is None else SchemeFitOut.model_validate(fit),
+        **state, **_class(p.enrolled_season, year),
     )
 
 
 # --- Helpers --------------------------------------------------------------------------------
+
+
+def _states(conn: Connection, ids: list[int]) -> dict[int, dict[str, Any]]:
+    """Players' career state (morale, injury); nothing in the base world."""
+    try:
+        if not _in_career(conn):
+            return {}
+        rows = conn.execute(select(player_state).where(player_state.c.player_id.in_(ids))).all()
+    except DBAPIError:  # a world without the career's tables
+        return {}
+    start = load_management().morale.start
+    known = {int(r.player_id): {"morale": int(r.morale), "injury": r.injury,
+                                "injury_weeks": int(r.injury_weeks),
+                                "season_ending": bool(r.season_ending)} for r in rows}
+    return {i: known.get(i, {"morale": start}) for i in ids}
+
+
+def _in_career(conn: Connection) -> bool:
+    return conn.execute(select(game_meta.c.key).where(game_meta.c.key == "career")).first() \
+        is not None
+
+
+def _schemes(conn: Connection, team_id: int) -> tuple[str, str] | None:
+    try:
+        row = conn.execute(select(team_scheme.c.offense, team_scheme.c.defense)
+                           .where(team_scheme.c.team_id == team_id)).first()
+    except DBAPIError:
+        return None
+    return None if row is None else (row.offense, row.defense)
+
+
+def _attributes(conn: Connection, ids: list[int]) -> dict[int, dict[str, Any]]:
+    return {int(r.player_id): dict(r._mapping) for r in conn.execute(
+        select(player_attr).where(player_attr.c.player_id.in_(ids)))}
+
+
+def _fit(p: Any, ratings: dict[str, Any] | None, schemes: tuple[str, str] | None, *,
+         brief: bool) -> Any:
+    """His scheme fit on his team's playbook (the number alone when ``brief``)."""
+    if schemes is None or ratings is None:
+        return None
+    fit = player_fit(p.position, int(p.overall), ratings, schemes)
+    if brief:
+        return None if fit is None else fit["fit"]
+    return fit
 
 
 def _summary(conn: Connection) -> dict[str, Any]:

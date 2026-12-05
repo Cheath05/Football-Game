@@ -23,7 +23,7 @@ export default function GameCard({ game, mine, title }: { game: GameLine; mine?:
           {final ? finalLabel(game.overtimes) : notes || 'Scheduled'}
         </span>
       </div>
-      {game.name && <div className="cc-gc-name">{game.name}</div>}
+      {game.name && game.name !== title && <div className="cc-gc-name">{game.name}</div>}
       {SIDES.map((side) => (
         <TeamLine key={side} team={game[side]} side={side} final={final} won={winner === side} mine={game[side].key === mine} />
       ))}

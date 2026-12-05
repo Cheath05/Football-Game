@@ -23,6 +23,8 @@ const ICONS = {
   exhibition: icon(<><path d="M4.7 19.3C3.9 14.5 5.1 11.1 8.1 8.1S14.5 3.9 19.3 4.7C20.1 9.5 18.9 12.9 15.9 15.9S9.5 20.1 4.7 19.3Z" /><path d="m10 14 4-4M10.3 12.3l1.4 1.4M11.3 11.3l1.4 1.4M12.3 10.3l1.4 1.4" /></>),
   // A play drawn on the board: an O running a route past an X.
   playbook: icon(<><circle cx="6" cy="18" r="2.2" /><path d="M6 15.3V9.5a3 3 0 0 1 3-3h7.5" /><path d="m14.5 4.3 2.2 2.2-2.2 2.2" /><path d="m15.5 14.5 4 4M19.5 14.5l-4 4" /></>),
+  // A whistle on its cord: the coaching staff.
+  staff: icon(<><circle cx="9" cy="14.5" r="4.5" /><path d="M12.5 11.6 20 9.5v3.2l-6.6 1.4" /><path d="M9 10V6.5a3 3 0 0 1 3-3h1.5" /><circle cx="9" cy="14.5" r="1" /></>),
   // A scoreboard on its post: two scores either side of the divider.
   scoreboard: icon(<><rect x="3" y="4.5" width="18" height="11" rx="2" /><path d="M12 4.5v11M12 15.5V20M8.5 20h7" /><path d="M6.5 8h2.5v4.5H6.5zM15 8h2.5v4.5H15z" /></>),
   // A league table: rows that get shorter down the standings.
@@ -30,6 +32,8 @@ const ICONS = {
   // A podium with the 1 on top.
   rankings: icon(<><path d="M3 20h18" /><path d="M9 20V9h6v11" /><path d="M4 20v-6.5h5M15 12.5h5V20" /><path d="m11.2 12.3 1.3-.8V16" /></>),
   trophy: icon(<><path d="M8 4h8v5a4 4 0 0 1-8 0z" /><path d="M8 6H5c0 3 1.5 4.5 3.5 4.5M16 6h3c0 3-1.5 4.5-3.5 4.5" /><path d="M12 13v4M8.5 20h7M9.5 17h5" /></>),
+  // A clock wound back: the seasons gone by.
+  history: icon(<><path d="M4 12a8 8 0 1 0 2.4-5.7" /><path d="M4 4.5v3.8h3.8" /><path d="M12 8v4.3l3 1.9" /></>),
   settings: icon(<><path d="M4 7h10M18 7h2M4 12h4M12 12h8M4 17h12M20 17h0" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="17" r="2" /></>),
   saves: icon(<><path d="M5 4.5h11l3 3V19.5H5z" /><path d="M8 4.5v5h7v-5M8 19.5v-6h8v6" /></>),
   more: icon(<><circle cx="5.5" cy="12" r="1.3" /><circle cx="12" cy="12" r="1.3" /><circle cx="18.5" cy="12" r="1.3" /></>),

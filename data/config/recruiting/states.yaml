@@ -1,0 +1,68 @@
+# Where high-school prospects come from (recruiting/prospects.py) and how far they are from a
+# campus (recruiting/interest.py).
+#
+# weight: each state's share of a class. These are the hometown counts of EA SPORTS College
+#   Football 27's FBS rosters (world/generation.yaml's `hotbeds`, built from EA's launch ratings):
+#   where FBS players actually come from, so a direct measure of each state's talent production
+#   (Texas, Florida, Georgia, California and Ohio lead, as in 247Sports' state rankings).
+# tilt: blue-chip states. A prospect's hidden talent is drawn about this many standard deviations
+#   higher, so the top of a class leans further toward the big four (ASSUMPTION: about the
+#   share of 247Sports top-100 recruits from TX, FL, GA and CA, roughly half of them in recent
+#   classes).
+# lat / lon: the state's population centre, roughly (US Census centres of population, rounded).
+#   A prospect's distance to a campus is measured from it.
+# region: recruiting regions. A campus in the prospect's region counts as close even when the
+#   miles are many (a Texan at Oklahoma, a Georgian at Florida).
+
+states:
+  AL: {weight: 38, tilt: 0.08, lat: 33.0, lon: -86.8, region: southeast}
+  AK: {weight: 1, tilt: 0.0, lat: 61.4, lon: -149.8, region: pacific}
+  AZ: {weight: 15, tilt: 0.0, lat: 33.4, lon: -111.8, region: mountain}
+  AR: {weight: 8, tilt: 0.0, lat: 35.1, lon: -92.4, region: southwest}
+  CA: {weight: 82, tilt: 0.12, lat: 35.5, lon: -119.4, region: pacific}
+  CO: {weight: 10, tilt: 0.0, lat: 39.5, lon: -105.2, region: mountain}
+  CT: {weight: 5, tilt: 0.0, lat: 41.5, lon: -72.8, region: northeast}
+  DE: {weight: 4, tilt: 0.0, lat: 39.4, lon: -75.6, region: mid-atlantic}
+  DC: {weight: 2, tilt: 0.05, lat: 38.9, lon: -77.0, region: mid-atlantic}
+  FL: {weight: 100, tilt: 0.15, lat: 27.8, lon: -81.6, region: southeast}
+  GA: {weight: 86, tilt: 0.15, lat: 33.4, lon: -84.2, region: southeast}
+  HI: {weight: 9, tilt: 0.0, lat: 21.3, lon: -157.9, region: pacific}
+  ID: {weight: 3, tilt: -0.05, lat: 43.6, lon: -115.6, region: mountain}
+  IL: {weight: 27, tilt: 0.0, lat: 41.3, lon: -88.4, region: midwest}
+  IN: {weight: 18, tilt: 0.0, lat: 40.0, lon: -86.3, region: midwest}
+  IA: {weight: 9, tilt: -0.03, lat: 41.9, lon: -92.8, region: midwest}
+  KS: {weight: 9, tilt: -0.03, lat: 38.4, lon: -96.8, region: plains}
+  KY: {weight: 9, tilt: 0.0, lat: 37.8, lon: -85.6, region: midwest}
+  LA: {weight: 31, tilt: 0.1, lat: 30.8, lon: -91.4, region: southwest}
+  ME: {weight: 1, tilt: -0.05, lat: 44.2, lon: -69.9, region: northeast}
+  MD: {weight: 23, tilt: 0.06, lat: 39.1, lon: -76.8, region: mid-atlantic}
+  MA: {weight: 7, tilt: 0.0, lat: 42.3, lon: -71.4, region: northeast}
+  MI: {weight: 24, tilt: 0.03, lat: 42.9, lon: -84.2, region: midwest}
+  MN: {weight: 9, tilt: -0.03, lat: 45.2, lon: -93.6, region: midwest}
+  MS: {weight: 25, tilt: 0.08, lat: 32.6, lon: -89.6, region: southeast}
+  MO: {weight: 16, tilt: 0.0, lat: 38.4, lon: -92.2, region: midwest}
+  MT: {weight: 2, tilt: -0.05, lat: 46.6, lon: -111.1, region: mountain}
+  NE: {weight: 7, tilt: -0.03, lat: 41.1, lon: -97.4, region: plains}
+  NV: {weight: 9, tilt: 0.0, lat: 36.4, lon: -115.4, region: mountain}
+  NH: {weight: 1, tilt: -0.05, lat: 43.0, lon: -71.5, region: northeast}
+  NJ: {weight: 23, tilt: 0.05, lat: 40.4, lon: -74.4, region: mid-atlantic}
+  NM: {weight: 3, tilt: -0.05, lat: 34.9, lon: -106.4, region: southwest}
+  NY: {weight: 10, tilt: 0.0, lat: 41.6, lon: -74.6, region: northeast}
+  NC: {weight: 31, tilt: 0.06, lat: 35.5, lon: -79.8, region: southeast}
+  ND: {weight: 2, tilt: -0.05, lat: 47.4, lon: -98.9, region: plains}
+  OH: {weight: 45, tilt: 0.08, lat: 40.5, lon: -82.7, region: midwest}
+  OK: {weight: 13, tilt: 0.03, lat: 35.6, lon: -96.9, region: southwest}
+  OR: {weight: 6, tilt: 0.0, lat: 44.7, lon: -122.6, region: pacific}
+  PA: {weight: 26, tilt: 0.03, lat: 40.5, lon: -77.0, region: mid-atlantic}
+  RI: {weight: 1, tilt: -0.05, lat: 41.8, lon: -71.4, region: northeast}
+  SC: {weight: 19, tilt: 0.08, lat: 34.0, lon: -81.0, region: southeast}
+  SD: {weight: 2, tilt: -0.05, lat: 44.0, lon: -98.7, region: plains}
+  TN: {weight: 22, tilt: 0.06, lat: 35.8, lon: -86.4, region: southeast}
+  TX: {weight: 124, tilt: 0.15, lat: 30.9, lon: -97.4, region: southwest}
+  UT: {weight: 13, tilt: 0.0, lat: 40.5, lon: -111.8, region: mountain}
+  VT: {weight: 1, tilt: -0.05, lat: 44.1, lon: -72.8, region: northeast}
+  VA: {weight: 25, tilt: 0.05, lat: 37.9, lon: -77.6, region: mid-atlantic}
+  WA: {weight: 11, tilt: 0.0, lat: 47.3, lon: -121.6, region: pacific}
+  WV: {weight: 4, tilt: -0.03, lat: 38.8, lon: -80.8, region: mid-atlantic}
+  WI: {weight: 9, tilt: -0.03, lat: 43.7, lon: -89.0, region: midwest}
+  WY: {weight: 1, tilt: -0.05, lat: 42.6, lon: -107.2, region: mountain}

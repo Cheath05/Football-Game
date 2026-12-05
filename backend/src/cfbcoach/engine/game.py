@@ -20,6 +20,7 @@ A command that doesn't fit the next snap when it comes (a play call before a kic
 """
 
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from typing import Any
 
 from cfbcoach.core.rng import derive_random
@@ -66,7 +67,7 @@ from cfbcoach.engine.coordinator import (
     wants_timeout,
 )
 from cfbcoach.engine.injuries import hurt, injure
-from cfbcoach.engine.inputs import GameSetup
+from cfbcoach.engine.inputs import GamePlan, GameSetup
 from cfbcoach.engine.lineup import CompositeSpec, Man, Roster
 from cfbcoach.engine.matchup import set_cap
 from cfbcoach.engine.report import (
@@ -141,8 +142,11 @@ from cfbcoach.engine.state import (
     Result,
     Snap,
 )
+from cfbcoach.engine.trace import Trace
 
-COMMANDS = ("offense", "defense", "fourth", "try", "kickoff", "timeout")
+COMMANDS = ("offense", "defense", "fourth", "try", "kickoff", "timeout", "gameplan")
+PLAN_SLIDERS = ("run_pass", "tempo", "deep_shots", "blitz_rate", "shell", "man_zone", "press",
+                "fourth_down", "two_point")
 assert CALL_DRAWS == 19, "Game._uniforms writes out the call stream's draws: update it too"
 MAX_SNAPS = 1500  # far more than any game: a bug guard, never reached
 _SPECIAL_PLAY = {"kneel": "kneel", "spike": "spike", "hail": "hail-mary"}
@@ -212,6 +216,9 @@ class Game:
                               4 * r.play_clock)
         self._u: list[float] | None = None
         self._last: Play | None = None
+        # A watched game records each snap for the choreographer (engine/trace.py): no draws.
+        self.tracing = False
+        self.trace: Trace | None = None
 
     # --- The public API ------------------------------------------------------------------------
 
@@ -255,8 +262,11 @@ class Game:
         """A user's command for the next snap (see the module's docstring). ``ValueError`` for
         one that names nothing the game knows, or a timeout a team hasn't got."""
         cmd = self._check(command)
-        self.pending.append(cmd)
         self.commands.append((self.snaps, cmd))
+        if cmd["type"] == "gameplan":  # from now on: the next snap's calls already use it
+            self._gameplan(cmd)
+            return
+        self.pending.append(cmd)
 
     def next_decision(self) -> dict[str, Any]:
         """What the next snap decides, the AI's suggestion and its top-3 alternatives. Costs no
@@ -329,6 +339,7 @@ class Game:
             raise RuntimeError(f"{self.setup.key}: {MAX_SNAPS} snaps and still going")
         u = self._uniforms()
         self._last = None
+        self.trace = None
         while st.phase != END:
             if st.phase in (SCRIMMAGE, KICKOFF) and not st.ot and st.clock <= 0 \
                     and not st.untimed:
@@ -385,6 +396,23 @@ class Game:
             if all(out[f] is None for f in ("front", "coverage", "blitz")):
                 raise ValueError("a defensive call needs a front, a coverage or a blitz")
             return out
+        if kind == "gameplan":
+            team = command.get("team")
+            if team not in SIDES:
+                raise ValueError(f"a game plan is home's or away's, not {team!r}")
+            unknown = sorted(set(command) - {"type", "team", *PLAN_SLIDERS})
+            if unknown:
+                raise ValueError(f"unknown game-plan sliders {unknown}")
+            plan: dict[str, Any] = {"type": kind, "team": team}
+            for name in PLAN_SLIDERS:
+                if name in command:
+                    value = command[name]
+                    if value is not None and (isinstance(value, bool) or not isinstance(
+                            value, int) or not 0 <= value <= 100):
+                        raise ValueError(f"{name} is 0-100 (or null: the playbook's), "
+                                         f"not {value!r}")
+                    plan[name] = value
+            return plan
         if kind == "timeout":
             team = command.get("team")
             if team not in SIDES:
@@ -398,6 +426,21 @@ class Game:
         if choice not in choices:
             raise ValueError(f"a {kind} choice is one of {choices}, not {choice!r}")
         return {"type": kind, "choice": choice}
+
+    def plan_of(self, side: int) -> dict[str, int]:
+        """``side``'s game plan as it stands: every slider's value."""
+        return {k: int(getattr(self.plans[side], k)) for k in PLAN_SLIDERS}
+
+    def _gameplan(self, cmd: Mapping[str, Any]) -> None:
+        """A new game plan for one side: the sliders given (null: the playbook's own)."""
+        side = SIDES.index(cmd["team"])
+        team = self.setup.home if side == 0 else self.setup.away
+        defaults = resolve_plan(self.fb, replace(team, plan=GamePlan()))
+        changes = {k: (getattr(defaults, k) if v is None else v)
+                   for k, v in cmd.items() if k in PLAN_SLIDERS}
+        plan = replace(self.plans[side], **changes)
+        self.plans = (plan, self.plans[1]) if side == 0 else (self.plans[0], plan)
+        self.callers[side].set_plan(self.fb, plan)
 
     def _take(self, kind: str) -> dict[str, Any] | None:
         """The latest pending command of ``kind`` for this snap, if any (used up: a command
@@ -650,9 +693,13 @@ class Game:
             p.drive = drive.n
             p.down, p.distance = st.down, st.distance
             p.call = names
+            if self.tracing:
+                self.trace = Trace("presnap", side, st.yardline, self.rosters, s, foul=foul)
             self._penalty(p, foul, s)
             return
         res = self._resolve(s)
+        if self.tracing:
+            self.trace = Trace("down", side, st.yardline, self.rosters, s, res)
         observe(fb, self.callers[side], self.callers[dside], play, call, dd)
         p = self._entry(res.kind, side, st.yardline, clock)
         p.drive = drive.n
@@ -674,6 +721,8 @@ class Game:
                 pen.enforce(live, st.yardline, st.down, st.distance, spot)
                 accepted = pen.accept(fb, live, self._result_ep(s, res))
             if accepted and live.penalty is not _GROUNDING:
+                if self.trace is not None:
+                    self.trace.foul = live
                 ran_out = rules.run_clock(self, res.duration, side, between=False)
                 p.kind = "penalty"
                 p.text = self._play_text(s, res) + " " + self._foul_text(live, s, wiped=True)
@@ -1027,6 +1076,9 @@ class Game:
             kick_onside = cmd["choice"] == "onside"
             surprise = kick_onside and surprise
         k = kickoff(self, self.rosters[side], self.rosters[recv], spot, kick_onside, surprise)
+        if self.tracing:
+            self.trace = Trace("onside" if kick_onside else "kickoff", side, spot, self.rosters,
+                               kick=k)
         p = self._entry("onside" if kick_onside else "kickoff", side, spot, st.clock)
         own, other = self.abbr[recv], self.abbr[side]
         kicker = k.kicker.name
@@ -1099,6 +1151,8 @@ class Game:
         drive.plays += 1
         yl = st.yardline
         k = punt(self, self.rosters[side], self.rosters[recv], yl)
+        if self.tracing:
+            self.trace = Trace("punt", side, yl, self.rosters, kick=k)
         p = self._entry("punt", side, yl, st.clock)
         p.drive = drive.n
         p.tags.append("punt")
@@ -1189,6 +1243,8 @@ class Game:
         drive.plays += 1
         yl = st.yardline
         k = field_goal(self, self.rosters[side], yl)
+        if self.tracing:
+            self.trace = Trace("fg", side, yl, self.rosters, kick=k)
         p = self._entry("fg", side, yl, st.clock)
         p.drive = drive.n
         p.ids = [k.kicker.id]
@@ -1239,6 +1295,8 @@ class Game:
         score = self.pending_score
         if not two:
             k = extra_point(self, self.rosters[side])
+            if self.tracing:
+                self.trace = Trace("xp", side, st.yardline, self.rosters, kick=k)
             p = self._entry("xp", side, st.yardline, st.clock)
             p.drive = drive_n
             p.ids = [k.kicker.id]
@@ -1272,6 +1330,8 @@ class Game:
         st.down, st.distance = 1, 100 - st.yardline
         s = self._prepare(play, formation, call, mode, u)
         res = self._resolve(s)
+        if self.tracing:
+            self.trace = Trace("down", side, st.yardline, self.rosters, s, res)
         p = self._entry("two_point", side, st.yardline, st.clock)
         p.drive = drive_n
         p.call = (formation.name, play.name, call.front.name, call.coverage.name,

@@ -2,7 +2,9 @@
 """Command-line tools: `uv run cfbcoach --help`."""
 
 import argparse
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from cfbcoach import __version__
 from cfbcoach.api.session import default_base_world
@@ -105,6 +107,71 @@ def _play_game(args: argparse.Namespace) -> int:
     return 0
 
 
+# What --find looks for: a play's kind and tags.
+FINDS: dict[str, Callable[[Any], bool]] = {
+    "run": lambda p: p.kind == "run" and "penalty" not in p.tags,
+    "pass": lambda p: p.kind == "pass" and "turnover" not in p.tags and "incomplete" not in p.text,
+    "incomplete": lambda p: p.kind == "pass" and "incomplete" in p.text,
+    "sack": lambda p: p.kind == "sack",
+    "scramble": lambda p: p.kind == "scramble",
+    "interception": lambda p: p.kind == "pass" and "intercepted" in p.text,
+    "punt-return": lambda p: p.kind == "punt" and "returned by" in p.text,
+    "punt": lambda p: p.kind == "punt",
+    "kickoff": lambda p: p.kind == "kickoff" and "returned by" in p.text,
+    "fg": lambda p: p.kind == "fg",
+    "td": lambda p: "td" in p.tags and p.kind in ("run", "pass") and p.yards >= 30,
+    "penalty": lambda p: p.kind == "penalty",
+    "two-point": lambda p: p.kind == "two_point",
+}
+
+
+def _render_play(args: argparse.Namespace) -> int:
+    from cfbcoach.api.session import open_read_only
+    from cfbcoach.core.paths import data_dir
+    from cfbcoach.engine import Game, exhibition_setup
+    from cfbcoach.engine.choreo import choreograph, next_ball_x
+    from cfbcoach.engine.choreo.render import page
+
+    path = _world(args)
+    if path is None:
+        return 1
+    engine = open_read_only(path)
+    try:
+        with engine.connect() as conn:
+            setup = exhibition_setup(conn, args.home, args.away, seed=args.seed,
+                                     neutral=args.neutral)
+    except ValueError as exc:
+        print(f"error: {exc}")
+        return 1
+    finally:
+        engine.dispose()
+    game = Game(setup)
+    game.tracing = True
+    wanted = FINDS.get(args.find) if args.find else None
+    if args.find and wanted is None:
+        print(f"error: --find is one of {', '.join(FINDS)}")
+        return 1
+    ball_x = None
+    while not game.done:
+        side = game.state.offense
+        play = game.snap()
+        anim = choreograph(game.trace, play, seed=setup.seed, key=setup.key,
+                           snap_no=game.snaps, ball_x=ball_x)
+        if game.snaps >= args.snap and anim is not None and (wanted is None or wanted(play)):
+            out = data_dir() / "reports" / "plays"
+            out.mkdir(parents=True, exist_ok=True)
+            name = f"{setup.key.replace('@', '-at-')}-seed{setup.seed}-snap{game.snaps}.html"
+            title = f"{setup.away.abbr} at {setup.home.abbr}, seed {setup.seed}, snap {game.snaps}"
+            (out / name).write_text(page(anim, play.to_json(), title), encoding="utf-8")
+            print(f"snap {game.snaps}: {play.text}\nwrote {out / name}")
+            return 0
+        ball_x = next_ball_x(anim) if game.state.offense == side and play.kind in (
+            "run", "pass", "sack", "scramble", "penalty") else None
+    print(f"the game ended before snap {args.snap}" + (f" with no {args.find}" if args.find
+                                                       else ""))
+    return 1
+
+
 def _bench(args: argparse.Namespace) -> int:
     from cfbcoach.calibration.batch import bench
 
@@ -202,6 +269,18 @@ def main(argv: list[str] | None = None) -> int:
     game.add_argument("--json", action="store_true", help="print the GameReport JSON")
     game.add_argument("--world", help="the world or save to play in (default: the base world)")
     game.set_defaults(func=_play_game)
+
+    render = sub.add_parser("render-play", help="draw one snap of a game as the live viewer "
+                                                "would (data/reports/plays/<game>-snapN.html)")
+    render.add_argument("--seed", type=int, required=True, help="the game's seed")
+    render.add_argument("--snap", type=int, default=1, help="the snap (1 = the opening kickoff)")
+    render.add_argument("--home", default="ohio-state", help="the home team (default ohio-state)")
+    render.add_argument("--away", default="michigan", help="the away team (default michigan)")
+    render.add_argument("--neutral", action="store_true", help="a neutral site")
+    render.add_argument("--find", help="the first snap from --snap on that is one of: "
+                                       + ", ".join(FINDS))
+    render.add_argument("--world", help="the world to play in (default: the base world)")
+    render.set_defaults(func=_render_play)
 
     bench_cmd = sub.add_parser("bench", help="time the engine: ms per game, µs per snap")
     bench_cmd.add_argument("--games", type=int, default=200, help="games to play (default 200)")

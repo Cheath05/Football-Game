@@ -9,6 +9,7 @@ from pydantic import Field, model_validator
 from cfbcoach.core.paths import config_dir
 from cfbcoach.defs.common import DefModel, Label
 from cfbcoach.defs.loader import load_yaml
+from cfbcoach.domain.positions import POSITION_KEYS
 
 Skill = Literal["play_calling", "development", "recruiting", "discipline"]
 ROLES = ("HC", "OC", "DC", "STC", "QB", "RB", "WR", "TE", "OL", "DL", "LB", "DB", "RC", "SC")
@@ -37,6 +38,8 @@ class CarouselDef(DefModel):
     coordinator_leave_chance: float = Field(ge=0, le=1)
     poach_rating: int
     poach_chance: float = Field(ge=0, le=1)
+    renew_chance: float = Field(ge=0, le=1)
+    pool_retire_age: int
 
 
 class StaffDef(DefModel):
@@ -47,10 +50,13 @@ class StaffDef(DefModel):
     free_agents: int = Field(ge=0)
     age: tuple[int, int]
     contract_years: tuple[int, int]
+    salary_curve: tuple[int, int]  # the role's skill rating paid its range's bottom and top
     budget_margin: float = Field(ge=0)
     development_per_point: float
     strength_per_point: float
     scheme_preference: float
+    vacant_rating: int = Field(ge=0, le=100)
+    user_head_coach: int = Field(ge=0, le=100)
     carousel: CarouselDef
 
     @model_validator(mode="after")
@@ -97,10 +103,33 @@ class MoraleDef(DefModel):
     chemistry_new: int = Field(ge=0, le=100)
 
 
+class DepthDef(DefModel):
+    slots: dict[str, tuple[str, ...]]  # engine position (and KR, PR) -> its starters' slots
+    eligible: dict[str, tuple[str, ...]]  # positions listed without a flag (besides its own)
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        known = (*POSITION_KEYS, "KR", "PR")
+        if tuple(self.slots) != known:
+            raise ValueError(f"depth slots must be {known}, in that order")
+        listed = {p for v in self.eligible.values() for p in v} | set(self.eligible)
+        unknown = sorted(listed - set(POSITION_KEYS))
+        if unknown:
+            raise ValueError(f"depth eligible: unknown positions {unknown}")
+        return self
+
+
+class SchemeFitDef(DefModel):
+    center: float
+    per_sd: float = Field(gt=0)
+
+
 class ManagementDef(DefModel):
     staff: StaffDef
     practice: PracticeDef
     morale: MoraleDef
+    depth: DepthDef
+    scheme_fit: SchemeFitDef
 
 
 def load_management() -> ManagementDef:

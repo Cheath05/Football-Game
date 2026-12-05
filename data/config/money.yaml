@@ -1,0 +1,147 @@
+# Money and the transfer portal (M8). Every amount is in US cents. Program numbers are for the
+# football program, not the whole athletic department.
+#
+# Sources:
+#   [house]  House v. NCAA settlement (approved June 2025). Schools may share revenue with
+#            athletes up to a cap of about $20.5M in 2025-26, rising 4% a year. The 2026-27 figure
+#            ($21.58M) and the 4% rises in years 2 and 3 are from docs/PLAN.md's NCAA rules.
+#   [cfp]    CFP revenue distribution for the 12-team era (ESPN, 2024): $4M to a team's
+#            conference for each round it plays, plus $2M for a team that meets academic
+#            standards. Here it goes straight to the team. The 24-team era is assumed to pay the same.
+#   [bowls]  Bowl payouts mostly run $1M-$6M, and conferences pool them. The flat figure below
+#            is an assumption.
+#   [tv]     Media rights per school for 2024-26: SEC and Big Ten about $50M-$70M, ACC and Big 12
+#            about $30M-$45M, Group of Six about $1M-$5M (Sportico and ESPN reporting).
+#            Football's share is taken as the tier's figure below.
+#   [portal] On3/247Sports portal trackers: about 3,000 FBS scholarship players entered across
+#            the 2024-25 windows, roughly 12-15% of FBS rosters.
+#   Everything else is a tuning assumption, made to keep programs' books plausible.
+
+revenue_share:
+  # The cap for a season (its academic year). Seasons after the last listed hold flat. [house]
+  caps: {2026: 2158000000, 2027: 2244320000, 2028: 2334093000}
+  # How much of the cap an AI program spends: from `low` at prestige 0 to `high` at 100.
+  spend: {low: 0.30, high: 1.00}
+  # What a player is worth a year: his position's value at overall `pivot`, doubling every
+  # `double_every` points, and nothing below `floor_overall`.
+  pivot: 75
+  double_every: 6
+  floor_overall: 55
+  position_value:   # cents a year at the pivot overall
+    QB: 60000000
+    RB: 15000000
+    FB: 3000000
+    WR: 18000000
+    TE: 10000000
+    OT: 20000000
+    OG: 10000000
+    C: 9000000
+    EDGE: 20000000
+    DT: 14000000
+    LB: 11000000
+    CB: 16000000
+    S: 11000000
+    K: 3000000
+    P: 2000000
+    LS: 1000000
+  stars: 5000000       # players worth at least this ($50k) care about pay
+  underpaid: 0.8       # below this share of his worth, a player is underpaid
+  morale_per_week: 1.5 # morale lost a week by an underpaid player, at nothing paid
+
+nil:
+  # The program's NIL collective for a season: base + per_prestige x prestige
+  # + per_seat x stadium seats.
+  base: 50000000
+  per_prestige: 12000000
+  per_seat: 20000
+  # Each season it moves with results: win_pct x (wins% - 0.5), plus titles, then back toward
+  # its prestige level by `regression`.
+  win_pct: 0.30
+  conference_title: 0.08
+  playoff: 0.10
+  national_title: 0.20
+  regression: 0.25
+
+revenue:
+  tv: {P4: 4500000000, G6: 600000000, IND: 2500000000}   # a year, by tier [tv]
+  tickets:             # a home game: seats x fill x price
+    price_base: 2500   # $25
+    price_per_prestige: 70
+    fill_base: 0.45
+    fill_per_prestige: 0.005
+    fill_per_win_pct: 0.25  # (win% - 0.5) so far this season
+    stadium_level: 0.01     # fill per stadium facility level above 5
+  donors: {base: 100000000, per_prestige: 25000000, win_pct: 0.5}   # a year; win_pct x (last season's wins% - 0.5) share
+  support: {P4: 0, G6: 1200000000, IND: 0}   # institutional support a year, by tier (no operations share)
+  cfp_per_round: 400000000   # every playoff game a team plays [cfp]
+  bowl: 150000000            # a bowl appearance outside the playoff [bowls]
+  opening_reserve_per_prestige: 20000000   # a new career's reserves
+
+costs:
+  facility_upkeep: 20000000   # a facility level, a year
+  recruiting: {base: 50000000, per_prestige: 15000000}   # recruiting travel a year
+  # Operations and the rest of the athletic department (travel, equipment, medical, support
+  # staff, other sports): a share of the money football earns (all but institutional support)
+  operations: 0.45
+
+budget:
+  # The athletic director's yearly budget (what the program may spend), by prestige, and what
+  # he expects (M9's hot seat reads it): wins = base + per_prestige x prestige.
+  base: 1500000000
+  per_prestige: 120000000
+  expected_wins: {base: 3.5, per_prestige: 0.07}
+  goals:   # the goal for programs at or above each prestige (highest first)
+    - {prestige: 85, goal: playoff}
+    - {prestige: 65, goal: conference title contender}
+    - {prestige: 40, goal: bowl game}
+    - {prestige: 0, goal: improvement}
+
+facilities:
+  kinds:
+    stadium: {name: Stadium, cost: 1500000000, months: 10}
+    training: {name: Training center, cost: 600000000, months: 6}
+    academic: {name: Academic center, cost: 300000000, months: 5}
+    recruiting: {name: Recruiting lounge, cost: 250000000, months: 4}
+    weight_room: {name: Weight room, cost: 350000000, months: 4}
+  # An upgrade to level n costs cost x n / 5. A new career's levels: base + per_prestige x
+  # prestige, with sd noise, 1-10.
+  start: {base: 2.0, per_prestige: 0.07, sd: 0.8}
+  development_per_level: 0.02   # training and weight room above 5 (their mean), on growth
+  ai_upgrade_reserve: 2.0       # an AI program upgrades its weakest facility when its reserves
+                                # cover this many times the cost (one a season)
+
+portal:
+  # Who enters: a chance per player with eligibility left, from these parts (added up, then
+  # clamped to [0, max]). [portal]
+  base: 0.05
+  max: 0.85
+  morale: 0.012          # per morale point below 60
+  buried: 0.20           # a backup who'd start at an average program
+  buried_margin: 2       # ...his overall at least this far above the league's starters' level
+  backup: 0.05           # any other backup
+  starter: -0.03
+  coach_left: 0.08       # his head coach left or was fired this season
+  graduate: 0.08         # in his 4th year or later, with a season left
+  underpaid: 0.15        # x how far below his worth he's paid (0-1)
+  retention_role: -0.25  # a promised starting role
+  retention_money: 0.6   # x how far the retention offer lifts him toward his worth (0-1)
+  at_risk: 0.12          # the user sees players at or above this chance
+  # Each entrant decides this many days after the window opens.
+  decide_days: [3, 30]
+  round_days: 7          # AI teams bid, and players decide, every this many days from opening
+  rounds: 5
+  # AI bidding: a team bids on an entrant who'd be among its top `depth` at his position next
+  # season, up to `max_bids` a round, the best programs first. The offer's worth is his worth x
+  # (offer_base + offer_per_prestige x prestige) x a draw of +/- offer_spread.
+  depth: 3
+  max_bids: 4
+  bidders: 6             # at most this many programs bid on one player
+  offer_base: 0.6
+  offer_per_prestige: 0.007
+  offer_spread: 0.15
+  nil_share: 0.4         # of an AI offer, the NIL part (one-off, from the collective)
+  # Choosing: score = money x log2(offer / worth) + role + prestige x p/100 - distance x
+  # miles/1000 + fit x (fit - 50)/50 + a draw of sd.
+  choose: {money: 1.0, starter: 0.8, rotation: 0.3, prestige: 1.2, distance: 0.25, fit: 0.3,
+           sd: 0.35}
+  roster_max: 105

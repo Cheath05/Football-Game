@@ -12,10 +12,12 @@ from contextlib import contextmanager
 from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import Connection, select
 
 from cfbcoach.api.routes import CareerOut, Session
-from cfbcoach.career import history, queries
+from cfbcoach.api.session import CareerSession as SessionType
+from cfbcoach.career import depth, history, practice, queries, scheme, staff
 from cfbcoach.career.loop import advance
 from cfbcoach.career.meta import (
     CareerError,
@@ -25,8 +27,13 @@ from cfbcoach.career.meta import (
     read_career,
     write_career,
 )
-from cfbcoach.career.new import openings
+from cfbcoach.career.new import ensure_management, openings
+from cfbcoach.career.news import NewsDesk
+from cfbcoach.career.sim import Simulator, default_sim
+from cfbcoach.career.teams import TeamRow, load_teams_info
 from cfbcoach.persistence.database import read_meta
+from cfbcoach.persistence.schema import staff as staff_table
+from cfbcoach.persistence.schema import team as team_table
 
 router = APIRouter(prefix="/api")
 SEED_LIMIT = 2**53  # a seed JavaScript can hold exactly
@@ -396,7 +403,10 @@ def game_report(game_id: int, session: Session) -> dict[str, Any]:
     """The game's report (docs/ENGINE.md, GameReport): the stored one for the user's games,
     otherwise rebuilt from the box scores with no plays, drives or scoring."""
     with session.read() as conn, _answers():
-        return queries.game_report(conn, game_id)
+        report = queries.game_report(conn, game_id)
+    # The setup kept to watch it again (POST /api/live {replay}) stays on the server.
+    report["watchable"] = report.pop("live_setup", None) is not None
+    return report
 
 
 @router.get("/postseason")
@@ -433,3 +443,303 @@ def put_settings(body: SettingsIn, session: Session) -> SettingsOut:
         settings = CareerSettings(cfp_format=body.cfp_format)
         write_career(conn, meta.model_copy(update={"settings": settings}))
     return SettingsOut(cfp_format=body.cfp_format)
+
+
+# --- Management (M6): depth chart, scheme, staff, practice --------------------------------------
+
+
+class DepthPlayer(BaseModel):
+    id: int
+    first_name: str
+    last_name: str
+    position: str  # his own
+    jersey: int | None
+    overall: int
+    depth: int  # where the user listed him, 1 = first
+    slot: str | None  # the starting slot he plays ("X", "MIKE"); null: a backup, or hurt
+    out_of_position: bool
+    injury: str | None
+    injury_weeks: int
+    season_ending: bool
+
+
+class DepthPosition(BaseModel):
+    position: str  # an engine position, or KR / PR
+    slots: list[str]  # its starters' slots, in order
+    size: int  # how many the chart holds
+    players: list[DepthPlayer]  # as they will play: the healthy in order, then the injured
+
+
+class OutOfPosition(BaseModel):
+    position: str
+    player: int
+    plays: str
+
+
+class DepthChartOut(BaseModel):
+    stored: bool
+    positions: list[DepthPosition]
+    flags: list[OutOfPosition] = []
+
+
+class DepthChartIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    chart: dict[str, list[int]]  # the positions to change: ids, first on the chart first
+
+
+class GamePlanIO(BaseModel):
+    """engine.inputs.GamePlan's sliders, 0-100; null takes the playbook's default."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    run_pass: int | None = Field(None, ge=0, le=100)
+    tempo: int | None = Field(None, ge=0, le=100)
+    deep_shots: int | None = Field(None, ge=0, le=100)
+    blitz_rate: int | None = Field(None, ge=0, le=100)
+    shell: int | None = Field(None, ge=0, le=100)
+    man_zone: int | None = Field(None, ge=0, le=100)
+    press: int | None = Field(None, ge=0, le=100)
+    fourth_down: int | None = Field(None, ge=0, le=100)
+    two_point: int | None = Field(None, ge=0, le=100)
+
+
+class CoordinatorBrief(BaseModel):
+    name: str
+    prefers: str | None  # his favourite playbook
+
+
+class Playbook(BaseModel):
+    key: str
+    name: str
+    summary: str
+
+
+class SchemeOut(BaseModel):
+    offense: str
+    defense: str
+    plan: GamePlanIO
+    fit: dict[str, dict[str, float]]  # "offense"/"defense" -> playbook -> roster fit (z-score)
+    coordinators: dict[str, CoordinatorBrief | None]  # "offense" (OC), "defense" (DC)
+    catalog: dict[str, list[Playbook]]
+
+
+class SchemeIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    offense: str | None = None
+    defense: str | None = None
+    plan: GamePlanIO | None = None  # only the sliders sent change; null resets one
+
+
+class Coach(BaseModel):
+    id: int
+    first_name: str
+    last_name: str
+    role: str  # HC, OC, DC, STC, QB, RB, WR, TE, OL, DL, LB, DB, RC, SC
+    role_name: str
+    is_user: bool
+    team: str | None
+    play_calling: int
+    development: int
+    recruiting: int
+    discipline: int
+    skill: str  # the rating his role is about
+    offense: str | None  # favourite playbooks
+    defense: str | None
+    age: int
+    salary: int  # US cents a year
+    contract_years: int
+
+
+class StaffJob(BaseModel):
+    role: str
+    role_name: str
+    coach: Coach | None  # null: an opening
+
+
+class StaffOut(BaseModel):
+    budget: int  # US cents a year, for the assistants
+    payroll: int
+    room: int
+    coaches: list[StaffJob]
+
+
+class CandidatesOut(BaseModel):
+    role: str
+    candidates: list[Coach]  # free agents, best first
+
+
+class CoachEvent(BaseModel):
+    season: int
+    team: str | None
+    role: str
+    event: str  # coached, hired, fired, poached, replaced, left, retired
+    note: str | None
+
+
+class CoachOut(BaseModel):
+    coach: Coach
+    history: list[CoachEvent]
+
+
+class StaffMove(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    staff_id: int
+
+
+class PracticeOption(BaseModel):
+    key: str
+    name: str
+    oc: int
+    dc: int
+    st: int
+    development: float
+    injury: float
+    recovery: float
+
+
+class PracticeOut(BaseModel):
+    focus: str
+    options: list[PracticeOption]
+
+
+class PracticeIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    focus: str
+
+
+def _managed(session: SessionType) -> None:
+    """A career saved before M6 gets its staffs and depth chart first."""
+    with session.write() as conn, _answers():
+        ensure_management(conn, read_career(conn), _sim(session))
+
+
+def _sim(session: SessionType) -> Simulator:
+    return session.sim or default_sim()
+
+
+def _user(conn: Connection) -> tuple[CareerMeta, TeamRow]:
+    meta = read_career(conn)
+    return meta, load_teams_info(conn, meta.season).by_key[meta.team]
+
+
+@router.get("/depth-chart")
+def get_depth_chart(session: Session) -> DepthChartOut:
+    """The user's depth chart."""
+    _managed(session)
+    with session.read() as conn, _answers():
+        _, user = _user(conn)
+        return DepthChartOut.model_validate(depth.depth_view(conn, user.id))
+
+
+@router.put("/depth-chart")
+def put_depth_chart(body: DepthChartIn, session: Session) -> DepthChartOut:
+    """Change positions of the user's chart (422 lists what's wrong; out-of-position players are
+    allowed and flagged)."""
+    _managed(session)
+    with session.write() as conn, _answers():
+        _, user = _user(conn)
+        flags = depth.validate(conn, user.id, body.chart)
+        depth.write_depth(conn, user.id, body.chart)
+        view = depth.depth_view(conn, user.id)
+    return DepthChartOut.model_validate({**view, "flags": flags})
+
+
+@router.post("/depth-chart/auto")
+def auto_depth_chart(session: Session) -> DepthChartOut:
+    """Reset the user's chart to the engine's own ordering."""
+    _managed(session)
+    with session.write() as conn, _answers():
+        meta, user = _user(conn)
+        depth.fill_depth(conn, _sim(session), user.key, season=meta.season)
+        return DepthChartOut.model_validate(depth.depth_view(conn, user.id))
+
+
+@router.get("/scheme")
+def get_scheme(session: Session) -> SchemeOut:
+    """The user's playbooks, game plan, roster fit and coordinators' favourites."""
+    _managed(session)
+    with session.read() as conn, _answers():
+        meta, user = _user(conn)
+        return SchemeOut.model_validate(scheme.read_scheme(conn, meta, user, _sim(session)))
+
+
+@router.put("/scheme")
+def put_scheme(body: SchemeIn, session: Session) -> SchemeOut:
+    with session.write() as conn, _answers():
+        meta, user = _user(conn)
+        plan = None if body.plan is None else body.plan.model_dump(exclude_unset=True)
+        scheme.set_scheme(conn, user.id, offense=body.offense, defense=body.defense, plan=plan)
+        return SchemeOut.model_validate(scheme.read_scheme(conn, meta, user, _sim(session)))
+
+
+@router.get("/staff")
+def get_staff(session: Session) -> StaffOut:
+    """The user's staff, budget and room."""
+    _managed(session)
+    with session.read() as conn, _answers():
+        _, user = _user(conn)
+        return StaffOut.model_validate(staff.team_staff(conn, user.id))
+
+
+@router.get("/staff/candidates")
+def staff_candidates(role: str, session: Session) -> CandidatesOut:
+    """Free agents for a role, best first."""
+    _managed(session)
+    with session.read() as conn, _answers():
+        return CandidatesOut(role=role, candidates=[Coach.model_validate(c)
+                                                    for c in staff.candidates(conn, role)])
+
+
+@router.get("/staff/{staff_id}")
+def get_coach(staff_id: int, session: Session) -> CoachOut:
+    with session.read() as conn, _answers():
+        row = conn.execute(select(staff_table).where(staff_table.c.id == staff_id)).first()
+        if row is None:
+            raise HTTPException(404, f"no coach {staff_id}")
+        key = None if row.team_id is None else conn.execute(
+            select(team_table.c.key).where(team_table.c.id == row.team_id)).scalar()
+        return CoachOut(coach=Coach.model_validate(staff.coach_out(row, team_key=key)),
+                        history=[CoachEvent.model_validate(e)
+                                 for e in staff.history_of(conn, staff_id)])
+
+
+@router.post("/staff/hire")
+def hire_coach(body: StaffMove, session: Session) -> StaffOut:
+    """Hire a free agent into the open job for his role (422: no opening, or over budget)."""
+    _managed(session)
+    with session.write() as conn, _answers():
+        meta, user = _user(conn)
+        teams = load_teams_info(conn, meta.season)
+        staff.hire(conn, meta, body.staff_id, NewsDesk(conn, meta.season), teams)
+        return StaffOut.model_validate(staff.team_staff(conn, user.id))
+
+
+@router.post("/staff/fire")
+def fire_coach(body: StaffMove, session: Session) -> StaffOut:
+    _managed(session)
+    with session.write() as conn, _answers():
+        meta, user = _user(conn)
+        teams = load_teams_info(conn, meta.season)
+        staff.fire(conn, meta, body.staff_id, NewsDesk(conn, meta.season), teams)
+        return StaffOut.model_validate(staff.team_staff(conn, user.id))
+
+
+@router.get("/practice")
+def get_practice(session: Session) -> PracticeOut:
+    _managed(session)
+    with session.read() as conn, _answers():
+        _, user = _user(conn)
+        return PracticeOut.model_validate(practice.practice_view(conn, user.id))
+
+
+@router.put("/practice")
+def put_practice(body: PracticeIn, session: Session) -> PracticeOut:
+    _managed(session)
+    with session.write() as conn, _answers():
+        _, user = _user(conn)
+        practice.set_focus(conn, user.id, body.focus)
+        return PracticeOut.model_validate(practice.practice_view(conn, user.id))

@@ -53,7 +53,7 @@ if (real) {
 const F = {}
 for (const name of ['career-meta', 'openings', 'dashboard-0', 'dashboard-1', 'dashboard-2', 'advance-1', 'advance-2', 'schedule-0', 'schedule-2',
   'scoreboard-0', 'scoreboard-1', 'scoreboard-2', 'standings-0', 'standings-2', 'rankings-ap', 'rankings-coaches', 'rankings-cfp',
-  'game-101', 'game-201', 'settings']) {
+  'game-101', 'game-201', 'settings', 'practice']) {
   F[name] = await fixture(`career/${name}.json`)
 }
 const playbooks = await fixture('playbooks.json')
@@ -80,11 +80,11 @@ if (errors.length) process.exit(1)
 /** The career's API from the fixtures, with its own state: no career until one is started, then each
  * Continue moves it on (preseason → Week 0 → Week 1 played). */
 async function standIn(page, requests) {
-  const state = { career: null, step: 0, settings: { ...F.settings } }
+  const state = { career: null, step: 0, settings: { ...F.settings }, practice: F.practice.focus }
   const json = (route, body, status = 200) => route.fulfill({ status, json: body })
   const careerMeta = () => ({ ...F['career-meta'], ...F[`dashboard-${state.step}`].career, coach: state.career.coach, settings: state.settings })
   await page.route(
-    (url) => url.pathname.startsWith('/api/') && !/^\/api\/(health|game|world|conferences|teams|players)(\/|$)/.test(url.pathname),
+    (url) => url.pathname.startsWith('/api/') && !/^\/api\/(health|game|world|conferences|players)(\/|$)|^\/api\/teams\/[^/]+$/.test(url.pathname),
     async (route) => {
       const request = route.request()
       const url = new URL(request.url())
@@ -135,10 +135,18 @@ async function standIn(page, requests) {
       }
       const game = /^\/games\/(\d+)$/.exec(p)
       if (game) return F[`game-${game[1]}`] ? json(route, F[`game-${game[1]}`]) : json(route, { detail: `no game ${game[1]}` }, 404)
+      const seasons = /^\/teams\/([^/]+)\/seasons$/.exec(p)
+      if (seasons) return json(route, { team: F['schedule-0'].team, seasons: [] }) // nothing finished in the first season
       if (p === '/settings' && method === 'GET') return json(route, state.settings)
       if (p === '/settings' && method === 'PUT') {
         state.settings = { ...state.settings, ...request.postDataJSON() }
         return json(route, state.settings)
+      }
+      // M6: Home shows the week's practice focus.
+      if (p === '/practice' && method === 'GET') return json(route, { ...F.practice, focus: state.practice })
+      if (p === '/practice' && method === 'PUT') {
+        state.practice = request.postDataJSON().focus
+        return json(route, { ...F.practice, focus: state.practice })
       }
       return json(route, { detail: `the stand-in has no ${method} ${p}` }, 404)
     },

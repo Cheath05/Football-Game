@@ -55,9 +55,11 @@ test-server:
 
 # Browser checks against a throwaway server (start one with `just test-server`); they refuse :8400.
 # The exhibition and career checks answer the game's API from e2e/fixtures; give them --real
-# (`node e2e/career.mjs URL --real`) to have the server play.
+# (`node e2e/career.mjs URL --real`) to have the server play. postseason.mjs always plays a real season
+# (it needs an empty server, so it runs after the stand-in checks); management.mjs then changes that
+# career's playbook, depth chart, practice and staff.
 e2e url="http://127.0.0.1:8465":
-    cd {{frontend}} && node e2e/smoke.mjs {{url}} && node e2e/phone.mjs {{url}} && node e2e/exhibition.mjs {{url}} && node e2e/career.mjs {{url}} && node e2e/live.mjs {{url}}
+    cd {{frontend}} && node e2e/smoke.mjs {{url}} && node e2e/phone.mjs {{url}} && node e2e/exhibition.mjs {{url}} && node e2e/career.mjs {{url}} && node e2e/live.mjs {{url}} && node e2e/postseason.mjs {{url}} --real && node e2e/management.mjs {{url}} --real
 
 # iOS app (see ios/README.md).
 # Python packages for the phone, copied from footsim's build (same pins, no Rust needed)

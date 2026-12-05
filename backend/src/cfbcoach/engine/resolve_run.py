@@ -111,6 +111,7 @@ def resolve_run(g: "Game", s: Snap, bonus: float = 0.0) -> Result:
             assist = other if other is not tackler else None
         broken = 0
         res.tfl = yards <= -0.5
+        res.contact = yards
     else:
         gain = t.gain
         ybc = gain.base + gain.per * adv + gain.sd * normal(rng)
@@ -118,6 +119,7 @@ def resolve_run(g: "Game", s: Snap, bonus: float = 0.0) -> Result:
             c = t.cutback
             if rnd() < play.cutback * c.chance * math.exp(c.per_10 * edge(carrier.vision, 75.0)):
                 ybc += c.bonus * rnd()
+        res.contact = max(0.0, ybc)
         yards, tackler, assist, broken = run_down(
             rng, tk, carrier, dm, (slots, call.l2, call.l3), 0, max(0.0, ybc), room)
     oob = getattr(t.out_of_bounds, play.scheme, t.out_of_bounds.other)

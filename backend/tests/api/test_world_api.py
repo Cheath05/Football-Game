@@ -304,7 +304,10 @@ def test_a_team_and_its_roster(client: TestClient, world: Path) -> None:
         "id": 1, "first_name": "Gunner", "last_name": "Stockton", "position": "QB",
         "ea_position": "QB", "jersey": 14, "class_year": 3, "class_label": "Jr",
         "redshirted": True, "overall": 90, "height_in": 73, "weight_lb": 214,
-        "home_town": "Tiger", "home_state": "GA", "source": "ea"}
+        "home_town": "Tiger", "home_state": "GA", "source": "ea",
+        # Career state: none in the base world.
+        "morale": None, "injury": None, "injury_weeks": 0, "season_ending": False,
+        "scheme_fit": None}
     # Class by year in the program: enrolled 2026 is a freshman, 2022 a fifth-year, 2021 too.
     assert [(p["id"], p["class_year"], p["class_label"]) for p in roster] == [
         (1, 3, "Jr"), (2, 1, "Fr"), (3, 2, "So"), (4, 4, "Sr"), (5, 5, "5th"), (6, 2, "So"),
@@ -351,7 +354,9 @@ def test_a_player_and_his_ratings(client: TestClient, world: Path) -> None:
                  "colors": ["#ba0c2f", "#000000"]},
         "class_year": 3, "class_label": "Jr", "redshirted": True, "enrolled_season": 2024,
         "last_season": 2028, "seasons_left": 3, "height_in": 73, "weight_lb": 214,
-        "home_town": "Tiger", "home_state": "GA", "overall": 90, "source": "ea"}
+        "home_town": "Tiger", "home_state": "GA", "overall": 90, "source": "ea",
+        "morale": None, "injury": None, "injury_weeks": 0, "season_ending": False,
+        "scheme_fit": None}
     # Hidden until scouting arrives, and EA's own overall and ids stay out of it.
     for hidden in ("potential", "dev_trait", "ea_overall", "ea_id", "key", "status"):
         assert hidden not in data

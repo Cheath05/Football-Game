@@ -2,19 +2,23 @@ import { Card, Skeleton, Stack, Text, Title } from '@mantine/core'
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { useMemo } from 'react'
 
-import { useTeam } from '../api/hooks'
+import { useCareer, useTeam, useTeamSeasons } from '../api/hooks'
 import type { RosterPlayer, TeamDetail } from '../api/types'
 import PageBack from '../components/PageBack'
+import DepthChart from '../components/DepthChart'
 import Segmented from '../components/Segmented'
 import TeamCrest from '../components/TeamCrest'
+import TeamSeasons from '../components/TeamSeasons'
 import { WorldProblem } from '../components/WorldProblem'
 import { useDevice } from '../lib/device'
 import { usePageHeader } from '../lib/pageHeader'
+import { injuryTag, injuryText, moraleColor, moraleWord } from '../lib/management'
 import { count, height, hometown, ratingColor, weight } from '../lib/players'
 import { POSITIONS, UNITS, positionInfo, type Unit } from '../lib/positions'
 import { bannerColors } from '../lib/teamColors'
 
 export type Filter = Unit | 'all'
+export type RosterView = 'players' | 'depth'
 
 // A team: a banner in its colours (who, where it plays), its ratings and, for an FBS team, its
 // roster by position. FCS teams have no stored roster: a lineup is made up when they play an FBS
@@ -28,7 +32,14 @@ export default function TeamPage() {
 }
 
 /** A team's page, here or as the career's own Roster (``own``: no way back, titled Roster). */
-export function TeamView({ teamKey, filter, onFilter, own = false }: { teamKey: string; filter: Filter; onFilter: (f: Filter) => void; own?: boolean }) {
+export function TeamView({ teamKey, filter, onFilter, own = false, view = 'players', onView }: {
+  teamKey: string
+  filter: Filter
+  onFilter: (f: Filter) => void
+  own?: boolean
+  view?: RosterView // the career's own roster: its players, or its depth chart (M6)
+  onView?: (view: RosterView) => void
+}) {
   const team = useTeam(teamKey)
   const t = team.data
   const parent = t?.level === 'FCS' ? '/world?level=fcs' : '/world'
@@ -60,8 +71,9 @@ export function TeamView({ teamKey, filter, onFilter, own = false }: { teamKey: 
           </Stack>
         </Card>
       ) : (
-        <Roster team={t} filter={filter} onFilter={setFilter} />
+        <Roster team={t} filter={filter} onFilter={setFilter} view={own ? view : 'players'} onView={own ? onView : undefined} />
       )}
+      <Seasons teamKey={t.key} />
     </Stack>
   )
 }
@@ -123,7 +135,7 @@ function Ratings({ team }: { team: TeamDetail }) {
   )
 }
 
-function Roster({ team, filter, onFilter }: { team: TeamDetail; filter: Filter; onFilter: (f: Filter) => void }) {
+function Roster({ team, filter, onFilter, view, onView }: { team: TeamDetail; filter: Filter; onFilter: (f: Filter) => void; view: RosterView; onView?: (view: RosterView) => void }) {
   const groups = useMemo(() => {
     const byPosition = new Map<string, RosterPlayer[]>()
     for (const p of team.roster) byPosition.set(p.position, [...(byPosition.get(p.position) ?? []), p])
@@ -132,17 +144,30 @@ function Roster({ team, filter, onFilter }: { team: TeamDetail; filter: Filter; 
   const inUnit = (unit: Unit) => groups.filter((g) => g.info.unit === unit).reduce((n, g) => n + g.players.length, 0)
   const shown = groups.filter((g) => filter === 'all' || g.info.unit === filter)
   const missing = POSITIONS.filter((p) => (filter === 'all' || p.unit === filter) && !team.position_counts[p.key])
+  const career = team.roster.some((p) => p.morale !== null && p.morale !== undefined) // a career's: fit, morale, injuries
 
   return (
     <Stack component="section" gap="sm" aria-labelledby="roster-title">
       <div className="cc-section-head">
         <Title order={3} id="roster-title">
-          Roster
+          {view === 'depth' ? 'Depth chart' : 'Roster'}
         </Title>
         <Text size="sm" c="dimmed">
           {team.roster.length} players
         </Text>
       </div>
+      {onView && (
+        <Segmented
+          label="Roster view"
+          grow
+          options={[
+            { value: 'players' as RosterView, label: 'Players' },
+            { value: 'depth' as RosterView, label: 'Depth chart' },
+          ]}
+          value={view}
+          onChange={onView}
+        />
+      )}
       <Segmented
         label="Show"
         variant="chips"
@@ -151,7 +176,11 @@ function Roster({ team, filter, onFilter }: { team: TeamDetail; filter: Filter; 
         value={filter}
         onChange={onFilter}
       />
-      <div className="cc-roster">
+      {view === 'depth' ? (
+        <DepthChart teamKey={team.key} filter={filter} />
+      ) : (
+        <>
+      <div className="cc-roster" data-career={career || undefined}>
         <div className="cc-roster-row cc-roster-cols" aria-hidden="true">
           <span>#</span>
           <span>Name</span>
@@ -159,6 +188,16 @@ function Roster({ team, filter, onFilter }: { team: TeamDetail; filter: Filter; 
           <span className="cc-wide">Class</span>
           <span className="cc-wide">Size</span>
           <span className="cc-wide">Hometown</span>
+          {career && (
+            <>
+              <span className="cc-wide cc-num-col" title="Scheme fit: how well he suits the team's playbook (0-100)">
+                Fit
+              </span>
+              <span className="cc-wide" title="Morale">
+                Morale
+              </span>
+            </>
+          )}
           <span className="cc-ovr">OVR</span>
         </div>
         {shown.map(({ info, players }) => (
@@ -168,7 +207,7 @@ function Roster({ team, filter, onFilter }: { team: TeamDetail; filter: Filter; 
               <span className="cc-roster-group-count">{players.length}</span>
             </div>
             {players.map((p) => (
-              <RosterRow key={p.id} player={p} />
+              <RosterRow key={p.id} player={p} career={career} />
             ))}
           </div>
         ))}
@@ -182,6 +221,8 @@ function Roster({ team, filter, onFilter }: { team: TeamDetail; filter: Filter; 
         <Text size="xs" c="dimmed">
           No {missing.map((p) => p.plural.toLowerCase()).join(', ')} on the roster.
         </Text>
+      )}
+        </>
       )}
     </Stack>
   )
@@ -203,9 +244,12 @@ function Position({ player: p }: { player: RosterPlayer }) {
   )
 }
 
-function RosterRow({ player: p }: { player: RosterPlayer }) {
+function RosterRow({ player: p, career }: { player: RosterPlayer; career: boolean }) {
   const name = `${p.first_name} ${p.last_name}`
   const town = hometown(p.home_town, p.home_state)
+  const hurt = injuryText(p.injury, p.injury_weeks, p.season_ending)
+  const fit = p.scheme_fit ?? null
+  const morale = p.morale ?? null
   const classText = (
     <>
       {p.class_label}
@@ -221,13 +265,28 @@ function RosterRow({ player: p }: { player: RosterPlayer }) {
       to="/players/$id"
       params={{ id: String(p.id) }}
       className="cc-roster-row"
-      aria-label={`${name}, ${[p.position, eaPosition(p)].filter(Boolean).join(' ')}, ${p.class_label}, overall ${p.overall}`}
+      aria-label={`${name}, ${[p.position, eaPosition(p)].filter(Boolean).join(' ')}, ${p.class_label}, overall ${p.overall}${hurt ? `, ${hurt}` : ''}`}
     >
       <span className="cc-jersey">{p.jersey ?? '–'}</span>
       <span className="cc-roster-name">
-        <span className="cc-roster-player">{name}</span>
+        <span className="cc-roster-player">
+          {name}
+          {p.injury && (
+            <span className="cc-injury" title={hurt ?? undefined}>
+              {' '}
+              {injuryTag(p.injury_weeks, p.season_ending)}
+            </span>
+          )}
+        </span>
         <span className="cc-roster-sub cc-narrow">
           <Position player={p} /> · {classText}
+          {career && fit !== null && ` · Fit ${fit}`}
+          {career && morale !== null && (
+            <>
+              {' · '}
+              <span style={{ color: moraleColor(morale) }}>{moraleWord(morale)} morale</span>
+            </>
+          )}
         </span>
       </span>
       <span className="cc-wide cc-dim">
@@ -238,9 +297,27 @@ function RosterRow({ player: p }: { player: RosterPlayer }) {
         {height(p.height_in)} {weight(p.weight_lb)}
       </span>
       <span className="cc-wide cc-dim cc-ellipsis">{town ?? '–'}</span>
+      {career && (
+        <>
+          <span className="cc-wide cc-num cc-num-col" style={{ color: fit === null ? 'var(--cc-dim)' : ratingColor(fit) }}>
+            {fit ?? '–'}
+          </span>
+          <span className="cc-wide" style={{ color: morale === null ? 'var(--cc-dim)' : moraleColor(morale) }} title={morale === null ? undefined : `Morale ${morale}`}>
+            {morale === null ? '–' : moraleWord(morale)}
+          </span>
+        </>
+      )}
       <span className="cc-ovr cc-num" style={{ color: ratingColor(p.overall) }}>
         {p.overall}
       </span>
     </Link>
   )
+}
+
+/** The team's finished seasons, in a career (the base world has none). */
+function Seasons({ teamKey }: { teamKey: string }) {
+  const career = useCareer()
+  const seasons = useTeamSeasons(teamKey)
+  if (!career.data || !seasons.data) return null
+  return <TeamSeasons seasons={seasons.data.seasons} />
 }

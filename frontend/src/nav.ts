@@ -22,8 +22,10 @@ export const NAV = [
   { to: '/rankings', label: 'Rankings', icon: 'rankings', tab: false, milestone: null },
   { to: '/world', label: 'Teams', icon: 'teams', tab: false, milestone: null },
   { to: '/exhibition', label: 'Exhibition', icon: 'exhibition', tab: false, milestone: null },
-  { to: '/playbook', label: 'Playbook', icon: 'playbook', tab: false, milestone: 'M6' },
-  { to: '/postseason', label: 'Postseason', icon: 'trophy', tab: false, milestone: 'M5' },
+  { to: '/playbook', label: 'Playbook', icon: 'playbook', tab: false, milestone: null },
+  { to: '/staff', label: 'Staff', icon: 'staff', tab: false, milestone: null },
+  { to: '/postseason', label: 'Postseason', icon: 'trophy', tab: false, milestone: null },
+  { to: '/history', label: 'History', icon: 'history', tab: false, milestone: null },
   { to: '/settings', label: 'Settings', icon: 'settings', tab: false, milestone: null },
   { to: '/start', label: 'Save / Load', icon: 'saves', tab: false, milestone: null },
 ] as const satisfies readonly NavEntry[]

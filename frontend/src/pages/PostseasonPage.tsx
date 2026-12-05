@@ -1,4 +1,5 @@
 import { Skeleton, Stack, Text, Title } from '@mantine/core'
+import { useSearch } from '@tanstack/react-router'
 
 import { useCareer, usePostseason } from '../api/hooks'
 import type { GameLine, TeamBrief } from '../api/types'
@@ -16,7 +17,8 @@ import { bannerColors } from '../lib/teamColors'
 // first), and the FCS playoff, folded away. Played games open their reports.
 export default function PostseasonPage() {
   usePageHeader('Postseason')
-  const post = usePostseason()
+  const { season } = useSearch({ from: '/postseason' })
+  const post = usePostseason(season)
   const career = useCareer()
   const mine = career.data ? careerTeam(career.data.meta) : null
   if (post.error) return <QueryProblem error={post.error} onRetry={() => void post.refetch()} />

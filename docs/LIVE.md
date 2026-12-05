@@ -167,3 +167,15 @@ the career loop.
   - `{type: 'call', offense?: {play, formation}, defense?: {front, coverage, blitz}}`;
   - `{type: 'choice', kind, choice}`;
   - `{type: 'timeout', side}`.
+- **The game plan (M6):** `{type: 'gameplan', run_pass?, tempo?, deep_shots?, blitz_rate?, shell?, man_zone?,
+  press?, fourth_down?, two_point?}` changes the user's game plan from the next snap. Each slider is 0–100, or null for
+  the playbook's own setting; sliders left out keep their value. It's logged as a command (the engine's
+  `{type: 'gameplan', team, ...sliders}`), so watching again replays it. The server answers
+  `{type: 'gameplan', ...sliders}` with every slider's value now (and a `decision` if one is owed: the AI's suggestion
+  may have changed). `init` carries `gameplan`, the user's plan as it stands (null when just watching).
+- **Who holds the career:** while the user's career game is open, the career is held (`session.hold_live`): advancing,
+  loading, starting and deleting careers answer 409 until the game ends or is left. Exhibitions and replays hold
+  nothing.
+- **Watching again:** every user game the career stores (watched or simulated) keeps its setup with its report, so
+  `POST /api/live {replay: game_id}` works for any of them. `GET /api/games/{id}` says `watchable: true` for those and
+  doesn't send the setup itself.

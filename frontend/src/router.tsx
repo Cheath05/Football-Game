@@ -1,5 +1,5 @@
 // Adapted from footsim frontend/src/router.tsx @124b08b
-import { createRootRoute, createRoute, createRouter } from '@tanstack/react-router'
+import { createRootRoute, createRoute, createRouter, lazyRouteComponent } from '@tanstack/react-router'
 
 import type { PollKind, Side } from './api/types'
 import Layout from './components/Layout'
@@ -7,19 +7,27 @@ import type { ResultTab } from './lib/exhibition'
 import { UNITS, type Unit } from './lib/positions'
 import type { NavPath } from './nav'
 import ComingSoonPage, { NotFoundPage } from './pages/ComingSoonPage'
-import ExhibitionPage from './pages/ExhibitionPage'
-import GamePage from './pages/GamePage'
 import HomePage from './pages/HomePage'
-import LivePage from './pages/LivePage'
-import PlayerPage from './pages/PlayerPage'
-import RankingsPage from './pages/RankingsPage'
-import RosterPage from './pages/RosterPage'
-import SchedulePage from './pages/SchedulePage'
-import ScoreboardPage from './pages/ScoreboardPage'
-import SettingsPage from './pages/SettingsPage'
-import StandingsPage from './pages/StandingsPage'
-import TeamPage from './pages/TeamPage'
-import WorldPage from './pages/WorldPage'
+
+// The shell (Layout, with the start page) and the career's home load with the app; every other
+// page is its own chunk, fetched when the route is first visited (the router waits for it before
+// it switches pages, so there is no blank frame). Chunks are under /assets beside the main one.
+const ExhibitionPage = lazyRouteComponent(() => import('./pages/ExhibitionPage'))
+const GamePage = lazyRouteComponent(() => import('./pages/GamePage'))
+const HistoryPage = lazyRouteComponent(() => import('./pages/HistoryPage'))
+const LivePage = lazyRouteComponent(() => import('./pages/LivePage'))
+const PlayerPage = lazyRouteComponent(() => import('./pages/PlayerPage'))
+const PlaybookPage = lazyRouteComponent(() => import('./pages/PlaybookPage'))
+const PostseasonPage = lazyRouteComponent(() => import('./pages/PostseasonPage'))
+const RankingsPage = lazyRouteComponent(() => import('./pages/RankingsPage'))
+const RosterPage = lazyRouteComponent(() => import('./pages/RosterPage'))
+const SchedulePage = lazyRouteComponent(() => import('./pages/SchedulePage'))
+const ScoreboardPage = lazyRouteComponent(() => import('./pages/ScoreboardPage'))
+const SettingsPage = lazyRouteComponent(() => import('./pages/SettingsPage'))
+const StaffPage = lazyRouteComponent(() => import('./pages/StaffPage'))
+const StandingsPage = lazyRouteComponent(() => import('./pages/StandingsPage'))
+const TeamPage = lazyRouteComponent(() => import('./pages/TeamPage'))
+const WorldPage = lazyRouteComponent(() => import('./pages/WorldPage'))
 
 const rootRoute = createRootRoute({ component: Layout })
 
@@ -40,6 +48,11 @@ export interface WorldSearch {
 /** /teams/$key?unit=defense (and /roster): the roster's filter. */
 export interface TeamSearch {
   unit?: Unit
+}
+
+/** /roster?view=depth: the career's roster, or its depth chart. */
+export interface RosterSearch extends TeamSearch {
+  view?: 'depth'
 }
 
 const unitSearch = (search: Record<string, unknown>): TeamSearch => ({ unit: UNITS.find((u) => u.value === search.unit)?.value })
@@ -87,7 +100,12 @@ const browse = [
 // The career's pages (M3): they need a career (Layout shows the start page without one).
 const career = [
   createRoute({ getParentRoute: () => rootRoute, path: '/', component: HomePage }),
-  createRoute({ getParentRoute: () => rootRoute, path: '/roster', validateSearch: unitSearch, component: RosterPage }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/roster',
+    validateSearch: (search: Record<string, unknown>): RosterSearch => ({ ...unitSearch(search), view: search.view === 'depth' ? 'depth' : undefined }),
+    component: RosterPage,
+  }),
   createRoute({ getParentRoute: () => rootRoute, path: '/schedule', component: SchedulePage }),
   createRoute({
     getParentRoute: () => rootRoute,
@@ -120,6 +138,16 @@ const career = [
     component: GamePage,
   }),
   createRoute({ getParentRoute: () => rootRoute, path: '/settings', component: SettingsPage }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/postseason',
+    validateSearch: (search: Record<string, unknown>): { season?: number } => ({ season: whole(search.season) }),
+    component: PostseasonPage,
+  }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/history', component: HistoryPage }),
+  // Management (M6): the playbook and game plan, and the staff. The depth chart is the roster's.
+  createRoute({ getParentRoute: () => rootRoute, path: '/playbook', component: PlaybookPage }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/staff', component: StaffPage }),
 ]
 
 const routes = [
@@ -127,8 +155,6 @@ const routes = [
   createRoute({ getParentRoute: () => rootRoute, path: '/start', component: () => null }),
   ...career,
   placeholder('/recruiting'),
-  placeholder('/playbook'),
-  placeholder('/postseason'),
   ...browse,
 ]
 

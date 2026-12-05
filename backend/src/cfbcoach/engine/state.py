@@ -116,7 +116,9 @@ class Result:
         "broken",  # tackles broken on the play
         "carrier",  # who had the ball at the end: the runner, the receiver, the sacked QB
         "complete",
+        "contact",  # yards gained when the first tackle try came (or the stop, on a stuff)
         "def_td",  # the defense returned a turnover for a touchdown
+        "defender",  # the target's covering defender, if any
         "duration",  # seconds the play took
         "forcer",  # who forced a fumble
         "fumble",
@@ -132,9 +134,13 @@ class Result:
         "recoverer",  # who recovered a fumble
         "ret",  # yards an interception or fumble was returned
         "route",  # the route thrown to ("post")
+        "read",  # which of the play's reads was thrown to (or looked at last), or -1
         "rusher",  # the rusher who got home (the sacker, or who forced a throw)
         "safety",
         "sacker",
+        "sep",  # the target's separation (yards, as the reads judged it)
+        "t_pressure",  # seconds after the snap when the rush got home (or would have)
+        "t_throw",  # seconds after the snap when the ball was thrown (or the QB gave up)
         "tackler",
         "target",
         "td",
@@ -178,6 +184,12 @@ class Result:
         self.turnover_spot = 0
         self.route = ""
         self.zone = -1
+        self.read = -1
+        self.defender: Man | None = None
+        self.sep = 0.0
+        self.t_throw = 0.0
+        self.t_pressure = 0.0
+        self.contact = 0.0
 
 
 class Snap:

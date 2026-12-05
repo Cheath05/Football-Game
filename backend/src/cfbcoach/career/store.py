@@ -4,6 +4,7 @@ user's games, and injuries into ``player_state``."""
 
 import json
 import zlib
+from collections import Counter
 from collections.abc import Iterable, Mapping
 from typing import Any
 
@@ -14,6 +15,7 @@ from cfbcoach.persistence.schema import (
     STAT_GROUPS,
     game,
     game_report,
+    player,
     player_game_stat,
     player_state,
     team_game_stat,
@@ -80,7 +82,31 @@ def tick_injuries(conn: Connection) -> None:
     conn.execute(update(player_state).where(player_state.c.injury_weeks > 0)
                  .values(injury_weeks=player_state.c.injury_weeks - 1))
     conn.execute(update(player_state).where(player_state.c.injury_weeks <= 0)
-                 .values(injury=None, injury_weeks=0))
+                 .values(injury=None, injury_weeks=0, season_ending=False))
+
+
+def mark_season_ending(conn: Connection, season: int) -> list[int]:
+    """Flag injuries that outlast the season: more weeks than the player's team has games left
+    on its schedule (regular season, and any postseason games already set). Returns the players
+    newly flagged."""
+    rows = conn.execute(select(player_state.c.player_id, player_state.c.injury_weeks,
+                               player.c.team_id)
+                        .join(player, player.c.id == player_state.c.player_id)
+                        .where(player_state.c.injury_weeks > 0,
+                               player_state.c.season_ending.is_(False),
+                               player.c.team_id.is_not(None))).all()
+    if not rows:
+        return []
+    left: Counter[int] = Counter()
+    for home, away in conn.execute(select(game.c.home_id, game.c.away_id).where(
+            game.c.season == season, game.c.status == "scheduled")):
+        left[int(home)] += 1
+        left[int(away)] += 1
+    flagged = sorted(int(r.player_id) for r in rows if int(r.injury_weeks) > left[int(r.team_id)])
+    if flagged:
+        conn.execute(update(player_state).where(player_state.c.player_id.in_(flagged))
+                     .values(season_ending=True))
+    return flagged
 
 
 def record_injuries(conn: Connection, injuries: Iterable[Mapping[str, Any]]) -> None:

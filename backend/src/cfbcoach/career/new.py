@@ -7,10 +7,12 @@ weakest FBS programs, the same for a given world and season.
 """
 
 import json
-from datetime import timedelta
+from collections.abc import Mapping
+from datetime import date, timedelta
 
 from sqlalchemy import Connection, func, select
 
+from cfbcoach.career.depth import fill_depth
 from cfbcoach.career.meta import (
     CareerError,
     CareerMeta,
@@ -22,11 +24,21 @@ from cfbcoach.career.meta import (
 from cfbcoach.career.news import NewsDesk
 from cfbcoach.career.polls import preseason_polls
 from cfbcoach.career.sim import Simulator, default_sim
+from cfbcoach.career.staff import book_lists, choose_schemes, generate_staffs
 from cfbcoach.career.teams import TeamRow, Teams, load_teams_info
 from cfbcoach.core.rng import derive_random, randint
 from cfbcoach.defs.loader import load_game, load_world
 from cfbcoach.defs.season import load_season_config
-from cfbcoach.persistence.schema import game, game_meta, season, team_scheme
+from cfbcoach.money.finance import setup_money
+from cfbcoach.persistence.schema import (
+    finance,
+    game,
+    game_meta,
+    season,
+    team_scheme,
+    team_state,
+)
+from cfbcoach.recruiting import hooks as recruiting_hooks
 from cfbcoach.season.calendar import season_calendar
 from cfbcoach.season.schedule import ScheduledGame, season_schedule
 
@@ -104,6 +116,9 @@ def start_career(conn: Connection, *, mode: CareerMode, team: str, coach: str, s
     conn.execute(team_scheme.insert(), [
         {"team_id": teams.by_key[key].id, "offense": offense, "defense": defense, "plan": "{}"}
         for key, (offense, defense) in sorted(schemes.items())])
+    setup_management(conn, meta, teams, simulator, schemes)
+    setup_money(conn, seed=seed, season=year, today=game_def.career_start)
+    recruiting_hooks.start(conn, meta)  # M7: the class recruited this season
     preseason_polls(conn, seed=seed, season=year, teams=teams)
     desk = NewsDesk(conn, year)
     verb = "takes over" if mode == "classic" else "is hired"
@@ -125,3 +140,37 @@ def store_schedule(conn: Connection, schedule: tuple[ScheduledGame, ...], teams:
          "neutral": g.neutral, "conference_game": g.conference_game, "site": g.site,
          "status": "scheduled", "overtimes": 0}
         for g in schedule])
+
+
+def setup_management(conn: Connection, meta: CareerMeta, teams: Teams, sim: Simulator,
+                     schemes: Mapping[str, tuple[str, str]]) -> None:
+    """M6's part of a new career: every FBS team's staff (its coordinators favouring the
+    playbooks the team runs) and the free agents, the AI teams' playbooks chosen with them, and
+    the user's depth chart."""
+    fbs = sorted(t.key for t in teams.by_key.values() if t.level == "FBS")
+    scores = sim.playbook_scores(conn, fbs, season=meta.season)
+    generate_staffs(conn, meta, teams, book_lists(scores), schemes)
+    choose_schemes(conn, sim, [k for k in fbs if k != meta.team], season=meta.season,
+                   scores=scores)
+    fill_depth(conn, sim, meta.team, season=meta.season)
+
+
+def ensure_management(conn: Connection, meta: CareerMeta, sim: Simulator) -> bool:
+    """A career from before M6 (schema v4) gets its staffs and depth chart. True if it did."""
+    if conn.execute(select(team_state.c.team_id).limit(1)).first() is not None:
+        return False
+    teams = load_teams_info(conn, meta.season)
+    schemes = {teams.by_id[r.team_id].key: (r.offense, r.defense)
+               for r in conn.execute(select(team_scheme))}
+    setup_management(conn, meta, teams, sim, schemes)
+    return True
+
+
+def ensure_money(conn: Connection, meta: CareerMeta) -> bool:
+    """A career from before M8 (schema v5) gets its finances, facilities and pay. True if it
+    did."""
+    if conn.execute(select(finance.c.team_id).limit(1)).first() is not None:
+        return False
+    setup_money(conn, seed=meta.seed, season=meta.season,
+                today=date.fromisoformat(meta.game_date))
+    return True

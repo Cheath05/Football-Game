@@ -1,4 +1,4 @@
-import type { GameLine, GameTeam, Side, TeamBrief } from '../api/types'
+import type { GameLine, GameTeam, Side, TeamBrief, TeamSeason } from '../api/types'
 import { periodLabel } from './gameReport'
 
 // How the season's pages show a game in a list: its week and date, the result from one team's side,
@@ -65,3 +65,12 @@ export function resultFor(game: GameLine, team: string): { outcome: 'W' | 'L'; t
   const outcome = winner === m.side ? 'W' : 'L'
   return { outcome, text: `${outcome} ${m.us.score}–${m.them.score}${overtimeSuffix(game.overtimes)}` }
 }
+
+/** How a season ended in a word or two: "Champion", "CFP Quarterfinals", "Won the Rose Bowl". */
+export function seasonFinish(s: TeamSeason): string {
+  if (s.cfp_result === 'champion') return 'National champion'
+  if (s.cfp_result) return `CFP: out in the ${s.cfp_result}`
+  if (s.bowl) return `${s.bowl_result === 'W' ? 'Won' : s.bowl_result === 'L' ? 'Lost' : 'Played'} the ${s.bowl}`
+  return '–'
+}
+

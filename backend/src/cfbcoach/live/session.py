@@ -1,0 +1,438 @@
+"""A live game (docs/LIVE.md): an engine ``Game`` stepped snap by snap as the viewer asks, with
+the choreographer's pictures, the user's calls, the modes (full, highlights, scores), and the
+messages of the game's WebSocket.
+
+``LiveGame.handle(message)`` takes one client message and returns the server's messages for it;
+``opening()`` is what a (re)connecting viewer gets first. Watching never changes a game: with no
+user commands it ends exactly like the same game played instantly, and the commands the user does
+give are logged ``(snap_no, command)`` and stored with the report, so watching it again replays
+them.
+"""
+
+import threading
+from collections.abc import Callable, Sequence
+from typing import Any
+
+from cfbcoach.engine.choreo import choreograph, next_ball_x
+from cfbcoach.engine.coordinator import CLOCK_HURRY, clock_mode
+from cfbcoach.engine.game import Game
+from cfbcoach.engine.inputs import GameSetup, TeamInput
+from cfbcoach.engine.report import SIDES, Play, clock_text, spot_text
+from cfbcoach.engine.state import END, KICKOFF, SCRIMMAGE
+
+MODES = ("full", "highlights", "scores")
+CALLERS = ("ai", "user")
+NO_HUDDLE_TEMPO = 80  # a game plan's tempo from which the offense skips the huddle
+CRUNCH_SECONDS = 180  # crunch time: the last 3:00 of the 4th quarter (and overtime)...
+ONE_SCORE = 8  # ...in a one-score game
+SCRIMMAGE_KINDS = ("run", "pass", "sack", "scramble", "penalty", "two_point", "kneel", "spike")
+
+# Called when a game ends with its report (and commands); returns the stored game's id, if any.
+OnEnd = Callable[[dict[str, Any]], int | None]
+
+
+class LiveError(ValueError):
+    """A client message the game can't take: the message says why."""
+
+
+def _team_line(t: TeamInput) -> dict[str, Any]:
+    return {"key": t.key, "school": t.school, "nickname": t.nickname, "abbr": t.abbr,
+            "color_primary": t.color_primary, "color_secondary": t.color_secondary,
+            "level": t.level, "offense": t.offense, "defense": t.defense}
+
+
+def is_highlight(p: Play) -> bool:
+    """docs/LIVE.md, "What's a highlight"."""
+    tags = p.tags
+    if any(t in tags for t in ("score", "turnover", "blocked", "safety", "big", "missed")):
+        return True
+    if p.kind == "fg" and p.yards >= 40:
+        return True
+    if p.kind == "sack" and (p.down or 0) >= 3:
+        return True
+    if p.kind == "two_point":
+        return True
+    return p.down == 4 and p.kind in ("run", "pass", "sack", "scramble")
+
+
+class LiveGame:
+    """One live game (see the module's docstring). ``user_side`` is "home", "away" or None
+    (just watching); ``replay`` is a stored game's command log (no commands are taken then);
+    ``on_end`` stores a career game when it ends."""
+
+    def __init__(self, live_id: str, setup: GameSetup, *, user_side: str | None = None,
+                 replay: Sequence[Sequence[Any]] | None = None, on_end: OnEnd | None = None,
+                 mode: str = "full") -> None:
+        if user_side not in (None, *SIDES):
+            raise LiveError(f"user_side is home, away or null, not {user_side!r}")
+        self.live_id = live_id
+        self.setup = setup
+        self.game = Game(setup)
+        self.game.tracing = True
+        self.user_side = None if replay is not None else user_side
+        self.replay = [(int(n), dict(cmd)) for n, cmd in replay] if replay is not None else None
+        self._replay_i = 0
+        self.on_end = on_end
+        self.callers = {"offense": "ai", "defense": "ai"}
+        self.ask = {"fourth": True, "try": True}
+        self.mode = mode
+        self.lock = threading.Lock()
+        self._logged = 0  # play-log entries sent
+        self._drives: set[int] = set()  # drives sent
+        self._ball_x: float | None = None
+        self._timeout: str | None = None  # a timeout called for the coming snap
+        self._end: dict[str, Any] | None = None
+        self.game_id: int | None = None
+        self.store_error: str | None = None
+        self._shown = False
+        fb = self.game.fb
+        self._menus = {side: self._menu(fb, team) for side, team in
+                       (("home", setup.home), ("away", setup.away))}
+
+    # --- What the viewer is sent ------------------------------------------------------------
+
+    @property
+    def ended(self) -> bool:
+        return self._end is not None
+
+    def opening(self) -> list[dict[str, Any]]:
+        """``init`` (and the end, or the decision owed): what a viewer gets when it connects."""
+        with self.lock:
+            out = [self._init()]
+            if self._end is not None:
+                out.append(self._end)
+            else:
+                d = self._decision()
+                if d is not None:
+                    out.append(d)
+            return out
+
+    def _init(self) -> dict[str, Any]:
+        roster: dict[str, dict[str, Any]] = {}
+        for side, r in zip(SIDES, self.game.rosters, strict=True):
+            for m in r.men:
+                roster[str(m.id)] = {"name": m.name, "pos": m.pos, "jersey": m.jersey,
+                                     "side": side}
+        return {"type": "init", "live_id": self.live_id, "key": self.setup.key,
+                "home": _team_line(self.setup.home), "away": _team_line(self.setup.away),
+                "user_side": self.user_side, "callers": dict(self.callers),
+                "ask": dict(self.ask), "mode": self.mode, "roster": roster,
+                "state": self.state(),
+                "gameplan": None if self.user_side is None else
+                self.game.plan_of(SIDES.index(self.user_side))}
+
+    def state(self) -> dict[str, Any]:
+        g = self.game
+        st = g.state
+        side = st.offense
+        timeouts = {"home": st.timeouts[0], "away": st.timeouts[1]}
+        if self._timeout is not None:
+            timeouts[self._timeout] -= 1
+        down = st.down if st.phase == SCRIMMAGE else None
+        return {"period": st.period, "clock": None if st.ot else clock_text(st.clock),
+                "home": st.score[0], "away": st.score[1], "offense": SIDES[side],
+                "down": down, "distance": st.distance if down is not None else None,
+                "ball_on": spot_text(st.yardline, g.abbr[side], g.abbr[1 - side]),
+                "yardline": st.yardline, "timeouts": timeouts, "snap": g.snaps}
+
+    def tempo(self) -> str:
+        """The coming snap's tempo: no huddle in a hurry or for a no-huddle game plan."""
+        g = self.game
+        st = g.state
+        if st.phase != SCRIMMAGE:
+            return "huddle"
+        side = st.offense
+        tempo = g.plans[side].tempo or 0
+        if clock_mode(st, side, g.fb) == CLOCK_HURRY or tempo >= NO_HUDDLE_TEMPO:
+            return "no_huddle"
+        return "huddle"
+
+    def need(self, decision: dict[str, Any]) -> list[str]:
+        """What the user owes for the coming snap, by his callers and his "ask me"."""
+        user = self.user_side
+        kind = decision.get("kind")
+        if user is None or kind in (None, "none"):
+            return []
+        mine = decision.get("team") == user
+        calls_off = self.callers["offense"] == "user"
+        calls_def = self.callers["defense"] == "user"
+        if kind == "kickoff":
+            return ["kickoff"] if mine and calls_off else []
+        out = []
+        if kind == "try" and mine and (calls_off or self.ask["try"]):
+            out.append("try")
+        if kind == "fourth" and mine and (calls_off or self.ask["fourth"]):
+            out.append("fourth")
+        if mine and calls_off:
+            out.append("offense")
+        if not mine and calls_def:
+            out.append("defense")
+        return out
+
+    def _decision(self) -> dict[str, Any] | None:
+        if self.game.done or self.user_side is None:
+            return None
+        d = self.game.next_decision()
+        need = self.need(d)
+        if not need:
+            return None
+        menus = self._menus[self.user_side]
+        if "offense" in need and "offense" in d:
+            d["offense"]["playbook"] = menus["playbook"]
+        if "defense" in need and "defense" in d:
+            d["defense"]["options"] = menus["options"]
+        return {"type": "decision", **d, "need": need}
+
+    @staticmethod
+    def _menu(fb: Any, team: TeamInput) -> dict[str, Any]:
+        """The team's whole playbook (every play from every formation it's run from) and its
+        defense's fronts, coverages and blitzes."""
+        tags = ("RUN", "RPO", "PASS", "PA", "SCREEN", "SHOT")
+        book = fb.offense_books[team.offense]
+        playbook = []
+        for play, _ in book.plays:
+            formations = book.play_formations.get(play.index, ((), ()))[0]
+            for f in formations:
+                playbook.append({"key": play.key, "name": play.name, "formation": f.key,
+                                 "formation_name": f.name, "tags": [tags[play.tag]]})
+        dbook = fb.defense_books[team.defense]
+        fronts: dict[str, str] = {}
+        for group, _ in dbook.fronts.values():
+            for f in group:
+                fronts.setdefault(f.key, f.name)
+        options = {
+            "fronts": [{"key": k, "name": n} for k, n in fronts.items()],
+            "coverages": [{"key": c.key, "name": c.name} for c, _ in dbook.coverages],
+            "blitzes": [{"key": b.key, "name": b.name} for b, _ in dbook.blitzes],
+        }
+        return {"playbook": playbook, "options": options}
+
+    # --- Client messages -------------------------------------------------------------------------
+
+    def handle(self, message: Any) -> list[dict[str, Any]]:
+        """One client message: the server's messages in answer (an ``error`` for one it can't
+        take)."""
+        with self.lock:
+            try:
+                return self._handle(message)
+            except LiveError as exc:
+                out: list[dict[str, Any]] = [{"type": "error", "message": str(exc)}]
+                if isinstance(message, dict) and message.get("type") == "next":
+                    out.append({"type": "done"})
+                return out
+
+    def _handle(self, message: Any) -> list[dict[str, Any]]:
+        if not isinstance(message, dict) or not isinstance(message.get("type"), str):
+            raise LiveError("a message is a JSON object with a type")
+        kind = message["type"]
+        if kind == "next":
+            return self.next()
+        if kind == "finish":
+            return self.finish()
+        if kind == "mode":
+            mode = message.get("mode")
+            if mode not in MODES:
+                raise LiveError(f"mode is one of {', '.join(MODES)}")
+            self.mode = mode
+            return []
+        if self.replay is not None:
+            raise LiveError("this game is being watched again: it takes no commands")
+        if self.user_side is None:
+            raise LiveError("you're watching this game, not coaching it")
+        if self._end is not None:
+            raise LiveError("the game is over")
+        if kind == "caller":
+            for role in ("offense", "defense"):
+                value = message.get(role)
+                if value not in CALLERS:
+                    raise LiveError(f"{role} is called by ai or user, not {value!r}")
+            self.callers = {"offense": message["offense"], "defense": message["defense"]}
+            return self._decision_list()
+        if kind == "ask":
+            for flag in ("fourth", "try"):
+                if not isinstance(message.get(flag), bool):
+                    raise LiveError(f"ask needs {flag} as true or false")
+            self.ask = {"fourth": message["fourth"], "try": message["try"]}
+            return self._decision_list()
+        if kind == "call":
+            return self._call(message)
+        if kind == "choice":
+            return self._choice(message)
+        if kind == "timeout":
+            return self._timeout_call(message)
+        if kind == "gameplan":
+            sliders = {k: v for k, v in message.items() if k != "type"}
+            self._apply({"type": "gameplan", "team": self.user_side, **sliders})
+            return [{"type": "gameplan",
+                     **self.game.plan_of(SIDES.index(self.user_side))}, *self._decision_list()]
+        raise LiveError(f"unknown message type {kind!r}")
+
+    def _decision_list(self) -> list[dict[str, Any]]:
+        d = self._decision()
+        return [d] if d is not None else []
+
+    def _apply(self, command: dict[str, Any]) -> None:
+        try:
+            self.game.apply(command)
+        except ValueError as exc:
+            raise LiveError(str(exc)) from exc
+
+    def _call(self, message: dict[str, Any]) -> list[dict[str, Any]]:
+        st = self.game.state
+        if st.phase == END or st.phase == KICKOFF:
+            raise LiveError("there's no play to call before a kickoff")
+        mine = SIDES[st.offense] == self.user_side
+        offense, defense = message.get("offense"), message.get("defense")
+        if offense is None and defense is None:
+            raise LiveError("a call has an offense or a defense")
+        if offense is not None:
+            if not mine:
+                raise LiveError("your team is on defense")
+            if not isinstance(offense, dict):
+                raise LiveError("offense is {play, formation}")
+            self._apply({"type": "offense", "play": offense.get("play"),
+                         "formation": offense.get("formation")})
+        if defense is not None:
+            if mine:
+                raise LiveError("your team is on offense")
+            if not isinstance(defense, dict):
+                raise LiveError("defense is {front, coverage, blitz}")
+            self._apply({"type": "defense", "front": defense.get("front"),
+                         "coverage": defense.get("coverage"), "blitz": defense.get("blitz")})
+        return []
+
+    def _choice(self, message: dict[str, Any]) -> list[dict[str, Any]]:
+        kind = message.get("kind")
+        if kind not in ("fourth", "try", "kickoff"):
+            raise LiveError("a choice's kind is fourth, try or kickoff")
+        if SIDES[self.game.state.offense] != self.user_side:
+            raise LiveError(f"the {kind} isn't yours to choose")
+        self._apply({"type": kind, "choice": message.get("choice")})
+        return []
+
+    def _timeout_call(self, message: dict[str, Any]) -> list[dict[str, Any]]:
+        side = message.get("side")
+        st = self.game.state
+        if side != self.user_side:
+            raise LiveError("you can only call your own team's timeouts")
+        if st.phase != SCRIMMAGE or st.ot:
+            raise LiveError("a timeout is called before a down in regulation")
+        if self._timeout is not None:
+            raise LiveError("a timeout is already called")
+        if st.timeouts[SIDES.index(side)] <= 0:
+            raise LiveError("No timeouts left")
+        self._apply({"type": "timeout", "team": side})
+        self._timeout = side
+        return [{"type": "state", **self.state()}]
+
+    # --- Playing ------------------------------------------------------------------------------
+
+    def _crunch(self) -> bool:
+        st = self.game.state
+        close = abs(st.score[0] - st.score[1]) <= ONE_SCORE
+        quarters = self.game.fb.rules.quarters
+        return close and (st.ot > 0 or (st.period == quarters and st.clock <= CRUNCH_SECONDS))
+
+    def _replay_commands(self) -> None:
+        if self.replay is None:
+            return
+        g = self.game
+        while self._replay_i < len(self.replay) and self.replay[self._replay_i][0] <= g.snaps:
+            n, cmd = self.replay[self._replay_i]
+            self._replay_i += 1
+            if n == g.snaps:
+                g.apply(cmd)
+
+    def _snap(self, animate_all: bool) -> list[dict[str, Any]]:
+        """One snap, as messages: the log entries it made (timeouts and period ends without a
+        picture), its play, and any drive that ended."""
+        g = self.game
+        crunch = self._crunch()
+        self._replay_commands()
+        side = g.state.offense
+        play = g.snap()
+        self._timeout = None
+        out: list[dict[str, Any]] = []
+        entries = g.log[self._logged:]
+        self._logged = len(g.log)
+        shown = False
+        for e in entries:
+            if e is not play:
+                out.append({"type": "play", "snap": g.snaps, "play": e.to_json(), "anim": None,
+                            "highlight": False, "state": self.state(), "tempo": self.tempo()})
+                continue
+            hl = is_highlight(play)
+            if animate_all or self.mode == "full" or crunch:
+                shown = True
+            elif self.mode == "highlights":
+                shown = hl
+            else:
+                shown = "score" in play.tags
+            anim = choreograph(g.trace, play, seed=self.setup.seed, key=self.setup.key,
+                               snap_no=g.snaps, ball_x=self._ball_x) if shown else None
+            same = g.state.offense == side and play.kind in SCRIMMAGE_KINDS \
+                and "score" not in play.tags
+            self._ball_x = next_ball_x(anim) if (same and anim is not None) else None
+            out.append({"type": "play", "snap": g.snaps, "play": play.to_json(), "anim": anim,
+                        "highlight": hl, "state": self.state(), "tempo": self.tempo()})
+        out.extend(self._drive_messages(final=g.done))
+        self._shown = shown
+        return out
+
+    def _drive_messages(self, final: bool) -> list[dict[str, Any]]:
+        out = []
+        for d in self.game.drives:
+            if d.n in self._drives or (not d.result and not final):
+                continue
+            self._drives.add(d.n)
+            out.append({"type": "drive", **d.to_json()})
+        return out
+
+    def next(self) -> list[dict[str, Any]]:
+        """Resolve the next snap (full mode), or snaps up to a highlight or a call owed."""
+        out: list[dict[str, Any]] = []
+        if self._end is None:
+            while not self.game.done:
+                out.extend(self._snap(False))
+                if self.game.done or self._shown or self._owed():
+                    break
+        if self.game.done:
+            out.extend(self._ending())
+        else:
+            out.extend(self._decision_list())
+        out.append({"type": "done"})
+        return out
+
+    def _owed(self) -> bool:
+        return self.user_side is not None and bool(self.need(self.game.next_decision()))
+
+    def finish(self) -> list[dict[str, Any]]:
+        """Play the rest instantly with no more commands (a replay keeps its own), then end."""
+        g = self.game
+        if self._end is None:
+            self._timeout = None
+            while not g.done:
+                self._replay_commands()
+                g.snap()
+            self._logged = len(g.log)
+        return self._ending()
+
+    def _finish_game(self) -> dict[str, Any]:
+        if self._end is None:
+            report = self.game.report().to_json()
+            report["commands"] = [[n, cmd] for n, cmd in self.game.commands]
+            game_id = None
+            if self.on_end is not None and self.replay is None:
+                try:
+                    game_id = self.on_end(report)
+                except Exception as exc:  # the game is over all the same: say it wasn't stored
+                    self.store_error = str(exc)
+            self.game_id = game_id
+            self._end = {"type": "end", "report": report, "game_id": game_id}
+        return self._end
+
+    def _ending(self) -> list[dict[str, Any]]:
+        end = self._finish_game()
+        if self.store_error:
+            return [{"type": "error", "message": self.store_error}, end]
+        return [end]

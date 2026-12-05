@@ -284,3 +284,222 @@ Other additions:
 - `RankingsOut.week_labels`.
 - `StandingsRow.division`.
 - `GET /api/conferences` team summaries now carry `prestige`.
+
+## M6: management (staff, depth chart, scheme, practice, morale)
+
+Settings live in `data/config/management.yaml` (staff, practice, morale, depth slots, scheme fit).
+Development balance lives in `data/config/development.yaml` (`balance`). Code: `career/staff.py`,
+`career/depth.py`, `career/scheme.py`, `career/fit.py`, `career/practice.py`.
+
+### Save schema v5
+
+| Table | Holds |
+|---|---|
+| `depth_chart` | team_id, position (an engine position, or `KR`/`PR`), players (JSON ids, best first) |
+| `staff` | id, key, first_name, last_name, team_id (null: a free agent), role, is_user, play_calling, development, recruiting, discipline (0-100), offense, defense (favourite playbooks), age, salary (US cents a year), contract_years, status (`active`/`retired`) |
+| `staff_history` | staff_id, season, team_id, role, event (`coached`, `hired`, `fired`, `poached`, `replaced`, `left`, `retired`), note |
+| `team_state` | team_id, staff_budget (cents, for the assistants), chemistry (0-100), practice (the user's focus) |
+| `player_state` (new columns) | season_ending, morale (0-100, default 70), dev_points |
+
+A v4 career gets its staffs and depth chart the first time it advances or opens a management page.
+
+### How it plays
+
+- **Development balance:** after progression and the freshmen, each position's league-wide starters
+  move back to last season's level (at most `max_shift` overall points a year), so scoring stays
+  flat across seasons. On `sim-season --seasons 3 --seed 1` FBS points per team-game were 26.8,
+  26.6 and 26.7.
+- **Staff:** at career start every FBS team gets 14 coaches. Ratings scale with prestige, and each
+  role's own skill is higher. The user is head coach. A pool of 160 free agents is also created.
+  OC, DC and STC play-calling feed the engine's `oc`/`dc`/`st` (an empty job plays at 45). Position
+  coaches (and the strength coach, for everyone) scale offseason growth.
+- **The carousel** (rollover, after progression): coaches age, and contracts run down. Old coaches
+  retire. AI head coaches below a .420 season may be fired. Good assistants get poached by bigger
+  programs. Open head jobs go to top coordinators, then to free agents. AI openings are filled from
+  the pool, which is then topped back up. AI teams whose HC, OC or DC changed choose playbooks again.
+  The user's team is never filled for him; departures and openings are in the news.
+- **AI schemes:** the roster's fit for each playbook, plus 0.6 for the coordinator's favourite.
+- **Depth chart:** the user's chart is filled the engine's way at the start and at each rollover.
+  AI teams have none (the engine orders them). `load_teams` plays stored charts and fills any gaps.
+  Injured players never reach the engine. In the view, they sit below the healthy players.
+- **Practice** (before each of the user's games): the focus adds play-calling points for that game,
+  gives development points to players in their first two years (12 points = +1 overall, never
+  past potential), and changes the risk of a practice injury and how long injuries last.
+- **Morale** (after every game, every FBS player): win +2, loss -2.5, starting +1, benched while
+  among his position's best -3, head-coach discipline, and a drift back to 70.
+  **Chemistry:** the share of last season's starters who returned.
+- **Season-ending:** an injury with more weeks than the team has games left on its schedule.
+
+### API
+
+```ts
+// GET /depth-chart -> DepthChartOut;  PUT /depth-chart {chart: {[position]: number[]}} -> DepthChartOut
+//   (only the positions sent change; 422 for an unknown position, a player not on the team, a
+//   player twice at a position, or more than the chart holds);  POST /depth-chart/auto -> reset
+interface DepthPlayer {
+  id: number; first_name: string; last_name: string; position: string; jersey: number | null
+  overall: number
+  depth: number                // where the user listed him, 1 = first
+  slot: string | null          // the starting slot he plays ("X", "MIKE", "LT"); null: backup or hurt
+  out_of_position: boolean
+  injury: string | null; injury_weeks: number; season_ending: boolean
+}
+interface DepthChartOut {
+  stored: boolean
+  positions: { position: string; slots: string[]; size: number
+               players: DepthPlayer[] }[]   // as they will play: healthy in order, then the injured
+  flags: { position: string; player: number; plays: string }[]   // PUT only: out of position
+}
+// Slots: QB1; RB1 RB2; FB; X Z SLOT Y; TE1 TE2; LT RT; LG RG; C; EDGE L, EDGE R; DT1 DT2;
+// MIKE WILL SAM; CB1 CB2 NB; FS SS; K; P; LS; KR; PR.
+
+// GET /scheme -> SchemeOut;  PUT /scheme {offense?, defense?, plan?: Partial<GamePlan>} -> SchemeOut
+//   (only the sliders sent change; null resets one to the playbook's default; 422 for unknowns)
+interface GamePlan { run_pass, tempo, deep_shots, blitz_rate, shell, man_zone, press,
+                     fourth_down, two_point: number | null }   // 0-100
+interface SchemeOut {
+  offense: string; defense: string; plan: GamePlan
+  fit: { offense: Record<string, number>; defense: Record<string, number> }  // roster fit, z-score
+  coordinators: { offense: { name: string; prefers: string | null } | null; defense: ... }
+  catalog: { offense: Playbook[]; defense: Playbook[] }   // {key, name, summary}
+}
+
+// GET /staff -> StaffOut;  GET /staff/candidates?role=OC -> {role, candidates: Coach[]} (best first)
+// GET /staff/{id} -> {coach: Coach, history: {season, team, role, event, note}[]}
+// POST /staff/hire {staff_id} -> StaffOut (422: job not open, not a free agent, over budget)
+// POST /staff/fire {staff_id} -> StaffOut (the coach joins the free agents)
+interface Coach {
+  id: number; first_name: string; last_name: string
+  role: string                 // HC OC DC STC QB RB WR TE OL DL LB DB RC SC
+  role_name: string; is_user: boolean; team: string | null
+  play_calling: number; development: number; recruiting: number; discipline: number
+  skill: string                // which rating the role is about
+  offense: string | null; defense: string | null   // favourite playbooks
+  age: number; salary: number  // US cents a year
+  contract_years: number
+}
+interface StaffOut { budget: number; payroll: number; room: number
+                     coaches: { role: string; role_name: string; coach: Coach | null }[] }
+
+// GET /practice -> PracticeOut;  PUT /practice {focus} -> PracticeOut
+interface PracticeOut {
+  focus: string   // balanced | offense | defense | special_teams | development | conditioning | game_prep
+  options: { key: string; name: string; oc: number; dc: number; st: number
+             development: number; injury: number; recovery: number }[]
+}
+```
+
+Roster and player views (`GET /teams/{key}`, `GET /players/{id}`) now carry `morale`, `injury`,
+`injury_weeks` and `season_ending`. They also carry `scheme_fit`: a number 0-100 on the roster,
+and `{playbook, fit, best, best_fit}` on the player. In the base world these are null.
+`career/fit.py`'s `scheme_fit(position, overall, ratings, playbook)` works from ratings alone,
+so recruits can use it. News kind `staff` covers hires, firings, poaching, retirements and openings.
+
+## M8: the transfer portal and money
+
+Settings: `data/config/money.yaml` (sources cited there). Code:
+- `career/portal.py`: the portal.
+- `money/pay.py`: worth, the cap, and the revenue-share split.
+- `money/finance.py`: finance rows, the ledger, the NIL collective and facilities.
+- `api/money.py`: the routes.
+
+Recruiting (M7) reads `money.facility_level(conn, team, kind)` and `money.nil_available(conn, team, season)`.
+All money is in US cents.
+
+### Save schema v6
+
+| Table | Holds |
+|---|---|
+| `finance` | season, team_id, budget (the AD's), expected_wins, goal, nil_collective, nil_spent |
+| `ledger` | id, season, team_id, date, kind, amount (+ in, - out), note |
+| `facility` | team_id, kind (`stadium`, `training`, `academic`, `recruiting`, `weight_room`), level 1-10, upgrading_to, ready |
+| `player_pay` | season, player_id, team_id, revenue_share, nil, role (promised: `starter`/`rotation`), source (`auto`, `user`, `retention`, `portal`) |
+| `portal_entry` | season (just played), player_id, from_team_id, reason, entered, decides, status (`open`, `committed`, `signed`, `unsigned`), to_team_id, committed |
+| `portal_offer` | season, player_id, team_id, kind (`transfer`/`retention`), revenue_share (next season's), nil, role, date, status (`open`, `accepted`, `declined`) |
+
+A v5 career gets its money set up the first time it advances, or the first time a money route is called.
+
+### The season's money and offseason, event by event
+
+- **Preseason (July 1):**
+  - every FBS program has a finance row: the AD's budget, expected wins and goal, all by prestige, and the NIL collective;
+  - every program has a revenue-share split for the season. It is automatic: a share of the cap that grows with prestige, split by players' worth, with promised pay kept. The user can change his split (`PUT /revenue-share`) until the season starts.
+- **The 1st of each month (Jul-Jun):**
+  - money in: TV (by tier), donors (by prestige and last season's record), and G6 institutional support;
+  - money out: staff salaries, revenue share, facility upkeep, recruiting travel, and operations (a share of what football earns);
+  - facility upgrades that are due are finished.
+  The months the season never reaches (Feb-Jun) are posted at the rollover.
+- **Home games:** tickets (seats × fill × price; fill rises with prestige, the season's record and the stadium) and their operations share.
+- **The day after selection day:** the coaching carousel (moved here from the rollover in M8, so coaches leave before the portal).
+- **Before the window:** `GET /portal/at-risk` shows the user's players likely to leave, and `POST /portal/retain` makes retention offers.
+- **The window opens (Jan 4, 2027; the calendar's `portal`):**
+  - players with eligibility left enter by chance, which comes from morale, playing time against their rating, a head coach who left, being a 4th-year-plus, and being underpaid, less any retention. About 10-15% enter;
+  - AI programs bid on entrants who'd be in their top 3 at the position. Bids are bounded by next season's revenue-share room (by prestige) and the NIL collective.
+- **Rounds** (weekly, 5 of them; those after the season's end run in the offseason): AI programs bid again, and players whose day has come choose. Each offer is scored on money against worth, the role, prestige, distance from home, scheme fit, and a draw. NIL is paid from the collective when the player commits. At the last round, players with no offer are unsigned.
+- **Season end:** playoff ($4M a game) and bowl payouts.
+- **The rollover:**
+  - transfers join their new teams (5-in-5 carries over) with their promised pay;
+  - unsigned players leave (`departed`);
+  - kept retention promises become next season's pay;
+  - development is helped by the training center and weight room;
+  - the NIL collective grows with wins, titles and the playoff, then regresses toward its prestige level;
+  - AI programs upgrade their weakest facility when their reserves allow.
+
+The user's roster can't go over 105: an offer that would make it too big is refused, and at decision time a full roster loses the player.
+Underpaid stars (below 80% of worth) lose morale weekly and are likelier to enter.
+
+### API
+
+```ts
+// GET /portal?position=&status=&min_overall=  -> PortalOut   (best first, at most 200)
+interface PortalWindow { season: number; opens: string; closes: string
+  state: 'before' | 'open' | 'deciding' | 'closed'; entrants: number; undecided: number
+  rounds: string[] }                       // dates: AI bids and players decide
+interface Entrant {
+  id: number; first_name: string; last_name: string; position: string; overall: number
+  seasons_left: number; home_state: string | null
+  from: string; to: string | null           // team keys
+  reason: string                            // what weighed most: playing time, coaching change, graduate, pay, morale
+  status: 'open' | 'committed' | 'signed' | 'unsigned'
+  decides: string; offers: number; worth: number
+  my_offer: { revenue_share: number; nil: number; role: string | null; status: string } | null
+}
+interface PortalOut { window: PortalWindow; entrants: Entrant[] }
+
+// GET /portal/at-risk -> { window: PortalWindow, players: AtRiskPlayer[] }   (most likely first)
+interface AtRiskPlayer { id; first_name; last_name; position; overall: number
+  chance: number; reason: string; worth: number; revenue_share: number
+  retention: { revenue_share: number; nil: number; role: string | null } | null }
+
+// POST /portal/retain  {player_id, revenue_share, nil, role?}  (before the window) -> OffersOut
+// POST /portal/offers  {player_id, revenue_share, nil, role?}  (undecided entrants) -> OffersOut
+// DELETE /portal/offers/{player_id} -> OffersOut;   GET /portal/offers -> OffersOut
+//   422: over next season's cap, more NIL than the collective has, roster at 105, wrong time
+interface OffersOut {
+  offers: { player_id; first_name; last_name; position; overall; kind: 'transfer' | 'retention'
+            revenue_share; nil; role; date; status }[]
+  next_season_cap: number; nil_available: number
+}
+
+// GET /revenue-share -> RevenueShareOut;  PUT /revenue-share {amounts: {[player_id]: cents}}
+// POST /revenue-share/auto   (PUT and auto: preseason only, else 422; over the cap: 422)
+interface RevenueShareOut { season; cap; total; room: number; editable: boolean
+  players: { id; first_name; last_name; position; overall; worth; revenue_share; nil: number
+             role: string | null; source: string | null; underpaid: boolean }[] }
+
+// GET /finances?season= -> FinancesOut;  GET /finances/ledger?season= -> {season, entries, total}
+// POST /finances/facilities/{kind}/upgrade -> FinancesOut   (422: upgrading, at 10, or too dear)
+interface FinancesOut {
+  season: number; budget: number; expected_wins: number; goal: string
+  nil_collective: number; nil_spent: number
+  revenue: number; costs: number; net: number; budget_left: number   // the season's
+  reserves: number                          // every ledger entry so far
+  by_kind: { kind: string; amount: number }[]
+  facilities: { kind; name: string; level: number; upgrading_to: number | null
+                ready: string | null; upgrade_cost: number | null; months: number }[]
+}
+// Ledger kinds. In: opening, tickets, tv, donors, support, cfp, bowl.
+// Out: staff, revenue_share, facilities, recruiting, operations, upgrade.
+```
+
+News kind `portal`: the window's opening, the user's players entering, and commitments to or from the user's team.

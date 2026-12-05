@@ -1,0 +1,171 @@
+# High-school recruiting (M7, backend/src/cfbcoach/recruiting/). During season S the class of S+1
+# is recruited: every week from the season's start (July 1) to National Signing Day, programs
+# spend their staff's hours on the prospects on their boards, offer scholarships and host visits;
+# prospects commit, flip and decommit; the early signing period and signing day make it binding;
+# at the rollover the signees join their teams as freshmen.
+#
+# Sources:
+#   [247]   247Sports composite: stars by rating (five-star .9834 and up, four-star .8900, three-star
+#           .7970, two-star .7000), team rankings summing each commit's rating x 100 weighted by a
+#           Gaussian on his place in the class (the best counts most). The exact constants are not
+#           published; sigma below is an ASSUMPTION fitted so a 25-man top class scores about 300.
+#   [class] The coordinator's brief for M7 (about 3,000 prospects: about 35 five-stars, 350
+#           four-stars, 1,400 three-stars, the rest two-star and unrated), which matches recent
+#           247Sports composite classes (2025: 34 five-stars, 343 four-stars).
+#   [ncaa]  NCAA (from 2025-26): a 105-player roster limit with any number on scholarship. Classes
+#           of 25 or more are no longer capped by scholarships; the class cap below is a game rule
+#           that keeps rosters at 105 or under (the brief: about 25-30 signees).
+#   [cal]   The signing dates come from season/calendar.yaml (early period Dec 2-4, 2026; National
+#           Signing Day Wed Feb 3, 2027).
+
+# --- The class ---------------------------------------------------------------------------------
+prospects:
+  size: 3000
+  # Stars by national rank (the counts, from the top) [class]; past them, unrated.
+  stars: {5: 35, 4: 350, 3: 1400, 2: 900}
+  # The composite rating along the national rank (linear between points) [247]. Unrated past the
+  # last point.
+  rating_curve: [[1, 1.0], [35, 0.9834], [385, 0.89], [1785, 0.797], [2685, 0.70]]
+  # Position shares of a class (about 247Sports' classes; ATHs spread over the skill spots).
+  positions: {QB: 5.0, RB: 7.0, FB: 0.4, WR: 14.0, TE: 5.0, OT: 8.0, OG: 6.5, C: 2.0, EDGE: 10.0,
+              DT: 8.0, LB: 10.0, CB: 11.0, S: 9.0, K: 1.2, P: 0.8, LS: 0.5}
+  # A prospect's true overall as a freshman: his position's point of overalls (generation's
+  # profiles), plus offset, plus per_sd for every standard deviation of hidden talent.
+  # Calibrated so FBS signees average about the old placeholder freshmen (p25 - 5) and five-stars
+  # arrive about 74-78.
+  ability: {base: p25, offset: -6.0, per_sd: 4.5, min_overall: 40, max_overall: 86}
+  # The services' grade: true talent plus how much room he has to grow (potential), with error.
+  # error_sd in talent standard deviations: about a third of five-stars aren't the class's best 35.
+  grade: {potential_weight: 0.4, room_sd: 4.5, error_sd: 0.45}
+  # Readiness to decide grows by pace a week (by stars; 0 = unrated), times a draw of 1 +/- pace_sd.
+  # Some prospects are near deciding when the season opens (start_readiness, a uniform draw).
+  pace: {5: 0.04, 4: 0.05, 3: 0.06, 2: 0.07, 0: 0.08}
+  pace_sd: 0.25
+  start_readiness: [0.0, 0.6]
+  # What matters to him: count factors drawn by `picks` (weights), heavier than the rest by
+  # `boost` (in the order drawn); every other factor weighs `base`.
+  what_matters:
+    count: [3, 4]
+    base: 1.0
+    boost: [4.0, 3.0, 2.5, 2.0]
+    picks: {prestige: 1.6, proximity: 1.4, pipeline: 0.6, playing_time: 1.6, coaches: 1.0,
+            winning: 1.2, conference: 0.6, facilities: 0.6, nil: 1.0, scheme_fit: 0.8}
+
+# --- How a prospect weighs a program (each factor 0-1) -----------------------------------------
+interest:
+  # prestige: the program's prestige against what a prospect of his rank expects (a logistic,
+  # one half when they match).
+  expected_prestige: [[1, 88], [35, 82], [385, 68], [1785, 48], [3000, 32]]
+  prestige_scale: 8.0
+  # proximity: exp(-miles / home_miles); a campus in his region at least region_floor.
+  home_miles: 450
+  region_floor: 0.45
+  # pipeline: the roster's players from his state, full at pipeline_full.
+  pipeline_full: 12
+  # playing_time: his projected overall (+projection) against next season's returning players
+  # and the class so far at his position: 1 while he'd be among the starters, times decay for
+  # each player more ahead of him.
+  playing_time: {projection: 6, decay: 0.72}
+  # coaches: the head coach's ratings (mean) and his position coach's development, scaled from
+  # low (0) to high (1).
+  coaches: {low: 40, high: 85, head_share: 0.6}
+  # winning: last season's and this season's win percentage, this season counting more as it goes.
+  winning: {last_season_games: 12, default: 0.5}
+  # conference: its members' average prestige, scaled from low to high.
+  conference: {low: 30, high: 75}
+  # facilities and NIL are placeholders until M8 (money, facilities, the collective): facilities
+  # from the stadium's size and the program's prestige, NIL from prestige by tier.
+  facilities: {capacity: [20000, 100000], prestige_share: 0.5}
+  nil: {P4: 1.0, G6: 0.55, IND: 0.85, FCS: 0.3}
+  scheme_fit_unknown: 0.5
+  # Interest (0-100) in a program: it starts at start x appeal when he goes on its board, grows by
+  # effort points x gain x (0.5 + appeal) x the staff's skill, slowing toward saturation, and falls
+  # by decay a week without effort. An offer adds offer_boost x (0.5 + appeal) once and
+  # offer_weekly a week while it stands.
+  start: 18.0
+  gain: 1.0
+  saturation: 110.0
+  decay: 1.5
+  offer_boost: 10.0
+  offer_weekly: 1.0
+
+# A prospect decides among his offers by value = interest_weight x interest + appeal_weight x 100
+# x appeal; a program he's committed to gets loyalty. Ready (readiness 1) he commits to the best
+# if it's at least commit_min and margin ahead of the next; at force_readiness he takes his best
+# offer whatever it is (a two-star with only Group of Six offers commits to one of them). A commitment flips to an offer flip_margin better (flip_chance a week), and is dropped
+# when its value falls under decommit_below (decommit_chance a week). Signed is final.
+decision:
+  interest_weight: 0.6
+  appeal_weight: 0.4
+  commit_min: 40.0
+  margin: 4.0
+  force_readiness: 1.5
+  loyalty: 8.0
+  flip_margin: 12.0
+  flip_chance: 0.2
+  decommit_below: 32.0
+  decommit_chance: 0.25
+
+# --- The user's week ---------------------------------------------------------------------------
+actions:
+  hours: 40                       # a week, before the staff's skill
+  calls: {hours: 0.5, points: 2.0, max: 3}
+  texts: {hours: 0.1, points: 0.4, max: 5}
+  coach_visit: {hours: 6.0, points: 12.0, per_recruit: 2}   # an in-home visit: at most per_recruit a cycle
+  # The staff's recruiting skill: hours and effect scale by 1 + per_point x (rating - 60), from
+  # the recruiting coordinator and head coach (staff_share each) and the position coach (effect only).
+  staff: {per_point: 0.01, rc_share: 0.6, hc_share: 0.4, position_per_point: 0.005}
+  board_max: 60
+  open_offers_max: 60
+
+scouting:
+  points: 60                      # a week, before the staff's skill; unused points don't carry over
+  cost: 10
+  step: 0.25                      # knowledge (0-1) a scouting action adds
+  contact: 0.02                   # knowledge a week of calls adds
+  overall_sd: 6.0                 # unscouted, the estimate is off by about this
+  potential_sd: 8.0
+  width: 8.0                      # the range shown is the estimate +/- width x (1 - knowledge), plus 1
+  trait_at: 0.75                  # the development trait shows from this knowledge
+
+visits:
+  # Official visits on a home game's weekend: the interest boost x (0.5 + appeal) x the result's
+  # factor once the game is played; at most per_game a game for a program, max_per_recruit per
+  # prospect, one per program.
+  official: {boost: 15.0, per_game: 8, max_per_recruit: 5, min_interest: 25.0}
+  # Unofficial visits: a smaller boost at the next weekly step, at most per_week a week.
+  unofficial: {boost: 5.0, per_week: 10}
+  results: {big_win: 1.3, win: 1.0, loss: 0.5, big_loss: 0.25, big_margin: 17, no_game: 0.8}
+
+# --- Programs ----------------------------------------------------------------------------------
+programs:
+  class_cap: 28                   # signees a class at most [ncaa], and never past the roster max
+  target_roster: 91               # AI programs recruit toward this; walk-ons fill to the minimum
+  class_min: 15                   # an AI program always recruits at least this many
+  board_factor: 2.5               # AI boards hold this many targets per place
+  offer_factor: 1.6               # AI open offers per place
+  hours: [26, 50]                 # AI hours a week: prestige 0 to 100 (prestige-weighted effort)
+  points_per_hour: 3.0            # AI hours to effort points (about the user's calls-and-texts mix)
+  top_share: 0.35                 # the best third of an AI board gets double effort
+  elsewhere_effort: 0.3           # effort on a target committed elsewhere (a flip attempt)
+  # Who an AI program targets: a program ranked r-th by prestige signs prospects ranked about
+  # r x per_rank nationally; it looks from (that - low_offset) x low_factor to that x high_factor
+  # + high_plus.
+  window: {per_rank: 22, low_offset: 100, low_factor: 0.15, high_factor: 2.0, high_plus: 300}
+  scouting_noise: 0.35            # AI programs' error judging a prospect (talent sds)
+
+signing:
+  early_share: 0.9                # committed prospects sign in the early period this often
+  late_fill: true                 # on signing day, AI programs short of class_min sign the best left
+
+# The assistant: suggests targets by need and fit and, switched on, runs the user's board as an
+# AI program would, spending the hours on its best targets.
+assistant:
+  suggestions: 25
+  visit_top: 5                    # coach visits for this many top targets
+  official_top: 8
+
+# 247-style team class points [247]: sum of (rating x 100 - base) x exp(-(n-1)^2 / (2 sigma^2))
+# over the class, best first (unrated signees add nothing). With these a top class of about 25
+# averaging .93 scores about 300, as 247Sports' top classes do.
+rankings: {sigma: 10.0, base: 70.0}

@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams } from '@tanstack/react-router'
 import { useCallback, useState } from 'react'
 
-import { usePlaybooks } from '../api/hooks'
+import { useCareer, usePlaybooks } from '../api/hooks'
 import type { LiveMode, Side } from '../api/types'
 import GameReportView from '../components/game/GameReportView'
 import FieldCanvas from '../components/live/FieldCanvas'
@@ -12,6 +12,7 @@ import PlayCallSheet from '../components/live/PlayCallSheet'
 import Scorebug from '../components/live/Scorebug'
 import Segmented from '../components/Segmented'
 import Toggle from '../components/Toggle'
+import { careerTeam } from '../lib/career'
 import type { ResultTab } from '../lib/exhibition'
 import { SPEEDS } from '../lib/live/director'
 import { useLiveGame } from '../lib/live/useLiveGame'
@@ -33,6 +34,8 @@ export default function LivePage() {
   const navigate = useNavigate()
   const client = useQueryClient()
   const catalog = usePlaybooks()
+  const career = useCareer()
+  const mine = career.data ? careerTeam(career.data.meta) : null
   const { home, away, shown } = view
   usePageHeader(home && away ? `${away.abbr} at ${home.abbr}` : 'Live')
   const [tab, setTab] = useState<ResultTab>('box')
@@ -134,7 +137,7 @@ export default function LivePage() {
           </div>
         </details>
       )}
-      <LiveTabs home={home} away={away} log={view.log} drives={view.drives} />
+      <LiveTabs home={home} away={away} log={view.log} drives={view.drives} manage={!!user && !!mine && (home.key === mine || away.key === mine)} />
       <PlayCallSheet decision={view.decision} onAnswer={(calls) => director.answer(calls)} />
     </div>
   )

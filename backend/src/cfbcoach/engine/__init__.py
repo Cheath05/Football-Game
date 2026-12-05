@@ -23,8 +23,8 @@ from cfbcoach.engine.load import load_teams, season_of
 from cfbcoach.engine.report import GameReport
 
 __all__ = ["FastResult", "Game", "GamePlan", "GameReport", "GameSetup", "PlayerInput",
-           "TeamInput", "exhibition_key", "load_teams", "play_exhibition", "play_fast",
-           "play_game", "playbook_catalog"]
+           "TeamInput", "exhibition_key", "exhibition_setup", "load_teams", "play_exhibition",
+           "play_fast", "play_game", "playbook_catalog"]
 
 PLAYBOOK_SLOTS = ("home_offense", "home_defense", "away_offense", "away_defense")
 
@@ -49,13 +49,26 @@ def play_exhibition(conn: Connection, home: str, away: str, *, seed: int, neutra
     unknown = sorted(set(chosen) - set(PLAYBOOK_SLOTS))
     if unknown:
         raise ValueError(f"unknown playbook slots {unknown}: use {PLAYBOOK_SLOTS}")
+    return play_game(exhibition_setup(conn, home, away, seed=seed, neutral=neutral,
+                                      playbooks=chosen))
+
+
+def exhibition_setup(conn: Connection, home: str, away: str, *, seed: int,
+                     neutral: bool = False, playbooks: Mapping[str, str] | None = None
+                     ) -> GameSetup:
+    """The setup ``play_exhibition`` plays (for a game watched snap by snap). Same errors."""
+    if home == away:
+        raise ValueError(f"{home} can't play itself")
+    chosen = dict(playbooks or {})
+    unknown = sorted(set(chosen) - set(PLAYBOOK_SLOTS))
+    if unknown:
+        raise ValueError(f"unknown playbook slots {unknown}: use {PLAYBOOK_SLOTS}")
     season = season_of(conn)
     teams = load_teams(conn, [home, away], season=season, playbooks={
         home: (chosen.get("home_offense"), chosen.get("home_defense")),
         away: (chosen.get("away_offense"), chosen.get("away_defense"))})
-    setup = GameSetup(teams[home], teams[away], exhibition_key(season, home, away, neutral),
-                      seed, neutral=neutral, season=season)
-    return play_game(setup)
+    return GameSetup(teams[home], teams[away], exhibition_key(season, home, away, neutral),
+                     seed, neutral=neutral, season=season)
 
 
 def playbook_catalog() -> dict[str, list[dict[str, str]]]:

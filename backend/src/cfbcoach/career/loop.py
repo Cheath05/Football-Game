@@ -22,14 +22,17 @@ Results never depend on how the season is advanced: each depends only on the see
 key and the state earlier events left.
 """
 
+import json
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from typing import Any, Literal
 
 from sqlalchemy import Connection, and_, func, select
 
+from cfbcoach.career.depth import stored_depths
 from cfbcoach.career.meta import CareerMeta, calendar_format_season, read_career, write_career
+from cfbcoach.career.new import ensure_management, ensure_money
 from cfbcoach.career.news import (
     FinishedGame,
     NewsDesk,
@@ -40,6 +43,7 @@ from cfbcoach.career.news import (
     upset_stories,
 )
 from cfbcoach.career.polls import latest_before, season_results, weekly_polls
+from cfbcoach.career.portal import bid_round, decide_round, open_window, round_dates
 from cfbcoach.career.postseason import (
     PostseasonState,
     cfp_selection,
@@ -55,18 +59,30 @@ from cfbcoach.career.postseason import (
     title_setup_date,
     write_state,
 )
+from cfbcoach.career.practice import focus_of, practice_week, recovered, update_morale, with_focus
 from cfbcoach.career.sim import Played, Simulator, default_sim
-from cfbcoach.career.store import injured, record_injuries, store_result, tick_injuries
+from cfbcoach.career.staff import book_lists, carousel, choose_schemes, coordinators
+from cfbcoach.career.store import (
+    injured,
+    mark_season_ending,
+    record_injuries,
+    store_result,
+    tick_injuries,
+)
 from cfbcoach.career.teams import Teams, load_teams_info
+from cfbcoach.defs.management import load_management
 from cfbcoach.defs.season import load_season_config
+from cfbcoach.money.finance import post_months, post_payouts, post_tickets
 from cfbcoach.persistence.schema import game, team_scheme
+from cfbcoach.recruiting import hooks as recruiting_hooks
 from cfbcoach.season.calendar import SeasonCalendar, season_calendar
 from cfbcoach.season.results import GameResult
 
 AdvanceTo = Literal["week", "next_event", "user_game", "regular_season_end", "postseason_end",
                     "season_end", "next_season"]
 # Events on the same day run in this order, setting up before playing.
-_ORDER = {"fcs": 0, "titles": 1, "selection": 2, "games": 5, "end": 9}
+_ORDER = {"fcs": 0, "titles": 1, "selection": 2, "carousel": 3, "portal": 3, "round": 4,
+          "games": 5, "end": 9}
 
 
 @dataclass(frozen=True)
@@ -99,6 +115,8 @@ def advance(conn: Connection, to: AdvanceTo, *, sim: Simulator | None = None,
     committed as it finishes."""
     meta = read_career(conn)
     simulator = sim or default_sim()
+    if ensure_management(conn, meta, simulator) | ensure_money(conn, meta):  # saved before M6/M8
+        conn.commit()
     desk = NewsDesk(conn, meta.season)
     weeks: list[int] = []
     user_games: list[int] = []
@@ -120,6 +138,9 @@ def advance(conn: Connection, to: AdvanceTo, *, sim: Simulator | None = None,
                 return result()
         from cfbcoach.career.rollover import rollover
 
+        offseason(conn, meta, simulator, desk, to)
+        extra.extend(desk.headlines)
+        desk.headlines.clear()
         meta = rollover(conn, meta, simulator, NewsDesk(conn, meta.season + 1), extra)
         conn.commit()
         if on_week is not None:
@@ -135,11 +156,15 @@ def advance(conn: Connection, to: AdvanceTo, *, sim: Simulator | None = None,
         desk.post(meta.game_date, "season", None, f"The {meta.season} season kicks off",
                   f"Week {first} games are on {calendar.week(first).saturday:%A, %B} "
                   f"{calendar.week(first).saturday.day}.")
+        post_months(conn, meta.season, date.fromisoformat(meta.game_date))
         write_career(conn, meta)
         conn.commit()
         if to in ("week", "next_event"):
             return result()
     if meta.phase == "offseason":
+        if offseason(conn, meta, simulator, desk, to):
+            meta = read_career(conn)
+            return result()
         extra.append(f"The {meta.season} season is over: next comes the {meta.season + 1} season")
         return result()
 
@@ -155,6 +180,7 @@ def advance(conn: Connection, to: AdvanceTo, *, sim: Simulator | None = None,
             break
         if to == "week" and week_ends is not None and day > week_ends:
             break
+        recruiting_hooks.before_event(conn, meta, day, desk.headlines)  # M7: recruiting weeks
         mine: list[int] = []
         if kind == "games":
             mine = play_day(conn, meta, day, simulator, teams, calendar, desk, state)
@@ -169,12 +195,16 @@ def advance(conn: Connection, to: AdvanceTo, *, sim: Simulator | None = None,
             title_setup(conn, meta, teams, state, calendar, desk)
         elif kind == "selection":
             cfp_selection(conn, meta, teams, state, calendar, desk)
+        elif kind in ("carousel", "portal", "round"):
+            offseason_step(conn, meta, simulator, teams, state, calendar, desk, kind, day)
         else:
             results = season_results(conn, meta.season, teams)
             weekly_polls(conn, seed=meta.seed, season=meta.season,
                          played=calendar.week_number(day), teams=teams, results=results,
                          calendar=calendar, committee=False)
             season_end(conn, meta, teams, state, desk)
+            post_payouts(conn, meta.season, day)
+        post_months(conn, meta.season, day)
         meta = _moved_on(conn, meta, teams, state, calendar, day)
         write_state(conn, state)
         write_career(conn, meta)
@@ -202,6 +232,8 @@ def next_event(conn: Connection, meta: CareerMeta, teams: Teams, state: Postseas
         options.append((title_setup_date(calendar), _ORDER["titles"], "titles"))
     if state.cfp is None:
         options.append((cfp_selection_date(meta), _ORDER["selection"], "selection"))
+    for day, kind in pending_steps(meta, state, calendar):
+        options.append((day, _ORDER[kind], kind))
     if first is None and not state.done and finished(conn, meta, teams, state):
         last = conn.execute(select(func.max(game.c.date)).where(
             game.c.season == meta.season)).scalar()
@@ -238,14 +270,29 @@ def play_day(conn: Connection, meta: CareerMeta, day: date, sim: Simulator, team
         game.c.season == meta.season, game.c.date == day.isoformat(),
         game.c.status == "scheduled")).order_by(game.c.key)).all()
     week = calendar.week_number(day)
+    user = teams.by_key[meta.team]
+    user_plays = any(user.id in (r.home_id, r.away_id) for r in rows)
+    focus = load_management().practice.options[focus_of(conn, user.id)]
+    if user_plays:
+        practice_week(conn, meta, user, day.isoformat(), desk)
     out = injured(conn)
-    schemes = {teams.by_id[r.team_id].key: (r.offense, r.defense)
-               for r in conn.execute(select(team_scheme.c.team_id, team_scheme.c.offense,
-                                            team_scheme.c.defense))}
+    schemes, plans = {}, {}
+    for r in conn.execute(select(team_scheme)):
+        key = teams.by_id[r.team_id].key
+        schemes[key] = (r.offense, r.defense)
+        plan = {k: v for k, v in json.loads(r.plan or "{}").items() if v is not None}
+        if plan:
+            plans[key] = plan
     engine_keys = sorted({teams.by_id[tid].key for r in rows if _engine_game(r, teams)
                           for tid in (r.home_id, r.away_id)})
+    calls = coordinators(conn, engine_keys)
+    if meta.team in calls:
+        calls[meta.team] = with_focus(calls[meta.team], focus)
     loaded = sim.load_teams(conn, engine_keys, season=meta.season, unavailable=out,
-                            playbooks={k: schemes[k] for k in engine_keys if k in schemes})
+                            playbooks={k: schemes[k] for k in engine_keys if k in schemes},
+                            depth=stored_depths(conn, engine_keys),
+                            plans={k: plans[k] for k in engine_keys if k in plans},
+                            coordinators=calls)
     # The AP poll going into the day (the newest at or before its week's number).
     going_in = ranks_of(latest_before(conn, meta.season, "ap", week + 1, teams))
 
@@ -254,6 +301,7 @@ def play_day(conn: Connection, meta: CareerMeta, day: date, sim: Simulator, team
     user_games: list[tuple[FinishedGame, Played]] = []
     new_injuries: list[dict[str, Any]] = []
     kinds: set[str] = set()
+    won_by: dict[int, bool] = {}
     for r in rows:
         home, away = teams.by_id[r.home_id], teams.by_id[r.away_id]
         mine = meta.team in (home.key, away.key)
@@ -264,8 +312,14 @@ def play_day(conn: Connection, meta: CareerMeta, day: date, sim: Simulator, team
             played = sim.play_fast(home.key, away.key, home_rating=float(home.overall or 50),
                                    away_rating=float(away.overall or 50), key=r.key,
                                    seed=meta.seed, neutral=bool(r.neutral))
+        if mine:  # the user's practice focus sets how long his players' injuries last
+            side = "home" if home.key == meta.team else "away"
+            played = replace(played, injuries=tuple(recovered(played.injuries, side, focus)))
         store_result(conn, r.id, r.home_id, r.away_id, played)
         new_injuries.extend(played.injuries)
+        for t, won in ((home, played.home > played.away), (away, played.away > played.home)):
+            if t.level == "FBS":
+                won_by[t.id] = won
         kinds.add(r.kind)
         done = FinishedGame(home, away, played.home, played.away, played.overtimes,
                             bool(r.neutral), r.name, week)
@@ -284,7 +338,15 @@ def play_day(conn: Connection, meta: CareerMeta, day: date, sim: Simulator, team
     if mark_ticked(state, week):
         tick_injuries(conn)
     record_injuries(conn, new_injuries)
+    season_ending = set(mark_season_ending(conn, meta.season))
+    update_morale(conn, won_by, user.id, season=meta.season)
     results = season_results(conn, meta.season, teams)
+    records: dict[int, list[int]] = {}
+    for res in results:
+        for side in (res.home, res.away):
+            records.setdefault(teams.by_key[side].id, [0, 0])[0 if res.winner == side else 1] += 1
+    post_tickets(conn, meta.season, day, [r for r in rows if r.kind != "bowl"],
+                 {t: (w, l_) for t, (w, l_) in records.items()})
     rankings = []
     if kinds & {"regular", "title"}:
         rankings = weekly_polls(conn, seed=meta.seed, season=meta.season, played=week,
@@ -294,7 +356,6 @@ def play_day(conn: Connection, meta: CareerMeta, day: date, sim: Simulator, team
         progress_brackets(conn, meta, teams, state, calendar)
 
     stamp = day.isoformat()
-    user = teams.by_key[meta.team]
     record = record_of(results, meta.team)
     for done, played in user_games:
         headline, body = result_story(done, meta.team, going_in, record)
@@ -302,7 +363,10 @@ def play_day(conn: Connection, meta: CareerMeta, day: date, sim: Simulator, team
         side = "home" if done.home.key == meta.team else "away"
         for injury in played.injuries:
             if injury["team"] == side and int(injury["weeks"]) > 0:
-                desk.post(stamp, "injury", user, *injury_story(user, injury))
+                headline, body = injury_story(user, injury)
+                if int(injury["player"]["id"]) in season_ending:
+                    body += " The injury ends his season."
+                desk.post(stamp, "injury", user, headline, body)
     for headline in upset_stories(finished_games, going_in):
         desk.post(stamp, "upset", None, headline, headline + ".")
     if rankings:
@@ -333,3 +397,75 @@ def record_of(results: Sequence[GameResult], team: str) -> str:
             conf_wins += won
             conf_losses += not won
     return f"{wins}-{losses} ({conf_wins}-{conf_losses})"
+
+
+# --- The offseason's steps: the carousel and the transfer portal ---------------------------------
+
+
+def pending_steps(meta: CareerMeta, state: PostseasonState,
+                  calendar: SeasonCalendar) -> list[tuple[date, str]]:
+    """The carousel (the day after selection day), the portal's opening and its rounds, as far
+    as they haven't happened."""
+    out: list[tuple[date, str]] = []
+    if not state.extra.get("carousel"):
+        out.append((cfp_selection_date(meta) + timedelta(days=1), "carousel"))
+    if not state.extra.get("portal"):
+        out.append((calendar.portal.start, "portal"))
+    done = int(state.extra.get("rounds", 0))
+    rounds = round_dates(calendar.portal.start)
+    out += [(d, "round") for d in rounds[done:done + 1]]
+    return out
+
+
+def offseason_step(conn: Connection, meta: CareerMeta, sim: Simulator, teams: Teams,
+                   state: PostseasonState, calendar: SeasonCalendar, desk: NewsDesk, kind: str,
+                   day: date) -> None:
+    if kind == "carousel":
+        records: dict[int, tuple[int, int]] = {}
+        for res in season_results(conn, meta.season, teams):
+            for side in (res.home, res.away):
+                w, l_ = records.get(teams.by_key[side].id, (0, 0))
+                won = res.winner == side
+                records[teams.by_key[side].id] = (w + won, l_ + (not won))
+        stamp = meta.model_copy(update={"game_date": day.isoformat()})
+        books = book_lists(sim.playbook_scores(conn, [meta.team], season=meta.season))
+        changed = carousel(conn, stamp, meta.season, teams, books, desk, records)
+        choose_schemes(conn, sim, sorted(changed), season=meta.season)
+        state.extra["carousel"] = True
+    elif kind == "portal":
+        if not state.extra.get("carousel"):
+            offseason_step(conn, meta, sim, teams, state, calendar, desk, "carousel", day)
+        open_window(conn, meta, teams, day, desk)
+        state.extra["portal"] = True
+    else:
+        done = int(state.extra.get("rounds", 0))
+        last = done + 1 >= len(round_dates(calendar.portal.start))
+        bid_round(conn, meta, teams, day)
+        decide_round(conn, meta, teams, day, last=last, desk=desk)
+        state.extra["rounds"] = done + 1
+
+
+def offseason(conn: Connection, meta: CareerMeta, sim: Simulator, desk: NewsDesk,
+              to: AdvanceTo) -> bool:
+    """After the season's end: the portal's rounds still to come (one for ``week`` and
+    ``next_event``, all of them otherwise), with the months they pass. True if any ran."""
+    calendar = career_calendar(meta)
+    teams = load_teams_info(conn, meta.season)
+    state = read_state(conn, meta.season)
+    ran = False
+    while True:
+        steps = pending_steps(meta, state, calendar)
+        if not steps:
+            break
+        day, kind = min(steps)
+        day = max(day, date.fromisoformat(meta.game_date))
+        offseason_step(conn, meta, sim, teams, state, calendar, desk, kind, day)
+        post_months(conn, meta.season, day)
+        meta = meta.model_copy(update={"game_date": day.isoformat()})
+        write_state(conn, state)
+        write_career(conn, meta)
+        conn.commit()
+        ran = True
+        if to in ("week", "next_event"):
+            break
+    return ran

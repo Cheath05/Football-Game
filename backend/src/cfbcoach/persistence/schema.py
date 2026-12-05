@@ -7,6 +7,7 @@ streams are drawn for carry a content key ("ohio-state"), as streams never use r
 """
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     Column,
     Float,
@@ -23,7 +24,7 @@ from sqlalchemy import (
 
 from cfbcoach.domain.attributes import ATTRIBUTE_KEYS
 
-SCHEMA_VERSION = 5  # bump on any schema change and add a step to persistence/migrations.py
+SCHEMA_VERSION = 6  # bump on any schema change and add a step to persistence/migrations.py
 
 metadata = MetaData()
 
@@ -369,3 +370,100 @@ team_state = Table(
 )
 
 MANAGEMENT_TABLES = (depth_chart, staff, staff_history, team_state)
+
+
+# --- Money and the portal (v6, M8) ------------------------------------------------------------
+
+# A program's season: the athletic director's budget and expectations, and its NIL collective.
+finance = Table(
+    "finance",
+    metadata,
+    Column("season", Integer, nullable=False),
+    Column("team_id", Integer, ForeignKey("team.id"), nullable=False),
+    Column("budget", BigInteger, nullable=False),  # US cents: what the program may spend
+    Column("expected_wins", Float, nullable=False),
+    Column("goal", Text, nullable=False),  # "bowl game", "playoff"...
+    Column("nil_collective", BigInteger, nullable=False),  # the collective's money this season
+    Column("nil_spent", BigInteger, nullable=False, default=0),
+    PrimaryKeyConstraint("season", "team_id"),
+)
+
+# Every amount in or out of a program's books (revenue positive, costs negative).
+ledger = Table(
+    "ledger",
+    metadata,
+    Column("id", Integer, primary_key=True),
+    Column("season", Integer, nullable=False),
+    Column("team_id", Integer, ForeignKey("team.id"), nullable=False),
+    Column("date", Text, nullable=False),
+    Column("kind", Text, nullable=False),  # money/finance.py's KINDS
+    Column("amount", BigInteger, nullable=False),  # US cents
+    Column("note", Text),
+)
+Index("ix_ledger_team", ledger.c.team_id, ledger.c.season)
+
+# A program's facilities, 1-10, and an upgrade under way.
+facility = Table(
+    "facility",
+    metadata,
+    Column("team_id", Integer, ForeignKey("team.id"), nullable=False),
+    Column("kind", Text, nullable=False),  # stadium, training, academic, recruiting, weight_room
+    Column("level", SmallInteger, nullable=False),
+    Column("upgrading_to", SmallInteger),
+    Column("ready", Text),  # the date the upgrade is done
+    PrimaryKeyConstraint("team_id", "kind"),
+)
+
+# What a player is paid for a season: revenue share (counts against the cap) and NIL (from the
+# collective), and any role he was promised.
+player_pay = Table(
+    "player_pay",
+    metadata,
+    Column("season", Integer, nullable=False),
+    Column("player_id", Integer, ForeignKey("player.id"), nullable=False),
+    Column("team_id", Integer, ForeignKey("team.id"), nullable=False),
+    Column("revenue_share", BigInteger, nullable=False, default=0),  # US cents a year
+    Column("nil", BigInteger, nullable=False, default=0),
+    Column("role", Text),  # starter or rotation: what he was promised
+    Column("source", Text, nullable=False),  # auto, user, retention, portal
+    PrimaryKeyConstraint("season", "player_id"),
+)
+Index("ix_player_pay_team", player_pay.c.team_id, player_pay.c.season)
+
+# The transfer portal: who entered in a season's window, and where he went.
+portal_entry = Table(
+    "portal_entry",
+    metadata,
+    Column("season", Integer, nullable=False),  # the season just played (the window is after it)
+    Column("player_id", Integer, ForeignKey("player.id"), nullable=False),
+    Column("from_team_id", Integer, ForeignKey("team.id"), nullable=False),
+    Column("reason", Text, nullable=False),  # what weighed most
+    Column("entered", Text, nullable=False),  # date
+    Column("decides", Text, nullable=False),  # the date he chooses
+    Column("status", Text, nullable=False),  # open, committed, signed, unsigned
+    Column("to_team_id", Integer, ForeignKey("team.id")),
+    Column("committed", Text),  # date
+    PrimaryKeyConstraint("season", "player_id"),
+)
+
+# Offers to portal players, and the user's retention offers (to his own players, before the
+# window).
+portal_offer = Table(
+    "portal_offer",
+    metadata,
+    Column("season", Integer, nullable=False),
+    Column("player_id", Integer, ForeignKey("player.id"), nullable=False),
+    Column("team_id", Integer, ForeignKey("team.id"), nullable=False),
+    Column("kind", Text, nullable=False),  # transfer or retention
+    Column("revenue_share", BigInteger, nullable=False),  # next season's, US cents
+    Column("nil", BigInteger, nullable=False),
+    Column("role", Text),  # starter, rotation, or null
+    Column("date", Text, nullable=False),
+    Column("status", Text, nullable=False),  # open, accepted, declined
+    PrimaryKeyConstraint("season", "player_id", "team_id"),
+)
+
+MONEY_TABLES = (finance, ledger, facility, player_pay, portal_entry, portal_offer)
+
+# --- Recruiting (M7): defined in recruiting/tables.py on this metadata ------------------------
+import cfbcoach.recruiting.tables  # noqa: E402, F401

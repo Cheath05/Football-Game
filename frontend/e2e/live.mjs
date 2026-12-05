@@ -121,7 +121,20 @@ async function walk(size, context, phone) {
   }
   /** Do something on the page, answering any sheet in the way first (the AI's call). */
   const clear = async () => {
-    while (await sheetOpen()) await page.getByRole('dialog').getByRole('button', { name: 'AI call', exact: true }).click().then(() => page.waitForTimeout(150))
+    while (await sheetOpen()) {
+      await page.getByRole('dialog').getByRole('button', { name: 'AI call', exact: true }).click({ timeout: 2000 }).catch(() => undefined)
+      await page.getByRole('dialog').waitFor({ state: 'hidden', timeout: 3000 }).catch(() => undefined)
+    }
+  }
+  /** Click ``locator`` once nothing covers it: a sheet can open (the real server's next snap asks)
+   * between clearing it and the click, and its overlay takes the click; clear it and try again. */
+  const press = async (locator) => {
+    for (let tries = 0; ; tries++) {
+      await clear()
+      const done = await locator.click({ timeout: 2500 }).then(() => true, () => false)
+      if (done) return
+      if (tries > 20) throw new Error(`couldn't click ${locator}: something kept covering it`)
+    }
   }
 
   // The exhibition's Watch: Montana State at Georgia, coaching Georgia.
@@ -134,14 +147,15 @@ async function walk(size, context, phone) {
   }
   await page.getByRole('radiogroup', { name: 'Coach' }).getByRole('radio', { name: 'Home' }).click()
   await page.getByRole('button', { name: 'Watch', exact: true }).click()
-  await page.waitForURL((url) => url.pathname === '/live/mock-1')
+  // The stand-in names its game mock-1; the real server picks an id.
+  await page.waitForURL((url) => (real ? /^\/live\/[^/]+$/.test(url.pathname) : url.pathname === '/live/mock-1'))
   const body = (await started).postDataJSON()
   check(body?.user_side === 'home' && body?.exhibition?.home === 'georgia' && body?.exhibition?.away === 'montana-state', `${where('watch')}: POST /api/live sent ${JSON.stringify(body)}`)
 
   // The viewer: scorebug, field, controls; 8× in full mode.
   await page.locator('.cc-bug').waitFor()
   check(await page.locator('canvas.cc-live-canvas').isVisible(), `${where('viewer')}: no field`)
-  await page.getByRole('radiogroup', { name: 'Speed' }).getByRole('radio', { name: '8×' }).click()
+  await press(page.getByRole('radiogroup', { name: 'Speed' }).getByRole('radio', { name: '8×' }))
   await logged(2, 'watching')
   await at('watching')
   await shoot('field')
@@ -153,10 +167,8 @@ async function walk(size, context, phone) {
   check(painted, `${where('viewer')}: the field isn't drawn`)
 
   // Taking the offense's calls: the next Georgia snap asks, and a playbook call shows in the log.
-  await clear()
-  await page.getByText('Who calls the plays').click()
-  await clear()
-  await page.getByRole('switch', { name: /^I call the offense/ }).click()
+  await press(page.getByText('Who calls the plays'))
+  await press(page.getByRole('switch', { name: /^I call the offense/ }))
   const deadline = Date.now() + 90_000
   const calledMesh = () => commands().some((c) => c.type === 'call' && (real ? c.offense : c.offense?.play === 'mesh'))
   while (Date.now() < deadline && !calledMesh()) {
@@ -164,8 +176,7 @@ async function walk(size, context, phone) {
     else await page.waitForTimeout(100)
   }
   check(calledMesh(), `${where('call')}: no play call was sent from the sheet`)
-  await clear()
-  await page.getByRole('switch', { name: /^I call the offense/ }).click()
+  await press(page.getByRole('switch', { name: /^I call the offense/ }))
   await clear()
   if (!real) await page.getByRole('list', { name: 'Play log' }).getByText(/Mesh/).first().waitFor({ timeout: 60_000 })
 
@@ -173,8 +184,7 @@ async function walk(size, context, phone) {
   await logged(9, real ? 'nine plays' : 'after the reconnect')
 
   // Highlights: the skipped snaps go straight into the log.
-  await clear()
-  await page.getByRole('radiogroup', { name: 'Mode' }).getByRole('radio', { name: 'Highlights' }).click()
+  await press(page.getByRole('radiogroup', { name: 'Mode' }).getByRole('radio', { name: 'Highlights' }))
   check(commands().some((c) => c.type === 'mode' && c.mode === 'highlights'), `${where('highlights')}: the mode wasn't sent`)
   // A timeout, between snaps.
   const timeout = page.getByRole('button', { name: /^Timeout/ })
@@ -191,14 +201,12 @@ async function walk(size, context, phone) {
   await at('highlights')
   await shoot('highlights')
   for (const tab of ['Box', 'Drives', 'Plays']) {
-    await clear()
-    await page.getByRole('radiogroup', { name: 'Live report' }).getByRole('radio', { name: tab }).click()
+    await press(page.getByRole('radiogroup', { name: 'Live report' }).getByRole('radio', { name: tab }))
     await at(`tab ${tab}`)
   }
 
   // Finish: the rest at once, then the final report.
-  await clear()
-  await page.getByRole('button', { name: 'Finish game' }).click()
+  await press(page.getByRole('button', { name: 'Finish game' }))
   await page.locator('.cc-scoreboard').waitFor({ timeout: 30_000 })
   check((await page.locator('.cc-sb-final').textContent())?.includes('FINAL'), `${where('final')}: no final score`)
   check(await page.getByRole('button', { name: 'Back to the exhibition' }).isVisible(), `${where('final')}: no way back`)

@@ -1,8 +1,10 @@
-import { Button, Skeleton, Text, Title } from '@mantine/core'
+import { Button, NativeSelect, Skeleton, Text, Title } from '@mantine/core'
+import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 
-import { useDashboard } from '../api/hooks'
-import type { DashboardOut, RankedTeam } from '../api/types'
+import { errorText } from '../api/client'
+import { useDashboard, usePostseason, usePractice, useSetPractice } from '../api/hooks'
+import type { DashboardOut, GameLine, RankedTeam } from '../api/types'
 import ContinueButton from '../components/ContinueButton'
 import WatchButton from '../components/WatchButton'
 import { useContinue } from '../lib/advance'
@@ -14,6 +16,7 @@ import TeamCrest from '../components/TeamCrest'
 import { useDevice } from '../lib/device'
 import { longDate } from '../lib/format'
 import { briefColors, matchup, rankPrefix, shortDate, weekLabel } from '../lib/games'
+import { practiceEffects } from '../lib/management'
 import { usePageHeader } from '../lib/pageHeader'
 import { bannerColors } from '../lib/teamColors'
 
@@ -45,6 +48,8 @@ export default function HomePage() {
       <div className="cc-home-continue">
         <ContinueButton hero detail={nextStep(d)} />
       </div>
+      {(d.career.phase === 'postseason' || d.career.phase === 'offseason') && <PostseasonCard team={mine} />}
+      {d.career.phase !== 'offseason' && <PracticeCard />}
       <div className="cc-home-games">
         <section className="cc-stat-section" aria-labelledby="home-next">
           <h3 className="cc-stat-title" id="home-next">
@@ -110,6 +115,8 @@ export default function HomePage() {
 function nextStep(d: DashboardOut): string | null {
   const { phase, week } = d.career
   if (phase === 'preseason') return 'Start the season'
+  if (phase === 'offseason') return `To the ${d.career.season + 1} preseason`
+  if (phase === 'postseason') return d.next_game ? `${d.next_game.name ?? 'Postseason'} next` : 'The postseason'
   if (phase !== 'regular' || week === null) return null
   const game = d.next_game?.week === week ? matchup(d.next_game, d.career.team) : null
   return game ? `${weekLabel(week)} · ${game.where} ${rankPrefix(game.them.rank)}${game.them.school}` : `${weekLabel(week)} · open date`
@@ -184,5 +191,98 @@ function WatchOrSim({ gameId }: { gameId: number }) {
         Sim
       </Button>
     </div>
+  )
+}
+
+/** In the postseason and offseason: where the player's team is in it (a playoff seed, its title
+ * game, its bowl or its playoff games), and the way to the whole postseason. */
+function PostseasonCard({ team }: { team: string }) {
+  const post = usePostseason()
+  const p = post.data
+  if (!p) return null
+  const mine = (g: GameLine | null | undefined) => !!g && (g.home.key === team || g.away.key === team)
+  const cfpGames = (p.cfp?.rounds ?? []).flatMap((r) => r.games.map((g) => g.game)).filter(mine) as GameLine[]
+  const games = [...p.title_games.filter(mine), ...cfpGames, ...p.bowls.filter(mine)].sort((a, b) => a.date.localeCompare(b.date))
+  const seed = p.cfp?.field.find((f) => f.team.key === team)
+  const champion = p.champions.national
+  const status = champion
+    ? champion.key === team
+      ? 'National champions!'
+      : `${champion.school} won the national title.`
+    : seed
+      ? `In the playoff: the #${seed.seed} seed${seed.bye ? ', with a first-round bye' : ''}.`
+      : games.length
+        ? 'Your season goes on into the postseason.'
+        : p.cfp
+          ? 'Not in the playoff or a bowl this year.'
+          : 'The postseason field is set after the title games.'
+  return (
+    <section className="cc-stat-section" aria-labelledby="home-post">
+      <h3 className="cc-stat-title" id="home-post">
+        {p.season} postseason
+      </h3>
+      <Text size="sm" fw={600}>
+        {status}
+      </Text>
+      {games.length > 0 && (
+        <div className="cc-game-grid">
+          {games.map((g) => (
+            <GameCard key={g.game_id} game={g} mine={team} title={g.name ?? undefined} />
+          ))}
+        </div>
+      )}
+      <Link to="/postseason" className="cc-text-link">
+        The whole postseason ›
+      </Link>
+    </section>
+  )
+}
+
+/** The week's practice focus (M6): what the team works on before each of its games, and what that
+ * does. */
+function PracticeCard() {
+  const practice = usePractice()
+  const set = useSetPractice()
+  const p = practice.data
+  if (!p) return null
+  const focus = (set.isPending ? set.variables : undefined) ?? p.focus
+  const chosen = p.options.find((o) => o.key === focus) ?? p.options[0]
+  return (
+    <section className="cc-stat-section cc-practice" aria-labelledby="home-practice">
+      <h3 className="cc-stat-title" id="home-practice">
+        Practice
+      </h3>
+      <NativeSelect
+        className="cc-select"
+        label="This week’s focus"
+        value={focus}
+        onChange={(e) => set.mutate(e.currentTarget.value)}
+        data={p.options.map((o) => ({ value: o.key, label: o.name }))}
+        size="md"
+      />
+      {chosen && (
+        <ul className="cc-practice-effects" aria-label={`${chosen.name}: what it does`}>
+          {practiceEffects(chosen).map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      )}
+      {set.error && (
+        <Text size="sm" c="red" role="alert">
+          {errorText(set.error)}
+        </Text>
+      )}
+      <details className="cc-practice-all">
+        <summary>What each focus does</summary>
+        <dl>
+          {p.options.map((o) => (
+            <div key={o.key}>
+              <dt>{o.name}</dt>
+              <dd>{practiceEffects(o).join('. ')}.</dd>
+            </div>
+          ))}
+        </dl>
+      </details>
+    </section>
   )
 }
