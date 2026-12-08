@@ -197,3 +197,44 @@ def test_the_users_own_calls_are_always_shown(make_setup: MakeSetup) -> None:
         if live.ended or called >= 12:
             break
     assert called >= 12 and shown >= 12
+
+
+def test_the_sheet_has_pictures(make_setup: MakeSetup) -> None:
+    """Every play in every playbook has a diagram from each of its formations; the decision
+    carries the coordinators' pick for each simple intent, and the defense's calls drawn against
+    the coming formation."""
+    from cfbcoach.engine.config import load_football
+    from cfbcoach.live import diagrams
+
+    fb = load_football()
+    for key, book in fb.offense_books.items():
+        drawn = diagrams.offense_book(fb, key)
+        assert len(drawn["diagrams"]) == sum(
+            len(book.play_formations[p.index][0]) for p, _ in book.plays)
+        for dg in drawn["diagrams"]:
+            info = drawn["plays"][dg["play"]]
+            assert info["intent"] in diagrams.OFFENSE_INTENTS and info["text"]
+            assert len(drawn["formations"][dg["formation"]]["spots"]) == 22
+            assert dg["routes"] or "run" in dg
+            assert sum(r[1] for r in dg["routes"]) <= 1  # one primary read
+    live = LiveGame("t", make_setup("ohio-state", "michigan", seed=2), user_side="home",
+                    callers={"offense": "user", "defense": "user"})
+    seen = {"offense": False, "defense": False}
+    for _ in range(60):
+        for d in (m for m in live.handle({"type": "next"}) if m["type"] == "decision"):
+            if "offense" in d["need"]:
+                intents = d["offense"]["intents"]
+                assert {"run_inside", "short_pass"} <= set(intents)
+                seen["offense"] = True
+            if "defense" in d["need"]:
+                defense = d["defense"]
+                assert defense["suggested"]["picture"]["words"]
+                assert set(defense["intents"]) <= set(diagrams.DEFENSE_INTENTS)
+                assert len(defense["intents"]) >= 3
+                c = defense["suggested"]
+                again = live.defense_picture(c["front"], c["coverage"], c["blitz"])
+                assert again == c["picture"]
+                seen["defense"] = True
+        if all(seen.values()):
+            break
+    assert all(seen.values())

@@ -70,7 +70,7 @@ def health(session: Session) -> HealthOut:
 
 @router.get("/game")
 def game() -> GameDef:
-    """The game's name, first season, ratings source and build roadmap (data/config/game.yaml)."""
+    """The game's name, first season and ratings source (data/config/game.yaml)."""
     return load_game()
 
 

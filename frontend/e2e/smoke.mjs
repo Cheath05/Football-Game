@@ -1,6 +1,6 @@
 // Adapted from footsim frontend/e2e/smoke.mjs @124b08b
-// The start page on a computer (1400×900): the game's name, the three career slots, the world and
-// the roadmap M0–M9, with no browser errors. Saves a full-page screenshot. Then, once the world is
+// The start page on a computer (1400×900): the game's name, the three career slots and the world,
+// with no roadmap (every milestone is built), and no browser errors. Saves a full-page screenshot. Then, once the world is
 // built, its pages (browse.mjs): the teams, a team and its roster, a player, an FCS team.
 // Usage: node e2e/smoke.mjs [base url] [screenshot dir]
 // (defaults: the throwaway server on :8465, and the system's temporary folder)
@@ -42,16 +42,8 @@ try {
   await world.getByText(/season$/i).first().waitFor()
   console.log(`world: ${(await world.innerText()).replace(/\s+/g, ' ')}`)
 
-  // The roadmap: M0 to M9, each with its status.
-  const roadmap = page.getByRole('region', { name: 'Roadmap' })
-  await roadmap.getByRole('listitem').first().waitFor()
-  const milestones = await roadmap.getByRole('listitem').count()
-  check(milestones === 10, `${milestones} milestones on the roadmap, not 10`)
-  for (let n = 0; n <= 9; n++) {
-    check(await roadmap.getByText(`M${n}`, { exact: true }).isVisible(), `M${n} isn't on the roadmap`)
-  }
-  const statuses = await roadmap.getByText(/^(Done|Building now|Planned)$/).count()
-  check(statuses === milestones, `${statuses} status badges for ${milestones} milestones`)
+  // The build roadmap is gone now that every milestone is built.
+  check((await page.getByRole('region', { name: 'Roadmap' }).count()) === 0, 'the start page still shows the roadmap')
 
   // The version tag at the foot of the page: "v0.12 · abc1234", or what the server can say.
   await page

@@ -157,7 +157,7 @@ export default function LivePage() {
         plan={user ? view.plan : null}
         onPlan={(key, value) => director.setPlan(key, value)}
       />
-      <PlayCallSheet decision={view.decision} onAnswer={(calls) => director.answer(calls)} />
+      <PlayCallSheet decision={view.decision} liveId={id} offenseBook={user ? (user === 'home' ? home : away).offense : null} onAnswer={(calls) => director.answer(calls)} />
     </div>
   )
 }

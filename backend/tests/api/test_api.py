@@ -59,13 +59,9 @@ def test_game(client: TestClient) -> None:
     response = client.get("/api/game")
     assert response.status_code == 200
     game = response.json()
-    assert set(game) == {"name", "first_season", "career_start", "ratings_source", "roadmap"}
+    assert set(game) == {"name", "first_season", "career_start", "ratings_source"}
     assert (game["name"], game["first_season"], game["career_start"]) == (
         "CFB Coach", 2026, "2026-07-01")
-    assert [m["id"] for m in game["roadmap"]] == [f"M{n}" for n in range(10)]
-    for milestone in game["roadmap"]:
-        assert set(milestone) == {"id", "title", "summary", "status"}
-        assert milestone["status"] in ("done", "current", "planned")
 
 
 def test_world_not_built(client: TestClient) -> None:

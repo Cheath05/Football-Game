@@ -1,5 +1,5 @@
 // Adapted from footsim frontend/src/components/Layout.tsx @124b08b
-import { AppShell, Badge, Button, Center, Group, Loader, Menu, NavLink, Text, Title } from '@mantine/core'
+import { AppShell, Button, Center, Group, Loader, Menu, NavLink, Text, Title } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
 import { Outlet, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useState } from 'react'
@@ -116,13 +116,6 @@ export default function Layout() {
             key={n.to}
             label={n.label}
             leftSection={<NavGlyph icon={n.icon} />}
-            rightSection={
-              n.milestone && (
-                <Badge size="xs" variant="default" c="dimmed">
-                  {n.milestone}
-                </Badge>
-              )
-            }
             active={at(n.to)}
             onClick={() => go(n.to)}
           />

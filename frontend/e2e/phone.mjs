@@ -1,6 +1,6 @@
 // Adapted from footsim frontend/e2e/phone.mjs @124b08b
 // The start page on a phone (iPhone 13: 390×844, touch): nothing wider than the screen, the hero
-// in view on arrival, the roadmap M0–M9 when scrolled to, every tap target at least 44 px, and no
+// in view on arrival, every tap target at least 44 px, and no
 // browser errors. Saves screenshots of the first screen and of the whole page. Then, once the world
 // is built, its pages (browse.mjs) with the same checks on each: the teams, a team, a player.
 // Usage: node e2e/phone.mjs [base url] [screenshot dir]
@@ -54,19 +54,9 @@ try {
   const first = path.join(out, 'cfbcoach-phone-start.png')
   await page.screenshot({ path: first })
 
-  // The roadmap, scrolled to.
-  const roadmap = page.getByRole('region', { name: 'Roadmap' })
-  await roadmap.getByRole('listitem').first().waitFor()
-  await roadmap.getByRole('listitem').last().scrollIntoViewIfNeeded()
-  for (let n = 0; n <= 9; n++) {
-    check(await roadmap.getByText(`M${n}`, { exact: true }).isVisible(), `M${n} isn't on the roadmap`)
-  }
-  await fits('roadmap')
-  const roadmapShot = path.join(out, 'cfbcoach-phone-roadmap.png')
-  await page.screenshot({ path: roadmapShot })
   const whole = path.join(out, 'cfbcoach-phone-full.png')
   await page.screenshot({ path: whole, fullPage: true })
-  console.log(`screenshots: ${first} ${roadmapShot} ${whole}`)
+  console.log(`screenshots: ${first} ${whole}`)
 
   // The world's pages, when there is a world: each fits the screen and has big enough targets.
   const at = async (where) => {

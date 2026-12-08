@@ -9,7 +9,7 @@ import PageBack from '../components/PageBack'
 import WatchButton from '../components/WatchButton'
 import QueryProblem from '../components/QueryProblem'
 import { usePageHeader } from '../lib/pageHeader'
-import { NotFoundPage } from './ComingSoonPage'
+import { NotFoundPage } from './NotFoundPage'
 
 // A game of the season: the exhibition's scoreboard and report, the tab kept in the address. The
 // player's own games keep their whole report; any other game's is rebuilt from its box score, with

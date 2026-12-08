@@ -14,11 +14,19 @@ from collections.abc import Callable, Sequence
 from typing import Any
 
 from cfbcoach.engine.choreo import choreograph, next_ball_x
-from cfbcoach.engine.coordinator import CLOCK_HURRY, clock_mode
+from cfbcoach.engine.coordinator import (
+    CLOCK_HURRY,
+    clock_mode,
+    dd_bucket,
+    field_zone,
+    top_defense,
+    top_offense,
+)
 from cfbcoach.engine.game import Game
 from cfbcoach.engine.inputs import GameSetup, TeamInput
 from cfbcoach.engine.report import SIDES, Play, clock_text, spot_text
-from cfbcoach.engine.state import END, KICKOFF, SCRIMMAGE
+from cfbcoach.engine.state import END, KICKOFF, SCRIMMAGE, TRY
+from cfbcoach.live import diagrams
 
 MODES = ("full", "highlights", "scores")
 CALLERS = ("ai", "user")
@@ -57,6 +65,18 @@ def is_highlight(p: Play) -> bool:
     return p.down == 4 and p.kind in ("run", "pass", "sack", "scramble")
 
 
+def _offense_line(play: Any, formation: Any) -> dict[str, Any]:
+    return {"play": play.key, "formation": formation.key, "play_name": play.name,
+            "formation_name": formation.name,
+            "tag": ("RUN", "RPO", "PASS", "PA", "SCREEN", "SHOT")[play.tag]}
+
+
+def _defense_line(call: Any) -> dict[str, Any]:
+    return {"front": call.front.key, "coverage": call.coverage.key, "blitz": call.blitz.key,
+            "front_name": call.front.name, "coverage_name": call.coverage.name,
+            "blitz_name": call.blitz.name}
+
+
 class LiveGame:
     """One live game (see the module's docstring). ``user_side`` is "home", "away" or None
     (just watching); ``replay`` is a stored game's command log (no commands are taken then);
@@ -91,6 +111,7 @@ class LiveGame:
         self.game_id: int | None = None
         self.store_error: str | None = None
         self._shown = False
+        self._formation: str | None = None  # the formation the last defense sheet was drawn against
         fb = self.game.fb
         self._menus = {side: self._menu(fb, team) for side, team in
                        (("home", setup.home), ("away", setup.away))}
@@ -185,9 +206,66 @@ class LiveGame:
         menus = self._menus[self.user_side]
         if "offense" in need and "offense" in d:
             d["offense"]["playbook"] = menus["playbook"]
+            d["offense"]["intents"] = self._offense_intents()
         if "defense" in need and "defense" in d:
             d["defense"]["options"] = menus["options"]
+            self._defense_pictures(d)
         return {"type": "decision", **d, "need": need}
+
+    def _situation(self) -> tuple[int, int, int]:
+        """The coming snap's down-distance bucket, field zone and clock mode (as the
+        coordinators read them for the sheet's suggestions)."""
+        g = self.game
+        st = g.state
+        if st.phase == TRY:
+            return 4, 3, clock_mode(st, st.offense, g.fb)
+        return (dd_bucket(st.down, st.distance), field_zone(st.yardline),
+                clock_mode(st, st.offense, g.fb))
+
+    def _offense_intents(self) -> dict[str, Any]:
+        """For each of the sheet's simple intents, the OC's likeliest call of that kind now."""
+        g = self.game
+        side = g.state.offense
+        dd, zone, mode = self._situation()
+        out: dict[str, Any] = {}
+        for play, formation in top_offense(g.fb, g.callers[side], dd, zone, mode, n=1000):
+            intent = diagrams.intent_of(play)
+            if intent not in out:
+                out[intent] = _offense_line(play, formation)
+        return out
+
+    def _defense_pictures(self, d: dict[str, Any]) -> None:
+        """The DC's calls drawn against the formation coming out, and for each of the sheet's
+        simple intents the DC's likeliest call of that kind."""
+        g = self.game
+        st = g.state
+        fb = g.fb
+        formation = fb.formation[d["offense"]["suggested"]["formation"]]
+        dd, _, mode = self._situation()
+        short = st.yardline >= 96 or (st.phase == SCRIMMAGE and st.down >= 3
+                                      and st.distance <= 2)
+        defense = d["defense"]
+        for c in (defense["suggested"], *defense["top"]):
+            c["picture"] = diagrams.picture_for(fb, c["front"], c["coverage"], c["blitz"],
+                                                formation.key)
+        intents: dict[str, Any] = {}
+        for call in top_defense(fb, g.callers[1 - st.offense], formation.personnel, short, dd,
+                                mode, n=1000):
+            intent = diagrams.defense_intent(call)
+            if intent not in intents:
+                intents[intent] = {**_defense_line(call),
+                                   "picture": diagrams.defense_picture(call, formation)}
+        defense["intents"] = intents
+        self._formation = formation.key
+
+    def defense_picture(self, front: str, coverage: str, blitz: str) -> dict[str, Any]:
+        """Any defensive call drawn against the coming formation (the sheet's own call)."""
+        with self.lock:
+            fb = self.game.fb
+            if front not in fb.front or coverage not in fb.coverage or blitz not in fb.blitz:
+                raise LiveError("unknown front, coverage or blitz")
+            formation = self._formation or fb.formations[0].key
+            return diagrams.picture_for(fb, front, coverage, blitz, formation)
 
     @staticmethod
     def _menu(fb: Any, team: TeamInput) -> dict[str, Any]:

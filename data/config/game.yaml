@@ -1,47 +1,5 @@
-# The game itself: its name, when a career starts, where the ratings come from, and the build
-# roadmap the start page shows (status: done, current or planned; update it at each milestone).
+# The game itself: its name, when a career starts and where the ratings come from.
 name: CFB Coach
 first_season: 2026
 career_start: "2026-07-01"
 ratings_source: EA SPORTS College Football 27 (launch ratings)
-roadmap:
-  - id: M0
-    title: Shell and phone app
-    summary: The app installs on your iPhone, with save slots and this start page.
-    status: done
-  - id: M1
-    title: The world
-    summary: All 138 FBS teams with real CFB 27 rosters, plus the FCS schools.
-    status: done
-  - id: M2
-    title: The game engine
-    summary: Play-by-play games with box scores, calibrated to real college football.
-    status: planned
-  - id: M3
-    title: Season and career
-    summary: Pick a school, play the schedule, standings, polls and the scoreboard.
-    status: planned
-  - id: M4
-    title: Watch your games
-    summary: Every snap or just the highlights on a 2D field, and step in to call plays.
-    status: planned
-  - id: M5
-    title: Postseason
-    summary: Title games, bowls, the 12-team CFP in 2026 and the 24-team CFP from 2027.
-    status: planned
-  - id: M6
-    title: Strategy and staff
-    summary: 16 playbooks, game plans, depth chart and your coaching staff.
-    status: planned
-  - id: M7
-    title: Recruiting
-    summary: Classes, visits, offers, commitments and signing days.
-    status: planned
-  - id: M8
-    title: Portal and money
-    summary: The transfer portal, revenue sharing, NIL and facilities.
-    status: planned
-  - id: M9
-    title: Career and history
-    summary: Job offers and the hot seat, the NFL Draft, awards and records.
-    status: planned

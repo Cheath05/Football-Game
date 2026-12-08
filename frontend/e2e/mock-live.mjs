@@ -14,6 +14,7 @@ const fixture = async (name) => JSON.parse(await readFile(new URL(`./fixtures/${
 
 export async function installMockLive(page, { dropAfter = null } = {}) {
   const game = await fixture('live/game.json')
+  const pictures = await fixture('live/pictures.json') // the defense's calls drawn against Gun Trips
   const report = { ...(await fixture('sample-report.json')), commands: [] }
   const requests = []
   const commands = []
@@ -37,6 +38,13 @@ export async function installMockLive(page, { dropAfter = null } = {}) {
     // an exhibition with a side starts with the user calling the offense (career games: the AI)
     if (body.exhibition && body.user_side) live.callers = { offense: 'user', defense: 'ai' }
     await route.fulfill({ json: { live_id: 'mock-1' } })
+  })
+
+  // A defensive call's picture (the sheet's own call): from the fixture.
+  await page.route(/\/api\/live\/mock-1\/defense\?/, async (route) => {
+    const q = new URL(route.request().url()).searchParams
+    const picture = pictures[`${q.get('front')}/${q.get('coverage')}/${q.get('blitz')}`]
+    await route.fulfill(picture ? { json: picture } : { status: 400, json: { detail: 'unknown call' } })
   })
 
   await page.routeWebSocket(/\/api\/live\/[^/]+\/ws$/, (ws) => {
@@ -99,7 +107,23 @@ export async function installMockLive(page, { dropAfter = null } = {}) {
   function decision(snap, needs) {
     const p = snap.play
     const [suggested, ...rest] = game.playbook.filter((c) => c.formation === 'gun-trips')
-    const def = { front: 'nickel-4-2-5', coverage: 'cover-3', blitz: 'none', front_name: 'Nickel 4-2-5', coverage_name: 'Cover 3', blitz_name: 'Four-Man Rush' }
+    const named = (front, coverage, blitz) => {
+      const name = (list, key) => list.find((x) => x.key === key).name
+      return { front, coverage, blitz, front_name: name(game.defense.fronts, front), coverage_name: name(game.defense.coverages, coverage), blitz_name: name(game.defense.blitzes, blitz), picture: pictures[`${front}/${coverage}/${blitz}`] }
+    }
+    const def = named('nickel-4-2-5', 'cover-3', 'none')
+    // the DC's pick for each simple intent, and the OC's (by the plays' types)
+    const defIntents = {}
+    for (const key of Object.keys(pictures)) {
+      const intent = pictures[key].intent
+      if (!defIntents[intent]) defIntents[intent] = named(...key.split('/'))
+    }
+    const kinds = { RUN: ['run_inside', 'run_outside'], RPO: ['run_inside'], PASS: ['short_pass', 'medium_pass', 'deep'], PA: ['play_action'], SCREEN: ['screen'], SHOT: ['deep'] }
+    const offIntents = {}
+    for (const c of game.playbook) {
+      const intent = (kinds[c.tag] ?? []).find((k) => !offIntents[k])
+      if (intent) offIntents[intent] = c
+    }
     const kind = p.kind === 'xp' ? 'try' : p.down === 4 ? 'fourth' : 'play'
     return {
       type: 'decision', snap: live.index, kind, team: p.offense, period: p.period, clock: p.clock, down: p.down, distance: p.distance, yardline: p.yardline, ball_on: p.ball_on,
@@ -109,8 +133,9 @@ export async function installMockLive(page, { dropAfter = null } = {}) {
         suggested,
         top: rest.slice(0, 3),
         playbook: game.playbook.map((c) => ({ key: c.play, name: c.play_name, formation: c.formation, formation_name: c.formation_name, tags: [c.tag] })),
+        intents: offIntents,
       },
-      defense: { suggested: def, top: [], options: game.defense },
+      defense: { suggested: def, top: [named('nickel-4-2-5', 'cover-4', 'none'), named('nickel-4-2-5', 'cover-1', 'mike')], options: game.defense, intents: defIntents },
       need: needs,
     }
   }

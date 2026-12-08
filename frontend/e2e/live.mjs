@@ -92,21 +92,39 @@ async function walk(size, context, phone) {
     for (const problem of small) errors.push(`${where(step)}: ${problem}`)
   }
   const log = page.getByRole('list', { name: 'Play log' }).locator('[data-play]')
-  const sheetOpen = async () => (await page.getByRole('dialog').getByRole('button', { name: 'Snap it' }).count()) > 0
-  /** Answer the open sheet: a play from the playbook when it asks for one, else what it suggests. */
-  const answer = async (play) => {
+  const sheetOpen = async () => (await page.getByRole('dialog').getByRole('button', { name: 'AI call', exact: true }).count()) > 0
+  /** Answer the open sheet with a picture card: by ``how`` ('simple': the card for ``what``, an
+   * intent such as "Short pass" or "Stop the run"; 'list': the playbook's card for the play
+   * ``what``, or the first pass on the real server), then "Call it". Returns whether it was the
+   * sheet asked for (an offense or defense call), else lets the AI call it. */
+  const answer = async (unit, how, what, shot) => {
     const sheet = page.getByRole('dialog')
     await at('call sheet')
-    const wanted = play && (await sheet.getByText('OC suggests').count()) > 0
-    if (wanted) {
-      await sheet.getByRole('radio', { name: 'PASS', exact: true }).click()
-      const pick = real ? sheet.locator('.cc-call-formation .cc-call-play').first() : sheet.getByRole('button', { name: new RegExp(`^${play}`) }).first()
-      await pick.click()
-      await shoot('sheet')
+    const right = (await page.getByRole('dialog', { name: new RegExp(unit === 'offense' ? '^Your offense' : '^Your defense') }).count()) > 0 &&
+      (await sheet.getByRole('radio', { name: 'Simple' }).count()) > 0
+    if (!right) {
+      await sheet.getByRole('button', { name: 'AI call', exact: true }).click()
+      return false
     }
-    await sheet.getByRole('button', { name: 'Snap it' }).click()
+    if (shot) await shoot(`${shot}-sheet`)
+    let card
+    if (how === 'simple') {
+      card = sheet.getByRole('button', { name: new RegExp(`^${what}:`) })
+    } else {
+      await sheet.getByRole('radio', { name: unit === 'offense' ? 'All plays' : 'All calls' }).click()
+      if (unit === 'offense') {
+        await sheet.getByRole('radio', { name: 'PASS', exact: true }).click()
+        card = real ? sheet.locator('.cc-call-formation .cc-call-card') : sheet.getByRole('button', { name: new RegExp(`^${what}:`) })
+      } else card = sheet.getByRole('button', { name: /^DC's call:/ })
+    }
+    if ((await card.count()) === 0) card = sheet.locator('.cc-call-card') // the real server may not have that intent now
+    await card.first().click()
+    await sheet.getByRole('button', { name: 'Call it', exact: true }).waitFor()
+    if (shot) await shoot(`${shot}-detail`)
+    await at('call detail')
+    await sheet.getByRole('button', { name: 'Call it', exact: true }).click()
     await page.waitForFunction(() => !document.querySelector('[role="dialog"] .cc-call-foot'), null, { timeout: 5000 }).catch(() => undefined)
-    return wanted
+    return true
   }
   /** Wait for ``n`` plays in the log, answering any sheet on the way (the AI's call). */
   const logged = async (n, why, timeout = 60_000) => {
@@ -171,15 +189,30 @@ async function walk(size, context, phone) {
   const caller = (unit) => page.getByRole('group', { name: 'You call' }).getByRole('button', { name: new RegExp(`^${unit}`) })
   check((await caller('Offense').getAttribute('aria-pressed')) === 'true', `${where('callers')}: the exhibition doesn't start with the user calling the offense`)
   check((await caller('Defense').getAttribute('aria-pressed')) === 'false', `${where('callers')}: the exhibition starts with the user calling the defense`)
-  const deadline = Date.now() + 90_000
-  const calledMesh = () => commands().some((c) => c.type === 'call' && (real ? c.offense : c.offense?.play === 'mesh'))
-  while (Date.now() < deadline && !calledMesh()) {
-    if (await sheetOpen()) await answer('Mesh')
-    else await page.waitForTimeout(100)
+  // Calls through the picture sheet: one through Simple mode (an intent's card), one from the
+  // full playbook; the sheet's first look is screenshotted.
+  const calls = () => commands().filter((c) => c.type === 'call' && c.offense)
+  const takeCall = async (unit, how, what, shot, count) => {
+    const until = Date.now() + 120_000
+    while (Date.now() < until && count() === 0) {
+      if (await sheetOpen()) {
+        await answer(unit, how, what, shot)
+      } else await page.waitForTimeout(100)
+    }
+    return count() > 0
   }
+  check(await takeCall('offense', 'simple', 'Short pass', 'offense', () => calls().length), `${where('call')}: no play was called through Simple mode`)
+  const before = calls().length
+  check(await takeCall('offense', 'list', 'Mesh', null, () => calls().length - before), `${where('call')}: no play was called from the full playbook`)
+  const calledMesh = () => commands().some((c) => c.type === 'call' && (real ? c.offense : c.offense?.play === 'mesh'))
   check(calledMesh(), `${where('call')}: no play call was sent from the sheet`)
   await press(caller('Offense'))
   check(commands().some((c) => c.type === 'caller' && c.offense === 'ai'), `${where('callers')}: handing the offense back wasn't sent`)
+  // The defense: a call through Simple mode, its sheet screenshotted.
+  await press(caller('Defense'))
+  const defCalls = () => commands().filter((c) => c.type === 'call' && c.defense).length
+  check(await takeCall('defense', 'simple', 'Stop the pass', 'defense', defCalls), `${where('defense')}: no defensive call was made`)
+  await press(caller('Defense'))
   await clear()
   if (!real) await page.getByRole('list', { name: 'Play log' }).getByText(/Mesh/).first().waitFor({ timeout: 60_000 })
 

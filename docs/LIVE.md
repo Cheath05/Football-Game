@@ -166,12 +166,42 @@ the career loop.
 - **Controls:** pause/resume, speed, mode, timeout (the user's team), "Finish game", "Watch highlights".
   Under them, "You call: Offense / Defense" (pressed when the user calls it), then "When the AI calls:
   ask me…" with the 4th-down and try switches.
-- **Play-call sheet** (a bottom sheet on the phone), when `decision.need` has something:
-  - Offense: "OC suggests" with the top-3 picks, then the playbook by formation, with RUN / PASS / RPO /
-    PA / SCREEN / SHOT chips.
-  - Defense: front, coverage and blitz, with the DC's suggestion.
-  - 4th down: Go / Punt / FG, with the suggestion. Try: Kick / Two.
-  - Kickoff: Deep / Onside.
+- **Play-call sheet** (a bottom sheet on the phone), when `decision.need` has something. Every call is
+  a picture card (`components/live/PlayPicker.tsx`, `PlayDiagram.tsx`); a card opens a bigger picture
+  with what it is, what it's good against and **Call it**. A **Simple / All** switch sits at the top,
+  Simple by default:
+  - Offense, Simple: Run inside, Run outside, Short pass, Medium pass, Deep shot, Screen, Play-action,
+    each card showing the OC's likeliest call of that kind now (`decision.offense.intents`).
+  - Offense, All plays: the OC's top 3 with a short plain reason (the situation and what the play is
+    good against), then the playbook by formation with RUN / PASS / RPO / PA / SCREEN / SHOT chips.
+    Two cards across on a phone.
+  - Defense, Simple: Stop the run, Balanced, Stop the pass, Blitz, each the DC's likeliest call of
+    that kind (`decision.defense.intents`), drawn with plain words ("Safe: two deep safeties, 4 rush,
+    zones underneath.").
+  - Defense, All calls: the DC's call and his alternatives as cards, then "Your own call" (front,
+    coverage and blitz) with its picture.
+  - 4th down: Go / Punt / FG; try: Kick / Two; kickoff: Deep / Onside: each with a small icon and a
+    line of plain words, the suggestion marked. **Snap it** sends the choice with the OC's play.
+  - **AI call** (or closing the sheet) lets the coordinators call it.
+- **Play diagrams** (`live/diagrams.py`). Yards from the ball: x across (negative to the offense's
+  left), y downfield from the line, to 0.1.
+  - `GET /api/live/diagrams/{offense_book}`: `{book, formations: {key: {name, spots[22], labels}},
+    plays: {key: {name, tag, intent, text, good[]}}, diagrams: [{play, formation, routes, keep?,
+    drop?, fake?, run?}]}`. Formations are lined up by the choreographer's own alignment
+    (`choreo/align.py`) and routes run by its route shapes (`Down.route`), so the card matches the
+    snap. `routes` are `[spot, primary, x1, y1, …]` (the first read is the primary); `run` is
+    `{carrier, path, dir, blocks: reach|pull|drive, pull[], lead, pitch?}`, drawn to the right.
+    About 30–45 KB a book (4 KB gzipped); fixed while the server runs, so the viewer fetches it once.
+  - `intent` is the sheet's simple kind: runs by scheme (outside zone, sweep and the options are
+    outside), SCREEN, PA, SHOT, and passes by the first read's depth (≤ 7 short, ≤ 15 medium).
+  - In a `decision`: `offense.intents` `{intent: OffenseCall}` (the first of `top_offense`'s ranking
+    of each kind); each `defense` call (`suggested`, `top`, `intents`) carries `picture` against the
+    coming formation: `{spots, labels, off, rush: [[slot, tx, ty]], zones: [[slot, x, y, deep]],
+    man: [[slot, spot]], intent, words}`. A defense is `blitz` with more rushers than its front's
+    own, `pass` with two deep safeties or three rushers, `run` with eight or more in the box and one
+    deep, else `balanced`.
+  - `GET /api/live/{live_id}/defense?front=&coverage=&blitz=`: any call's picture against the coming
+    formation (the sheet's own call).
 - **Tabs under the field:** Box, Plays (live log), Drives. M6 adds Depth and Plan.
 - **Where you start it:**
   - Home's next-game card: "Watch" or "Sim". Sim calls `advance {to: 'user_game'}`.

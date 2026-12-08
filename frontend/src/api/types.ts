@@ -1,3 +1,5 @@
+import type { DefenseIntent, DefensePicture, OffenseIntent } from './liveDiagrams'
+
 // What the game server's API sends (the M0 contract). Dates are ISO 8601 strings.
 
 /** GET /api/health: which build the server runs, and where it keeps its saves. */
@@ -10,23 +12,12 @@ export interface Health {
   in_use: boolean
 }
 
-export type MilestoneStatus = 'done' | 'current' | 'planned'
-
-/** One step of the build plan, as the start page's roadmap shows it. */
-export interface Milestone {
-  id: string // "M0" … "M9"
-  title: string
-  summary: string
-  status: MilestoneStatus
-}
-
 /** GET /api/game: the game itself (data/config/game.yaml). */
 export interface GameInfo {
   name: string
   first_season: number
   career_start: string // a date: "2026-07-01"
   ratings_source: string
-  roadmap: Milestone[]
 }
 
 /** GET /api/world: the base world every new career copies. What it holds is null until it is
@@ -649,6 +640,7 @@ export interface DefenseCall {
   front_name: string
   coverage_name: string
   blitz_name: string
+  picture?: DefensePicture // drawn against the coming formation (docs/LIVE.md, "Play diagrams")
 }
 
 export interface NamedKey {
@@ -679,8 +671,13 @@ export interface LiveDecision {
   ball_on?: string
   suggested?: { choice: string } // fourth, try, kickoff
   options?: string[] // fourth: go, punt, fg; try: kick, two; kickoff: deep, onside
-  offense?: { suggested: OffenseCall; top: OffenseCall[]; playbook?: PlaybookEntry[] }
-  defense?: { suggested: DefenseCall; top: DefenseCall[]; options?: { fronts: NamedKey[]; coverages: NamedKey[]; blitzes: NamedKey[] } }
+  offense?: { suggested: OffenseCall; top: OffenseCall[]; playbook?: PlaybookEntry[]; intents?: Partial<Record<OffenseIntent, OffenseCall>> }
+  defense?: {
+    suggested: DefenseCall
+    top: DefenseCall[]
+    options?: { fronts: NamedKey[]; coverages: NamedKey[]; blitzes: NamedKey[] }
+    intents?: Partial<Record<DefenseIntent, DefenseCall>>
+  }
   need: LiveNeed[]
 }
 

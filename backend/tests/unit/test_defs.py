@@ -30,8 +30,6 @@ def test_game_yaml_loads() -> None:
     assert game.first_season == 2026
     assert game.career_start == date(2026, 7, 1)
     assert game.ratings_source
-    assert [m.id for m in game.roadmap] == [f"M{n}" for n in range(10)]
-    assert sum(m.status == "current" for m in game.roadmap) <= 1
 
 
 def test_load_game_reads_the_configured_folder(tmp_path: Path,
@@ -52,17 +50,7 @@ def test_an_unknown_key_is_refused(tmp_path: Path) -> None:
     assert str(path) in str(refused.value)  # the error names the file
 
 
-def test_an_unknown_key_in_the_roadmap_is_refused(tmp_path: Path) -> None:
-    raw = _game_yaml()
-    raw["roadmap"][0]["summery"] = "typo"
-    with pytest.raises(DefinitionError, match="summery"):
-        load_yaml(_write(tmp_path, raw), GameDef)
-
-
 @pytest.mark.parametrize(("change", "message"), [
-    (lambda raw: raw["roadmap"][1].update(status="started"), "status"),
-    (lambda raw: raw["roadmap"][1].update(id="M0"), "more than once"),
-    (lambda raw: [m.update(status="current") for m in raw["roadmap"][:2]], "only one"),
     (lambda raw: raw.update(career_start="July 1st"), "career_start"),
     (lambda raw: raw.update(name="  "), "name"),
     (lambda raw: raw.pop("ratings_source"), "ratings_source"),

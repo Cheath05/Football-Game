@@ -6,7 +6,7 @@ import { useState } from 'react'
 
 import { errorText, unreachable } from '../api/client'
 import { useDeleteSave, useGame, useLoadSave, useSaves, useWorld } from '../api/hooks'
-import type { Milestone, MilestoneStatus, SaveSlot } from '../api/types'
+import type { SaveSlot } from '../api/types'
 import NewCareer from '../components/NewCareer'
 import { Crest } from '../components/PhoneNav'
 import VersionTag from '../components/VersionTag'
@@ -14,9 +14,8 @@ import { careerAbbr, careerDetail, careerName, careerSchool } from '../lib/caree
 import { longDate, recently } from '../lib/format'
 import { count, ratingsSource } from '../lib/players'
 
-// The first screen: the game's name, the three career slots, the world careers start from, and
-// the roadmap of what is built and what is coming. Also shown at /start with a career loaded, with
-// a way back to it.
+// The first screen: the game's name, the three career slots and the world careers start from.
+// Also shown at /start with a career loaded, with a way back to it.
 export default function StartPage({ hasCareer, error }: { hasCareer: boolean; error: Error | null }) {
   const navigate = useNavigate()
   const client = useQueryClient()
@@ -56,7 +55,6 @@ export default function StartPage({ hasCareer, error }: { hasCareer: boolean; er
           )}
           <Careers offline={offline} onLoaded={goHome} />
           <World offline={offline} />
-          <Roadmap offline={offline} />
         </Stack>
       </main>
       <footer className="cc-start-footer">
@@ -427,82 +425,5 @@ function Fact({ label, value, wide = false }: { label: string; value: string; wi
         {value}
       </Text>
     </div>
-  )
-}
-
-/** The build plan, M0 to M9, with how far along each milestone is. */
-function Roadmap({ offline }: { offline: boolean }) {
-  const game = useGame()
-  const roadmap = game.data?.roadmap ?? []
-  const done = roadmap.filter((m) => m.status === 'done').length
-
-  if (offline && !game.data) return null
-  return (
-    <Stack component="section" gap="sm" aria-labelledby="roadmap-title">
-      <SectionTitle id="roadmap-title" aside={game.data ? `${done} of ${roadmap.length} done` : null}>
-        Roadmap
-      </SectionTitle>
-      <Card withBorder padding="md">
-        {game.error ? (
-          <Alert color="red" variant="light">
-            {errorText(game.error)}
-          </Alert>
-        ) : game.isPending ? (
-          <Stack gap="md">
-            {[1, 2, 3, 4].map((n) => (
-              <Skeleton key={n} h={40} />
-            ))}
-          </Stack>
-        ) : (
-          <ol className="cc-roadmap">
-            {roadmap.map((milestone) => (
-              <MilestoneRow key={milestone.id} milestone={milestone} />
-            ))}
-          </ol>
-        )}
-      </Card>
-    </Stack>
-  )
-}
-
-function MilestoneRow({ milestone }: { milestone: Milestone }) {
-  return (
-    <li className="cc-milestone" data-status={milestone.status} aria-current={milestone.status === 'current' ? 'step' : undefined}>
-      <span className="cc-milestone-id">{milestone.id}</span>
-      <div className="cc-milestone-text">
-        <Group justify="space-between" align="flex-start" gap="xs" wrap="nowrap">
-          <Text className="cc-milestone-title" fw={700} lh={1.3}>
-            {milestone.title}
-          </Text>
-          <StatusBadge status={milestone.status} />
-        </Group>
-        <Text className="cc-milestone-summary" c="dimmed" lh={1.4} mt={2}>
-          {milestone.summary}
-        </Text>
-      </div>
-    </li>
-  )
-}
-
-function StatusBadge({ status }: { status: MilestoneStatus }) {
-  const style = { flexShrink: 0 }
-  if (status === 'done') {
-    return (
-      <Badge color="green" variant="light" leftSection={<CheckIcon size={9} />} style={style}>
-        Done
-      </Badge>
-    )
-  }
-  if (status === 'current') {
-    return (
-      <Badge color="amber" variant="filled" style={style}>
-        Building now
-      </Badge>
-    )
-  }
-  return (
-    <Badge variant="default" c="dimmed" style={style}>
-      Planned
-    </Badge>
   )
 }

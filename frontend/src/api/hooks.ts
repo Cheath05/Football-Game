@@ -64,7 +64,7 @@ import type {
 export const useHealth = () =>
   useQuery({ queryKey: ['health'], queryFn: () => api.get<Health>('/health'), staleTime: 60_000, refetchOnWindowFocus: true })
 
-/** The game's name, first season and roadmap: fixed while the server runs. */
+/** The game's name, first season and ratings source: fixed while the server runs. */
 export const useGame = () => useQuery({ queryKey: ['game'], queryFn: () => api.get<GameInfo>('/game'), staleTime: Infinity })
 
 export const useWorld = () => useQuery({ queryKey: ['world'], queryFn: () => api.get<WorldInfo>('/world') })

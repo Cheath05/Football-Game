@@ -303,7 +303,7 @@ Each milestone adds an entry: the commit, what was done, what was tested, what r
     - SQLite save slots with autosave, backups and integrity checks, plus the migration framework;
     - the API (`/api/health`, `/api/game`, `/api/world`, `/api/saves`, `/api/career`, load, delete, save) and the phone entry point (`LoopbackOnly`, works without a world);
     - `cfbcoach info`.
-  - **Frontend:** the start page (hero, 3 career slots, the world card, the roadmap from `game.yaml`, version tag) with the phone layout,
+  - **Frontend:** the start page (hero, 3 career slots, the world card, the roadmap from `game.yaml` (removed once M9 was done), version tag) with the phone layout,
     the app shell (side menu, phone tab bar and More sheet, "Coming in Mx" placeholders), and Playwright smoke and phone checks.
   - **iOS:** footsim's Swift host app renamed: `com.alexbenton.cfbcoach.personal`, ports 47681–47730, `cfbcoach_key`, and the
     team id in the git-ignored `ios/Config/Local.xcconfig`. footsim's prebuilt Python packages are reused through `just ios-prebuilt`.

@@ -7,14 +7,23 @@ modelled on.
 
 The plan, milestone by milestone, is in [docs/PLAN.md](docs/PLAN.md).
 
-## What's in it so far
+## What's in it
 
-**M0, the shell:** the game's server and pages, three save slots, the start page with the
-roadmap, and the iPhone app (a Swift app that runs the game's Python inside it).
+All ten milestones (M0–M9) are built:
 
-Coming next: the world with every FBS team and real ratings (M1), the play-by-play engine (M2),
-seasons and careers (M3), watching games (M4), the playoff (M5), and then strategy, recruiting, the
-portal and money, and the coaching career.
+- **The world:** all 138 FBS teams in the 2026 alignment with real CFB 27 rosters, plus the FCS schools.
+- **Games:** a play-by-play engine calibrated to real FBS stats, 16 offense and defense playbooks,
+  game plans, and AI coordinators.
+- **Watching:** every snap or just the highlights on a 2D field, with play calling on either side
+  from picture cards, 4th-down and try prompts, and timeouts.
+- **Seasons:** schedules, standings, polls and committee rankings, conference title games, bowls,
+  the 12-team CFP in 2026 and the 24-team CFP from 2027, and the FCS playoff.
+- **The program:** the depth chart, staff and the coaching carousel, practice, development,
+  recruiting with signing days, the transfer portal, revenue sharing, NIL and facilities.
+- **The career:** the hot seat, firing and job offers, awards and the Heisman, the NFL Draft,
+  records and the Hall of Fame.
+
+Each milestone's notes are in the Progress log of [docs/PLAN.md](docs/PLAN.md).
 
 ## Requirements
 

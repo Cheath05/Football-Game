@@ -11,7 +11,7 @@ import { injuryText, moraleColor, moraleWord, playerFitWord } from '../lib/manag
 import { className, height, hometown, ratingColor, weight } from '../lib/players'
 import { groupsFor, isKeyGroup } from '../lib/positions'
 import { alpha } from '../lib/teamColors'
-import { NotFoundPage } from './ComingSoonPage'
+import { NotFoundPage } from './NotFoundPage'
 
 // A player: who he is, how long he can play, his overall and every rating, the groups that matter
 // most at his position first. His potential and development trait stay hidden until scouting

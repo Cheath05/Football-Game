@@ -43,7 +43,6 @@ name: CFB Coach
 first_season: 2026
 career_start: "2026-07-01"
 ratings_source: EA SPORTS College Football 27 (launch ratings)
-roadmap: []
 """
 CONFERENCES_YAML = """\
 season: 2026

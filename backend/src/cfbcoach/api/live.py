@@ -168,6 +168,33 @@ def start_live(body: LiveIn, session: Session, request: Request) -> LiveOut:
     return LiveOut(live_id=live_id)
 
 
+@router.get("/live/diagrams/{book}")
+def offense_diagrams(book: str) -> dict[str, Any]:
+    """An offensive playbook's play diagrams (docs/LIVE.md, "Play diagrams"): fixed while the
+    server runs."""
+    from cfbcoach.engine.config import load_football
+    from cfbcoach.live import diagrams
+
+    fb = load_football()
+    if book not in fb.offense_books:
+        raise HTTPException(404, f"no playbook {book!r}")
+    return diagrams.offense_book(fb, book)
+
+
+@router.get("/live/{live_id}/defense")
+def defense_picture(live_id: str, front: str, coverage: str, blitz: str,
+                    request: Request) -> dict[str, Any]:
+    """A defensive call drawn against the open game's coming formation."""
+    live = registry(request.app).get(live_id)
+    if live is None:
+        raise HTTPException(404, "no such live game")
+    try:
+        picture: dict[str, Any] = live.defense_picture(front, coverage, blitz)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return picture
+
+
 @router.websocket("/live/{live_id}/ws")
 async def live_socket(ws: WebSocket, live_id: str) -> None:
     """The game's messages (docs/LIVE.md, "WebSocket")."""

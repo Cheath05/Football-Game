@@ -5,7 +5,7 @@ import type { PollKind, RecordKind, Side } from './api/types'
 import Layout from './components/Layout'
 import type { ResultTab } from './lib/exhibition'
 import { UNITS, type Unit } from './lib/positions'
-import { NotFoundPage } from './pages/ComingSoonPage'
+import { NotFoundPage } from './pages/NotFoundPage'
 import HomePage from './pages/HomePage'
 
 // The shell (Layout, with the start page) and the career's home load with the app; every other

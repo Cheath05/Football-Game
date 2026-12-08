@@ -238,57 +238,6 @@ body {
   .cc-facts > [data-wide] { grid-column: auto; }
 }
 
-/* The roadmap: milestones down a line, each on a disc coloured by how far along it is. */
-.cc-roadmap { list-style: none; margin: 0; padding: 0; }
-.cc-milestone {
-  position: relative;
-  display: grid;
-  grid-template-columns: 38px minmax(0, 1fr);
-  column-gap: 12px;
-  padding: 8px 0;
-}
-.cc-milestone::before {
-  content: "";
-  position: absolute;
-  left: 18.5px;
-  top: 0;
-  bottom: 0;
-  width: 1px;
-  background: var(--cc-border);
-}
-.cc-milestone:first-child::before { top: 27px; }
-.cc-milestone:last-child::before { bottom: auto; height: 27px; }
-.cc-milestone-id {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  background: var(--cc-surface-2);
-  border: 1px solid var(--cc-border);
-  color: var(--cc-dim);
-  font-family: var(--cc-heading);
-  font-weight: 700;
-  font-size: 1rem;
-  letter-spacing: 0.02em;
-}
-.cc-milestone[data-status="done"] .cc-milestone-id { background: var(--cc-good); border-color: var(--cc-good); color: #fff; }
-.cc-milestone[data-status="current"] .cc-milestone-id {
-  background: var(--cc-accent);
-  border-color: var(--cc-accent);
-  color: var(--cc-ink);
-  box-shadow: 0 0 0 4px rgba(255, 193, 7, 0.16), 0 0 18px rgba(255, 193, 7, 0.35);
-}
-.cc-milestone-text { padding-top: 7px; min-width: 0; }
-.cc-milestone[data-status="planned"] .cc-milestone-title { color: #c5ceda; }
-.cc-milestone-summary { font-size: 0.8125rem; }
-@media (min-width: 48em) {
-  .cc-milestone { padding: 9px 0; }
-  .cc-milestone-summary { font-size: var(--mantine-font-size-sm); }
-}
-
 /* ---- The world's pages (M1): teams, rosters, players ---------------------------------------- */
 
 /* Without a career: a slim bar (back or home, and the page's title) over the page. */
@@ -1616,6 +1565,66 @@ a.cc-sched-row:focus-visible { outline: 2px solid var(--cc-accent); outline-offs
 .cc-call-defense { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
 .cc-call-foot { position: sticky; bottom: 0; display: flex; justify-content: space-between; gap: 10px; padding-top: 10px; background: var(--cc-surface); }
 .mantine-Modal-body .cc-call-foot { background: var(--mantine-color-body); }
+.cc-call { display: grid; gap: 14px; }
+.cc-call-option-head { display: inline-flex; align-items: center; gap: 8px; }
+.cc-call-icon { flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; color: var(--cc-accent-text); }
+.cc-call-icon text { fill: currentColor; stroke: none; font-family: var(--cc-heading); }
+/* Picture cards: two across on a phone, more on a wider screen. */
+.cc-call-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+@media (min-width: 40em) {
+  .cc-call-grid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+}
+.cc-call-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 6px 8px;
+  border-radius: 12px;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-surface-2);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.cc-call-card[data-active] { border-color: var(--cc-accent); }
+.cc-call-card:focus-visible { outline: 2px solid var(--cc-accent); outline-offset: 2px; }
+.cc-call-card-title { padding: 0 4px; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
+.cc-call-card .cc-call-play-tag { padding: 0 4px; line-height: 1.25; overflow-wrap: anywhere; }
+.cc-call-detail-title { margin: 0; font-family: var(--cc-heading); font-weight: 700; font-size: 1.5rem; text-transform: uppercase; line-height: 1.1; }
+.cc-call-reason { color: var(--cc-accent-text); }
+/* The chalkboard. */
+.cc-diagram { display: block; width: 100%; aspect-ratio: 48 / 30; border-radius: 8px; background: #17402a; }
+.cc-diagram[data-size="big"] { max-height: 46dvh; }
+.cc-diagram-empty { opacity: 0.5; }
+.cc-diagram-grass { fill: #17402a; }
+.cc-diagram-yard { stroke: rgba(255, 255, 255, 0.12); stroke-width: 0.12; }
+.cc-diagram-los { stroke: #4dabf7; stroke-width: 0.25; }
+.cc-diagram-man { fill: #f4f6f8; stroke: #0b0f14; stroke-width: 0.15; }
+.cc-diagram-qb { fill: #cfd8e3; }
+.cc-diagram-read { fill: #ffc107; }
+.cc-diagram-ball { fill: #8a4a22; }
+.cc-diagram-route { fill: none; stroke: rgba(244, 246, 248, 0.85); stroke-width: 0.32; stroke-linejoin: round; }
+.cc-diagram-primary { stroke: #ffc107; stroke-width: 0.5; }
+.cc-diagram-run { fill: none; stroke: #ff8a3d; stroke-width: 0.55; stroke-linejoin: round; }
+.cc-diagram-block { fill: none; stroke: rgba(244, 246, 248, 0.7); stroke-width: 0.3; }
+.cc-diagram-drop { fill: none; stroke: rgba(244, 246, 248, 0.55); stroke-width: 0.22; stroke-dasharray: 0.6 0.5; }
+.cc-diagram-fake { fill: none; stroke: rgba(255, 138, 61, 0.75); stroke-width: 0.3; stroke-dasharray: 0.7 0.5; }
+.cc-diagram-head-route { fill: rgba(244, 246, 248, 0.85); }
+.cc-diagram-head-primary { fill: #ffc107; }
+.cc-diagram-head-run { fill: #ff8a3d; }
+.cc-diagram-head-block { fill: rgba(244, 246, 248, 0.7); }
+.cc-diagram-head-rush { fill: #f87171; }
+.cc-diagram-offense { fill: none; stroke: rgba(244, 246, 248, 0.45); stroke-width: 0.2; }
+.cc-diagram-defender line { stroke: #f4f6f8; stroke-width: 0.38; stroke-linecap: round; }
+.cc-diagram-rusher line { stroke: #f87171; }
+.cc-diagram-rush { fill: none; stroke: #f87171; stroke-width: 0.38; }
+.cc-diagram-zone { fill: rgba(77, 171, 247, 0.22); stroke: rgba(77, 171, 247, 0.6); stroke-width: 0.15; }
+.cc-diagram-zone-deep { fill: rgba(129, 140, 248, 0.2); stroke: rgba(129, 140, 248, 0.6); }
+.cc-diagram-manline { stroke: rgba(255, 193, 7, 0.8); stroke-width: 0.25; stroke-dasharray: 0.5 0.4; }
 
 /* The exhibition's way to watch. */
 .cc-watch-row { display: grid; gap: 6px; max-width: 440px; }
