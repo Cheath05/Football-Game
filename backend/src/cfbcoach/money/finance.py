@@ -44,7 +44,7 @@ from cfbcoach.persistence.schema import (
 
 FACILITIES = ("stadium", "training", "academic", "recruiting", "weight_room")
 REVENUE = ("opening", "tickets", "tv", "donors", "support", "cfp", "bowl")
-COSTS = ("staff", "revenue_share", "facilities", "recruiting", "operations", "upgrade")
+COSTS = ("staff", "revenue_share", "facilities", "recruiting", "operations", "upgrade", "buyout")
 KINDS = REVENUE + COSTS
 
 
@@ -187,6 +187,16 @@ def season_finances(conn: Connection, season: int, done: int | None) -> None:
                      "goal": b.goal(p["prestige"]), "nil_collective": max(0, collective)})
     conn.execute(finance.delete().where(finance.c.season == season))
     conn.execute(finance.insert(), rows)
+
+
+def cover_deficits(conn: Connection, season: int, day: date) -> None:
+    """The rollover (M9): each university covers part of its program's negative reserve, as
+    institutional support (money.yaml's ``deficit_cover``), so no program sinks for good."""
+    share = load_money().revenue.deficit_cover
+    rows = [_row(season, tid, day, "support", round(-held * share), note="deficit covered")
+            for tid, held in sorted(reserves_all(conn).items()) if held < 0 and share > 0]
+    if rows:
+        conn.execute(ledger.insert(), rows)
 
 
 def nil_available(conn: Connection, team: int | str, season: int) -> int:

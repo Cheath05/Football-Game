@@ -1,12 +1,11 @@
 // Adapted from footsim frontend/src/router.tsx @124b08b
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent } from '@tanstack/react-router'
 
-import type { PollKind, Side } from './api/types'
+import type { PollKind, RecordKind, Side } from './api/types'
 import Layout from './components/Layout'
 import type { ResultTab } from './lib/exhibition'
 import { UNITS, type Unit } from './lib/positions'
-import type { NavPath } from './nav'
-import ComingSoonPage, { NotFoundPage } from './pages/ComingSoonPage'
+import { NotFoundPage } from './pages/ComingSoonPage'
 import HomePage from './pages/HomePage'
 
 // The shell (Layout, with the start page) and the career's home load with the app; every other
@@ -28,13 +27,18 @@ const StaffPage = lazyRouteComponent(() => import('./pages/StaffPage'))
 const StandingsPage = lazyRouteComponent(() => import('./pages/StandingsPage'))
 const TeamPage = lazyRouteComponent(() => import('./pages/TeamPage'))
 const WorldPage = lazyRouteComponent(() => import('./pages/WorldPage'))
+const RecruitingPage = lazyRouteComponent(() => import('./pages/RecruitingPage'))
+const ProspectPage = lazyRouteComponent(() => import('./pages/ProspectPage'))
+const PortalPage = lazyRouteComponent(() => import('./pages/PortalPage'))
+const FinancesPage = lazyRouteComponent(() => import('./pages/FinancesPage'))
+const CoachPage = lazyRouteComponent(() => import('./pages/CoachPage'))
+const AwardsPage = lazyRouteComponent(() => import('./pages/AwardsPage'))
+const DraftPage = lazyRouteComponent(() => import('./pages/DraftPage'))
+const RecordsPage = lazyRouteComponent(() => import('./pages/RecordsPage'))
+const HallOfFamePage = lazyRouteComponent(() => import('./pages/HallOfFamePage'))
 
 const rootRoute = createRootRoute({ component: Layout })
 
-// A page of the menu (nav.ts) that a later milestone brings: a placeholder that says which.
-function placeholder<Path extends NavPath>(path: Path) {
-  return createRoute({ getParentRoute: () => rootRoute, path, component: () => <ComingSoonPage to={path} /> })
-}
 
 const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value : undefined)
 
@@ -71,6 +75,10 @@ export interface GameSearch {
 
 const TABS: readonly ResultTab[] = ['box', 'players', 'plays', 'drives', 'scoring']
 const POLLS: readonly PollKind[] = ['ap', 'coaches', 'cfp']
+type RecruitingTab = 'board' | 'prospects' | 'class' | 'rankings'
+const RECRUITING_TABS: readonly RecruitingTab[] = ['board', 'prospects', 'class', 'rankings']
+type PortalView = 'at-risk' | 'entrants' | 'offers'
+const PORTAL_VIEWS: readonly PortalView[] = ['at-risk', 'entrants', 'offers']
 
 // The world's pages (M1) and exhibition games (M2): with or without a career (Layout gives them a
 // light shell when there is none).
@@ -145,16 +153,61 @@ const career = [
     component: PostseasonPage,
   }),
   createRoute({ getParentRoute: () => rootRoute, path: '/history', component: HistoryPage }),
+  // The honours (M9), reached from History: awards, the NFL Draft, records, the Hall of Fame.
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/awards',
+    validateSearch: (search: Record<string, unknown>): { season?: number; conference?: string } => ({
+      season: whole(search.season),
+      conference: text(search.conference),
+    }),
+    component: AwardsPage,
+  }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/draft',
+    validateSearch: (search: Record<string, unknown>): { year?: number; round?: number } => ({
+      year: whole(search.year),
+      round: whole(search.round),
+    }),
+    component: DraftPage,
+  }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/records',
+    validateSearch: (search: Record<string, unknown>): { scope?: 'fbs'; kind?: RecordKind } => ({
+      scope: search.scope === 'fbs' ? 'fbs' : undefined,
+      kind: search.kind === 'season' || search.kind === 'career' ? search.kind : undefined,
+    }),
+    component: RecordsPage,
+  }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/hall-of-fame', component: HallOfFamePage }),
   // Management (M6): the playbook and game plan, and the staff. The depth chart is the roster's.
   createRoute({ getParentRoute: () => rootRoute, path: '/playbook', component: PlaybookPage }),
   createRoute({ getParentRoute: () => rootRoute, path: '/staff', component: StaffPage }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/coach', component: CoachPage }),
+  // Recruiting (M7): ?tab=prospects|class|rankings, and a prospect's page.
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/recruiting',
+    validateSearch: (search: Record<string, unknown>): { tab?: RecruitingTab } => ({ tab: RECRUITING_TABS.find((t) => t === search.tab) }),
+    component: RecruitingPage,
+  }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/recruiting/$id', component: ProspectPage }),
+  // The transfer portal and money (M8): ?view=at-risk|entrants|offers.
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/portal',
+    validateSearch: (search: Record<string, unknown>): { view?: PortalView } => ({ view: PORTAL_VIEWS.find((v) => v === search.view) }),
+    component: PortalPage,
+  }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/finances', component: FinancesPage }),
 ]
 
 const routes = [
   // Layout shows the start page itself here, with or without a career.
   createRoute({ getParentRoute: () => rootRoute, path: '/start', component: () => null }),
   ...career,
-  placeholder('/recruiting'),
   ...browse,
 ]
 

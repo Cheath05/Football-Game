@@ -195,6 +195,7 @@ def update_morale(conn: Connection, results: Mapping[int, bool], user_id: int, *
     user_starting = {i for position, ids in chart.items()
                      for i in [i for i in ids if i not in hurt][:counts.get(position, 0)]}
     out = []
+    worths: dict[tuple[str, int], float] = {}  # worth by position and overall, worked out once
     for (tid, position), group in sorted(by_spot.items()):
         n = counts.get(position, 0)
         best = {r.id for r in sorted(group, key=lambda r: (-int(r.overall), r.id))[:n]}
@@ -212,12 +213,17 @@ def update_morale(conn: Connection, results: Mapping[int, bool], user_id: int, *
             elif r.id in best and not (r.injury_weeks or 0):
                 value += cfg.benched
             if pay is not None:
-                w = worth(r.position, int(r.overall), rs)
+                spot = (r.position, int(r.overall))
+                if spot not in worths:
+                    worths[spot] = worth(r.position, int(r.overall), rs)
+                w = worths[spot]
                 paid = pay.get(int(r.id), 0)
                 if w >= rs.stars and paid < rs.underpaid * w:
                     value -= rs.morale_per_week * (1 - paid / w)
             value += cfg.drift * (cfg.start - value)
-            out.append({"player_id": r.id, "morale": max(0, min(100, round(value)))})
+            morale = max(0, min(100, round(value)))
+            if morale != r.morale:  # only what changed is written
+                out.append({"player_id": r.id, "morale": morale})
     _upsert(conn, out, "morale")
 
 

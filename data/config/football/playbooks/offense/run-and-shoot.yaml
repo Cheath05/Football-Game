@@ -1,0 +1,34 @@
+# Run and Shoot: four wide and one back, the receivers reading the coverage on choice routes and
+# adjusting with the quarterback, the run game mostly draws.
+key: run-and-shoot
+name: Run and Shoot
+summary: Four-wide passing built on choice routes the receivers adjust to the coverage, with the Go and Switch concepts over the top and draws underneath.
+formations: {gun-spread: 50, gun-trips: 18, gun-empty: 12, gun-doubles: 10, pistol-spread: 10}
+plays:
+  # runs
+  inside-zone: 6
+  draw: 6
+  outside-zone: 2
+  counter: 2
+  qb-draw: 2
+  duo: 2
+  rpo-bubble: 3
+  # choice routes
+  choice: 12
+  ras-go: 8
+  switch: 7
+  # passes
+  four-verts: 5
+  quick-hitch: 4
+  speed-out: 4
+  slants: 3
+  mesh: 3
+  smash: 3
+  stick: 2
+  flood: 2
+  bubble-screen: 6
+  rb-screen: 5
+  tunnel-screen: 3
+  deep-post: 3
+  double-move: 2
+plan: {run_pass: 63, tempo: 65, deep_shots: 60, fourth_down: 60, two_point: 55}

@@ -2,14 +2,20 @@
 each stat's value and band, the extras, and how often the better-rated team wins by the gap in
 team rating. Written to ``data/reports/calibration-<games>.md`` (git-ignored) by
 ``cfbcoach calibrate``.
+
+By playbook (``cfbcoach calibrate --by-playbook``, ``data/reports/playbooks-<games>.md``): each
+offense's play mix (the calls by tag, and the snaps that were dropbacks) and efficiency, and each
+defense's calls and what it allowed, over the team-games it was played in.
 """
 
 import statistics
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from cfbcoach.calibration.batch import Batch, GameRecord, TargetsDef
 from cfbcoach.core.paths import data_dir
+from cfbcoach.engine.config import TAGS
 
 REGULATION_SECONDS = 3600
 
@@ -161,4 +167,103 @@ def write(batch: Batch, targets: TargetsDef) -> Path:
     path = data_dir() / "reports" / f"calibration-{len(batch.games)}.md"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(md) + "\n", encoding="utf-8")
+    return path
+
+
+def _book_rows(games: list[GameRecord]) -> tuple[list[list[str]], list[list[str]]]:
+    """The offense and defense tables: one row per playbook, its team-games and stats."""
+    off: dict[str, list[tuple[GameRecord, int]]] = {}
+    dfn: dict[str, list[tuple[GameRecord, int]]] = {}
+    for g in games:
+        for side in (0, 1):
+            off.setdefault(g.books[side][0], []).append((g, side))
+            dfn.setdefault(g.books[side][1], []).append((g, side))
+    orows = []
+    for book, items in sorted(off.items()):
+        n = len(items)
+        st = [g.stats[side] for g, side in items]
+        calls: dict[str, int] = {}
+        for g, side in items:
+            for k, v in g.calls[side].items():
+                calls[k] = calls.get(k, 0) + v
+        called = sum(calls.get(t, 0) for t in TAGS)
+
+        def tot(k: str, rows: list[dict[str, Any]] = st) -> float:
+            return float(sum(r[k] for r in rows))
+
+        drop = tot("pass_att") + tot("sacked")
+        orows.append([
+            book, str(n), f"{100 * _ratio(drop, drop + tot('rush_att')):.0f}",
+            *(f"{100 * _ratio(calls.get(t, 0), called):.0f}"
+              for t in ("RUN", "RPO", "PASS", "PA", "SCREEN", "SHOT")),
+            f"{tot('plays') / n:.1f}", f"{_ratio(tot('total_yards'), tot('plays')):.2f}",
+            f"{_ratio(tot('rush_yds'), tot('rush_att')):.2f}",
+            f"{_ratio(tot('pass_yds'), tot('pass_att')):.2f}",
+            f"{100 * _ratio(tot('third_conv'), tot('third_att')):.1f}",
+            f"{tot('turnovers') / n:.2f}",
+            f"{sum(g.score[side] for g, side in items) / n:.1f}"])
+    drows = []
+    for book, items in sorted(dfn.items()):
+        n = len(items)
+        st = [g.stats[1 - side] for g, side in items]  # what the other team did against it
+        calls = {}
+        for g, side in items:
+            for k, v in g.calls[side].items():
+                calls[k] = calls.get(k, 0) + v
+
+        def tot(k: str, rows: list[dict[str, Any]] = st) -> float:
+            return float(sum(r[k] for r in rows))
+
+        drop = tot("pass_att") + tot("sacked")
+        drows.append([
+            book, str(n), f"{100 * _ratio(calls.get('blitz', 0), calls.get('calls', 0)):.0f}",
+            f"{100 * _ratio(calls.get('man', 0), calls.get('calls', 0)):.0f}",
+            f"{100 * _ratio(drop, drop + tot('rush_att')):.0f}",
+            f"{_ratio(tot('total_yards'), tot('plays')):.2f}",
+            f"{_ratio(tot('rush_yds'), tot('rush_att')):.2f}",
+            f"{_ratio(tot('pass_yds'), tot('pass_att')):.2f}",
+            f"{tot('sacked') / n:.2f}", f"{tot('turnovers') / n:.2f}",
+            f"{sum(g.score[1 - side] for g, side in items) / n:.1f}"])
+    return orows, drows
+
+
+OFFENSE_COLUMNS = ("offense", "games", "pass%", "RUN%", "RPO%", "PASS%", "PA%", "SCRN%", "SHOT%",
+                   "plays", "yds/pl", "yds/rush", "yds/att", "3rd%", "TO", "pts")
+DEFENSE_COLUMNS = ("defense", "games", "blitz%", "man%", "opp pass%", "yds/pl", "yds/rush",
+                   "yds/att", "sacks", "takeaways", "pts allowed")
+
+
+def playbook_lines(batch: Batch) -> list[str]:
+    """The by-playbook tables as text (team-games of FBS games)."""
+    orows, drows = _book_rows(batch.games)
+    how = "rotating playbooks" if batch.rotated else "the AI's playbooks"
+    out = [f"by playbook ({how}; pass% is dropbacks of snaps, RUN%..SHOT% the calls by tag):"]
+    for cols, rows_ in ((OFFENSE_COLUMNS, orows), (DEFENSE_COLUMNS, drows)):
+        widths = [max(len(c), *(len(r[i]) for r in rows_)) + 2 for i, c in enumerate(cols)]
+        out.append("".join(c.rjust(w) if i else c.ljust(w)
+                           for i, (c, w) in enumerate(zip(cols, widths, strict=True))))
+        for r in rows_:
+            out.append("".join(v.rjust(w) if i else v.ljust(w)
+                               for i, (v, w) in enumerate(zip(r, widths, strict=True))))
+        out.append("")
+    return out
+
+
+def write_playbooks(batch: Batch) -> Path:
+    """The by-playbook tables as markdown in data/reports/playbooks-<games>.md."""
+    orows, drows = _book_rows(batch.games)
+    how = "every playbook in rotation" if batch.rotated else "the AI's playbooks"
+    md = [f"# Playbooks: {len(batch.games)} games", "",
+          f"World `{batch.world.name}`, seed {batch.seed}, {how}. Team-games of FBS games; "
+          "pass% is the share of snaps that were dropbacks (passes and sacks), RUN% to SHOT% the "
+          "share of calls by tag. The defense's columns are what offenses did against it.", ""]
+    for title, cols, rows_ in (("Offense", OFFENSE_COLUMNS, orows),
+                               ("Defense", DEFENSE_COLUMNS, drows)):
+        md += [f"## {title}", "", "| " + " | ".join(cols) + " |",
+               "|" + "---|" * len(cols)]
+        md += ["| " + " | ".join(r) + " |" for r in rows_]
+        md.append("")
+    path = data_dir() / "reports" / f"playbooks-{len(batch.games)}.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(md), encoding="utf-8")
     return path

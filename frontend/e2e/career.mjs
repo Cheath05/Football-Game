@@ -53,7 +53,7 @@ if (real) {
 const F = {}
 for (const name of ['career-meta', 'openings', 'dashboard-0', 'dashboard-1', 'dashboard-2', 'advance-1', 'advance-2', 'schedule-0', 'schedule-2',
   'scoreboard-0', 'scoreboard-1', 'scoreboard-2', 'standings-0', 'standings-2', 'rankings-ap', 'rankings-coaches', 'rankings-cfp',
-  'game-101', 'game-201', 'settings', 'practice']) {
+  'game-101', 'game-201', 'settings', 'practice', 'coach', 'awards-watch']) {
   F[name] = await fixture(`career/${name}.json`)
 }
 const playbooks = await fixture('playbooks.json')
@@ -148,6 +148,9 @@ async function standIn(page, requests) {
         state.practice = request.postDataJSON().focus
         return json(route, { ...F.practice, focus: state.practice })
       }
+      // M9: Home's coach card (the hot seat) and its Heisman watch (empty before any games).
+      if (p === '/coach' && method === 'GET') return json(route, { ...F.coach, name: state.career.coach })
+      if (p === '/awards/watch') return json(route, F['awards-watch'])
       return json(route, { detail: `the stand-in has no ${method} ${p}` }, 404)
     },
   )
@@ -184,7 +187,8 @@ async function walk(size, context, phone) {
       [...document.querySelectorAll('button, a[href], input, select, textarea, [role="button"], [role="tab"], [role="radio"], [role="switch"], [role="menuitem"]')]
         .filter((el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden')
         .map((el) => [el, el.getBoundingClientRect()])
-        .filter(([, box]) => box.width < 44 || box.height < 44)
+        // 43.9: a 44 px target can measure 43.99 at a phone's 3x scale while a sheet slides in
+        .filter(([, box]) => box.width < 43.9 || box.height < 43.9)
         .map(([el, box]) => `"${(el.getAttribute('aria-label') || el.textContent || el.tagName).trim().slice(0, 40)}" (${String(el.className).split(' ').find((c) => c.startsWith('cc-') || c.startsWith('mantine-')) ?? el.tagName.toLowerCase()}) is ${box.width.toFixed(1)}×${box.height.toFixed(1)}`),
     )
     for (const problem of small) errors.push(`${where(step)}: ${problem}`)

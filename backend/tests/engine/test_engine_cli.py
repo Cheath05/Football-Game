@@ -47,3 +47,15 @@ def test_calibrate_writes_a_report(gen_world: Path, capsys: pytest.CaptureFixtur
     report = data_dir() / "reports" / "calibration-6.md"
     text = report.read_text(encoding="utf-8")
     assert text.startswith("# Engine calibration: 6 games") and "| Points |" in text
+    assert "by playbook (the AI's playbooks" in out
+
+
+def test_calibrate_by_playbook(gen_world: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Rotating the playbooks: 16 games give every offense and defense four team-games."""
+    assert main(["calibrate", "--by-playbook", "--games", "16", "--world", str(gen_world)]) == 0
+    out = capsys.readouterr().out
+    assert "rotating playbooks" in out and "Points" not in out
+    text = (data_dir() / "reports" / "playbooks-16.md").read_text(encoding="utf-8")
+    assert text.startswith("# Playbooks: 16 games")
+    for book in ("flexbone", "run-and-shoot", "46-bear", "3-2-6-dime", "air-raid", "4-3"):
+        assert f"| {book} | 4 |" in text, book

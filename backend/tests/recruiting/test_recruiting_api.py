@@ -30,6 +30,7 @@ def test_the_recruiting_routes(api: TestClient) -> None:
     assert created.status_code == 200, created.text
     over = api.get("/api/recruiting").json()
     assert over["class_year"] == 2027 and over["class"]["commits"] == 0
+    assert over["contact"]["max_calls"] > 0 and over["contact"]["visit_hours"] > 0
     listed = api.get("/api/recruiting/prospects", params={"position": "QB", "limit": 5}).json()
     assert len(listed["rows"]) == 5 and all(r["position"] == "QB" for r in listed["rows"])
     rid = listed["rows"][0]["id"]
@@ -43,13 +44,15 @@ def test_the_recruiting_routes(api: TestClient) -> None:
     assert bad.status_code == 422 and "calls" in bad.json()["detail"]
     page = api.post("/api/recruiting/offers", json={"recruit_id": rid}).json()
     assert page["id"] == rid and page["offers"][0]["team"]["key"] == "ohio-state"
+    assert page["offered"]
     assert set(page["factors"]) >= {"prestige", "proximity", "playing_time", "scheme_fit"}
     assert api.post("/api/recruiting/scout", json={"recruit_id": rid}).json()["knowledge"] > 0
     game = over["home_games"][0]["game_id"]
     visit = api.post("/api/recruiting/visits", json={"recruit_id": rid, "kind": "official",
                                                      "game_id": game})
     assert visit.status_code == 200 and visit.json()["visits"][0]["status"] == "scheduled"
-    assert api.delete(f"/api/recruiting/offers/{rid}").json()["offers"] == []
+    pulled = api.delete(f"/api/recruiting/offers/{rid}").json()
+    assert pulled["offers"] == [] and not pulled["offered"]
     assert api.get("/api/recruiting/prospects/999999").status_code == 404
     helper = api.put("/api/recruiting/assistant", json={"auto": True}).json()
     assert helper["auto"] and helper["suggestions"]

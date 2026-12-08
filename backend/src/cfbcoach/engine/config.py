@@ -190,6 +190,10 @@ class PlayDef(DefModel):
     defenders: tuple[tuple[Role, ...], ...] = ()
     cutback: Share = 0.0
     read: tuple[Role, ...] = ()
+    # the triple option's third phase: after a keep, the quarterback reads `pitch_read` and
+    # pitches to the `pitch` spot when that defender takes him
+    pitch: Skill | None = None
+    pitch_read: tuple[Role, ...] = ()
     # passes
     concept: str | None = None
     drop: Drop | None = None
@@ -205,6 +209,9 @@ class PlayDef(DefModel):
             raise ValueError(f"{self.key}: a run needs scheme, blockers and defenders")
         if passes and (not self.concept or self.drop is None or not self.reads):
             raise ValueError(f"{self.key}: a pass needs concept, drop and reads")
+        if self.pitch is not None and (self.kind != "run" or self.carrier != "RB"
+                                       or not self.read or not self.pitch_read):
+            raise ValueError(f"{self.key}: a pitch is the third phase of an option off a dive")
         if self.kind == "rpo" and (len(self.reads) != 1 or not self.read):
             raise ValueError(f"{self.key}: a run-pass option reads a defender and has one route")
         if len(self.reads) > 3:
@@ -494,6 +501,8 @@ class ClockDef(DefModel):
     timeout_offense: int
     timeout_defense: int
     timeout_margin: int
+    tied_kneel: int = 0
+    tied_inside: int = 0
 
 
 class OnsideCallDef(DefModel):
@@ -716,8 +725,8 @@ class Read:
 
 class Play:
     __slots__ = ("backs", "beats", "blockers", "carrier", "concept", "cutback", "deep", "defenders",
-                 "drop", "families", "index", "key", "kind", "lead", "name", "protect", "quick",
-                 "read", "reads", "scheme", "tag")
+                 "drop", "families", "index", "key", "kind", "lead", "name", "pitch",
+                 "pitch_read", "protect", "quick", "read", "reads", "scheme", "tag")
 
     def __init__(self, d: PlayDef, index: int, tag_beats: dict[str, float]) -> None:
         self.key, self.name, self.index = d.key, d.name, index
@@ -732,6 +741,8 @@ class Play:
         self.defenders = tuple(tuple(ROLE[r] for r in group) for group in d.defenders)
         self.cutback = d.cutback
         self.read = tuple(ROLE[r] for r in d.read)
+        self.pitch = SPOT[d.pitch] if d.pitch else -1
+        self.pitch_read = tuple(ROLE[r] for r in d.pitch_read)
         self.concept = d.concept or ""
         self.drop = DROPS.index(d.drop) if d.drop else -1
         self.protect = d.protect

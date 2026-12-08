@@ -52,9 +52,11 @@ def test_exhibition_playbooks_and_errors(conn: Connection) -> None:
 
 def test_the_playbook_catalog() -> None:
     catalog = playbook_catalog()
-    assert {b["key"] for b in catalog["offense"]} == {"spread-rpo", "pro-style", "air-raid",
-                                                      "power-i"}
-    assert {b["key"] for b in catalog["defense"]} == {"4-3", "3-4", "4-2-5", "3-3-5-tite"}
+    assert {b["key"] for b in catalog["offense"]} >= {"spread-rpo", "pro-style", "air-raid",
+                                                      "power-i", "flexbone", "run-and-shoot"}
+    assert {b["key"] for b in catalog["defense"]} >= {"4-3", "3-4", "4-2-5", "3-3-5-tite",
+                                                      "46-bear", "3-2-6-dime"}
+    assert len(catalog["offense"]) == len(catalog["defense"]) == 8
     for book in catalog["offense"] + catalog["defense"]:
         assert set(book) == {"key", "name", "summary"} and book["summary"].endswith(".")
 

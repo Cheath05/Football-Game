@@ -22,6 +22,8 @@ from cfbcoach.engine.state import END, KICKOFF, SCRIMMAGE
 
 MODES = ("full", "highlights", "scores")
 CALLERS = ("ai", "user")
+# the commands that are the user's own call for a snap: that snap is always animated
+CHOICES = frozenset({"offense", "defense", "fourth", "try", "kickoff"})
 NO_HUDDLE_TEMPO = 80  # a game plan's tempo from which the offense skips the huddle
 CRUNCH_SECONDS = 180  # crunch time: the last 3:00 of the 4th quarter (and overtime)...
 ONE_SCORE = 8  # ...in a one-score game
@@ -62,7 +64,7 @@ class LiveGame:
 
     def __init__(self, live_id: str, setup: GameSetup, *, user_side: str | None = None,
                  replay: Sequence[Sequence[Any]] | None = None, on_end: OnEnd | None = None,
-                 mode: str = "full") -> None:
+                 mode: str = "full", callers: dict[str, str] | None = None) -> None:
         if user_side not in (None, *SIDES):
             raise LiveError(f"user_side is home, away or null, not {user_side!r}")
         self.live_id = live_id
@@ -73,7 +75,11 @@ class LiveGame:
         self.replay = [(int(n), dict(cmd)) for n, cmd in replay] if replay is not None else None
         self._replay_i = 0
         self.on_end = on_end
-        self.callers = {"offense": "ai", "defense": "ai"}
+        self.callers = dict(callers) if callers and self.user_side is not None else \
+            {"offense": "ai", "defense": "ai"}
+        if any(v not in CALLERS for v in self.callers.values()):
+            raise LiveError(f"callers are ai or user, not {self.callers}")
+        self._chosen = False  # the user made a call for the coming snap: it's always shown
         self.ask = {"fourth": True, "try": True}
         self.mode = mode
         self.lock = threading.Lock()
@@ -276,6 +282,8 @@ class LiveGame:
             self.game.apply(command)
         except ValueError as exc:
             raise LiveError(str(exc)) from exc
+        if command["type"] in CHOICES:
+            self._chosen = True
 
     def _call(self, message: dict[str, Any]) -> list[dict[str, Any]]:
         st = self.game.state
@@ -342,6 +350,8 @@ class LiveGame:
             self._replay_i += 1
             if n == g.snaps:
                 g.apply(cmd)
+                if cmd.get("type") in CHOICES:
+                    self._chosen = True
 
     def _snap(self, animate_all: bool) -> list[dict[str, Any]]:
         """One snap, as messages: the log entries it made (timeouts and period ends without a
@@ -350,6 +360,7 @@ class LiveGame:
         crunch = self._crunch()
         self._replay_commands()
         side = g.state.offense
+        chosen, self._chosen = self._chosen, False
         play = g.snap()
         self._timeout = None
         out: list[dict[str, Any]] = []
@@ -362,7 +373,7 @@ class LiveGame:
                             "highlight": False, "state": self.state(), "tempo": self.tempo()})
                 continue
             hl = is_highlight(play)
-            if animate_all or self.mode == "full" or crunch:
+            if animate_all or self.mode == "full" or crunch or chosen:
                 shown = True
             elif self.mode == "highlights":
                 shown = hl

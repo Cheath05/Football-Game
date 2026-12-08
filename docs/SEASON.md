@@ -395,6 +395,156 @@ and `{playbook, fit, best, best_fit}` on the player. In the base world these are
 `career/fit.py`'s `scheme_fit(position, overall, ratings, playbook)` works from ratings alone,
 so recruits can use it. News kind `staff` covers hires, firings, poaching, retirements and openings.
 
+## M7: recruiting
+
+Settings: `data/config/recruiting/recruiting.yaml` (sources cited there) and `states.yaml` (where prospects
+come from). Code: `recruiting/` (`prospects`, `interest`, `programs`, `cycle`, `actions`, `assistant`,
+`enroll`, `queries`, `hooks`, `cfbd`, `checks`); routes in `api/recruiting.py`.
+
+### The cycle
+
+- **The class:** during season S the class of S+1 is recruited: about 3,000 prospects.
+  - 35 five-stars, 350 four-stars, 1,400 three-stars, 900 two-stars and the rest unrated, by national rank.
+  - Each has a 247-style composite rating, position, state and national ranks, hometown and state
+    (weighted by talent production), size, and what matters to him (3-4 of the ten factors).
+  - Hidden: his true overall as a freshman, potential, development trait and every rating (PlayerMaker).
+    The services' grade is talent plus room to grow, with error, so some five-stars bust.
+  - With `CFBD_API_KEY`, `python -m cfbcoach.recruiting.cfbd --year 2027` caches the real class in
+    `data/raw/cfbd/` (never committed). A class made later puts the real prospects first.
+- **Interest:** each prospect scores a program on ten factors (0-1): prestige against what his rank
+  expects, proximity (miles, or his region), the pipeline in his state, playing time at his position,
+  the head and position coaches, winning, conference, facilities, NIL (M8's facilities and collective)
+  and scheme fit. His **appeal** is their average weighted by what matters to him. **Interest** (0-100)
+  grows with effort times appeal and the staff's recruiting skill, and fades without effort.
+- **Each week** (Sundays from July 1 until signing day, run by the career loop before each day it plays):
+  1. The user's visits that are due: official visits once their home game is played (a big win sways most),
+     then unofficial ones.
+  2. AI programs (and the user's when the assistant is on) manage their boards. Each recruits toward a class
+     sized to its roster, by position, from the national ranks its prestige can reach. It offers its best
+     targets, pulls offers where it's full, and hosts its keenest targets at home games.
+  3. Effort: the user's contact plan, or the AI's prestige-weighted hours.
+  4. Decisions: a ready prospect commits to his best offer if it is good enough and clearly ahead
+     (readier still, to his best). A commitment can flip to a much better offer, or decommit when it sours.
+  - A class is capped at 28 and never takes a roster past 105.
+- **Signing:**
+  - The early period's last day (Dec 4, 2026) signs 90% of commitments.
+  - National Signing Day (Feb 3, 2027) signs the rest. Open prospects take their best offer, and AI
+    programs short of 15 sign the best left. The rest are `gone`.
+  - Signing Day comes after the season's end, so its steps run at the rollover.
+- **Rollover:** the signees become players (`source = 'recruit'`, enrolled that season). Walk-ons fill
+  any floor or roster-minimum shortfall, and the next class is made.
+  - The enrolled class is then slimmed to keep a long career's save small: prospects who never signed
+    are deleted, and signees keep their name, position, size, home state, stars, composite, ranks,
+    program, player and hidden overall/potential/trait (their ratings, hometown, what mattered, grade,
+    pace and readiness are cleared). The next rollover's prune drops the class's interest, offers,
+    visits and events. Old classes still show on the class and rankings routes (`class_year=`).
+- **News** (kind `recruiting`): the user's commitments, flips, decommitments and signing-day counts,
+  plus every five-star's commitment.
+
+### Save tables
+
+Defined in `recruiting/tables.py` on the shared metadata (the migration step is still to be sequenced).
+Until then, `ensure_tables` creates them in older saves.
+
+| Table | Holds |
+|---|---|
+| `recruit` | key (`hs-2027-0042`), class_year, name, position, size, home_town, home_state, stars, rating, national/position/state rank; hidden overall, potential, dev_trait, ratings (JSON), grade; matters (JSON), pace, readiness, status (`open`, `committed`, `signed`, `enrolled`, `gone`), team_id, committed_on, signed_on, source (`generated`/`cfbd`), player_id |
+| `recruit_interest` | recruit_id, team_id, interest, on_board, added_on, last_points, view (the program's read of him); the user's knowledge (scouting), calls, texts, coach_visit, coach_visits |
+| `recruit_offer` | recruit_id, team_id, made_on, status (`open`, `pulled`, `accepted`, `declined`), nil (cents, M8) |
+| `recruit_visit` | recruit_id, team_id, kind (`official`/`unofficial`), game_id, date, status (`scheduled`, `done`, `cancelled`), boost |
+| `recruit_event` | recruit_id, team_id, date, kind (`commit`, `flip`, `decommit`, `sign`), note |
+
+The `game_meta` row `recruiting` holds class_year, last_step, early_done, signing_done, auto (the assistant)
+and scouting_left.
+
+### API (all under `/api/recruiting`; 422 with the reason when an action breaks a rule)
+
+```ts
+interface ProspectBrief {
+  id: number; key: string; name: string; position: string
+  stars: number                  // 0: unrated
+  rating: number | null          // 247-style composite
+  national_rank: number; position_rank: number; state_rank: number
+  home_town: string; home_state: string; height_in: number; weight_lb: number
+  status: 'open' | 'committed' | 'signed' | 'enrolled' | 'gone'
+  team: TeamBrief | null         // committed or signed to
+  matters: string[]              // what matters most to him, in order
+}
+interface Scouted {
+  knowledge: number              // 0-1
+  overall: [number, number]      // a range
+  potential: [number, number]
+  dev_trait: string | null       // once well scouted
+}
+interface Plan { calls: number; texts: number; coach_visit: boolean }
+
+// GET  ''                    -> RecruitingOut
+// GET  /board                -> BoardOut
+// GET  /prospects?position=&stars=&state=&min_interest=&status=&sort=rank|interest&limit=&offset=
+//                            -> { class_year; total; rows: (ProspectBrief & { interest: number | null
+//                                 on_board: boolean; offered: boolean; scouted: Scouted })[] }
+// GET  /prospects/{id}       -> ProspectOut
+// GET  /class?team=&class_year=   -> ClassOut   (default: the user's team, this class)
+// GET  /rankings?class_year=      -> { class_year; rows: { rank; team: TeamBrief; commits; signed
+//                                     five; four; three; average: number | null; points }[] }
+// GET  /assistant            -> AssistantOut
+// PUT  /assistant {auto}     -> AssistantOut   (on: it runs the user's board each week)
+// POST /board {recruit_id, on?}                      -> BoardOut
+// POST /plan {recruit_id, calls, texts, coach_visit} -> BoardOut   (within the week's hours)
+// POST /offers {recruit_id}                          -> ProspectOut
+// DELETE /offers/{recruit_id}                        -> ProspectOut
+// POST /visits {recruit_id, kind: 'official' | 'unofficial', game_id?}   -> ProspectOut
+// POST /scout {recruit_id}                           -> { knowledge }
+
+interface RecruitingOut {
+  class_year: number; date: string; next_step: string | null
+  early_signing: { start: string; end: string }; signing_day: string
+  period: 'open' | 'early-signing' | 'early-signed' | 'closed'
+  auto: boolean
+  hours: { budget: number; planned: number }
+  contact: { call_hours: number; text_hours: number; visit_hours: number   // each, from the week's hours
+             max_calls: number; max_texts: number }                        // a prospect a week
+  scouting: { left: number; cost: number }
+  offers: { open: number; max: number }
+  board: { count: number; max: number }
+  class: { commits: number; signed: number; cap: number; rank: number | null; points: number }
+  needs: Record<string, number>  // places still wanted, by position
+  home_games: { game_id: number; date: string; opponent: TeamBrief }[]   // for official visits
+}
+interface BoardOut {
+  class_year: number
+  rows: {
+    prospect: ProspectBrief; interest: number
+    standing: number             // 1: the school he's keenest on
+    offered: boolean; knowledge: number; scouted: Scouted; appeal: number
+    plan: Plan; coach_visits_left: number; last_points: number
+    visit: { kind: string; date: string; status: string } | null
+    top_schools: { team: TeamBrief; interest: number; offered: boolean }[]
+  }[]
+}
+interface ProspectOut extends ProspectBrief {
+  class_year: number; scouted: Scouted
+  interest: number | null; on_board: boolean; offered: boolean; plan: Plan | null
+  appeal: number | null
+  factors: Record<string, number> | null   // the ten factors, for the user's program
+  fit: number | null
+  top_schools: { team: TeamBrief; interest: number; offered: boolean }[]
+  offers: { team: TeamBrief; status: string; made_on: string }[]
+  visits: { team: TeamBrief; kind: string; date: string; status: string }[]
+  timeline: { date: string; kind: string; team: TeamBrief | null }[]
+}
+interface ClassOut {
+  class_year: number; team: TeamBrief; rank: number | null; points: number
+  stars: Record<string, number>; positions: Record<string, number>
+  recruits: ProspectBrief[]
+}
+interface AssistantOut {
+  auto: boolean
+  suggestions: { prospect: ProspectBrief; need: number; appeal: number
+                 fit: number | null; reasons: string[] }[]
+}
+```
+
 ## M8: the transfer portal and money
 
 Settings: `data/config/money.yaml` (sources cited there). Code:
@@ -430,7 +580,7 @@ A v5 career gets its money set up the first time it advances, or the first time 
   - facility upgrades that are due are finished.
   The months the season never reaches (Feb-Jun) are posted at the rollover.
 - **Home games:** tickets (seats × fill × price; fill rises with prestige, the season's record and the stadium) and their operations share.
-- **The day after selection day:** the coaching carousel (moved here from the rollover in M8, so coaches leave before the portal).
+- **The day after the regular season** (the day after its last week, before the title games): the coaching carousel (moved here from the rollover in M8, so coaches leave before the portal; M9 moved it from the day after selection day, so job offers come before the early signing period).
 - **Before the window:** `GET /portal/at-risk` shows the user's players likely to leave, and `POST /portal/retain` makes retention offers.
 - **The window opens (Jan 4, 2027; the calendar's `portal`):**
   - players with eligibility left enter by chance, which comes from morale, playing time against their rating, a head coach who left, being a 4th-year-plus, and being underpaid, less any retention. About 10-15% enter;
@@ -443,7 +593,10 @@ A v5 career gets its money set up the first time it advances, or the first time 
   - kept retention promises become next season's pay;
   - development is helped by the training center and weight room;
   - the NIL collective grows with wins, titles and the playoff, then regresses toward its prestige level;
-  - AI programs upgrade their weakest facility when their reserves allow.
+  - AI programs upgrade their weakest facility when their reserves allow;
+  - (M9) each university covers 75% of its program's negative reserve as institutional support
+    (`deficit_cover`), so a program that spends past its means stays a little in the red rather
+    than sinking for good.
 
 The user's roster can't go over 105: an offer that would make it too big is refused, and at decision time a full roster loses the player.
 Underpaid stars (below 80% of worth) lose morale weekly and are likelier to enter.
@@ -503,3 +656,238 @@ interface FinancesOut {
 ```
 
 News kind `portal`: the window's opening, the user's players entering, and commitments to or from the user's team.
+
+## M9 (part 1): awards, the NFL Draft, records and the Hall of Fame
+
+Settings live in `data/config/history.yaml`. Code: `backend/src/cfbcoach/history/` (`awards.py`,
+`draft.py`, `records.py`, `hall.py`, `views.py`; `hooks.py` holds the calls the career makes), and
+the routes are in `api/history_routes.py`.
+
+### When things happen
+
+- **After each game is stored** (`career/store.py`): its single-game records.
+- **At the season's end** (`career/postseason.py`, after the CFP final):
+  - every award, with the Heisman vote and the All-America and all-conference teams;
+  - the draft class: who declares;
+  - season and career records;
+  - news for the Heisman, the user's winners and first-team All-Americans, and the user's declarations.
+- **At the rollover** (`career/rollover.py`, before the 5-in-5 departures):
+  - the NFL Draft, dated April 24 of the next year (7 rounds, 257 picks: 32, 32, 36, 37, 41, 41, 38);
+  - drafted players leave (`status = 'drafted'`), and so do declared underclassmen who went undrafted;
+  - then the Hall of Fame's class.
+
+### How it plays
+
+- **A player's score** at his position mixes two things, each as standard deviations of the
+  position's FBS pool:
+  - his production: season stats, worth "yards" by history.yaml (a passing yard 0.55, a touchdown 20, a sack 25…);
+  - his overall rating.
+
+  Then come his team's success (record and final AP rank) and a little narrative (a stream per
+  player and season). Linemen have no stats, so ratings decide.
+- **The Heisman** scores production across positions, with quarterbacks and backs weighing most. It
+  leans harder on winning and on Power Four exposure. The 25 leading candidates go on a ballot,
+  870 voters each rank three from their own noisy view (3-2-1 points), and the top four are finalists.
+- **Other awards** pick from their positions:
+  - the Maxwell and Walter Camp use the Heisman score;
+  - the Outland and Lombardi use ratings and team, so linemen of every kind compare;
+  - Coach of the Year goes by wins over what the preseason AP rank (or prestige) promised;
+  - the Broyles goes to an OC or DC, by play-calling and team success.
+- **Conference players of the year**: offensive and defensive, one each per conference.
+- **All-America teams**: 3, AP style. **All-conference teams**: 2 per conference. The slots are
+  QB, 2 RB, 3 WR, TE, 2 OT, 2 OG, C, 2 EDGE, 2 DT, 3 LB, 2 CB, 2 S, K, P and a returner.
+  Nobody fills two slots.
+- **The draft class** is set at the season's end:
+  - every FBS player out of eligibility;
+  - underclassmen in their third year or later who rank among the best prospects, and who then
+    declare by chance (third-year players in the top 90 at 80%; fourth-year in the top 220 at
+    85%, so a few seniors use their fifth year; fifth-year at 95%).
+
+  Players in the transfer portal aren't in the class.
+- **A draft grade** is the overall, plus the position's value (QB +4 … LS −12), 15% of the
+  potential still to come, and speed and height against the position's norm. The board adds a
+  scout's view (sd 1.5). Picks name no NFL teams.
+- **Records:** single-game, single-season and career lists, top 5 each, for the FBS and for every
+  FBS program, from the career's first season. Stats: passing yards and TD, rushing yards and TD,
+  receptions, receiving yards and TD, tackles, sacks, interceptions and field goals made.
+  - A career is the stored season totals plus the current season.
+  - When an older record falls, the news says so (kind `record`), for the FBS and for the user's
+    program. Records set in the same season don't count as falling, so the first season is quiet.
+- **The Hall of Fame** inducts a class at each rollover. A bar of 12 points gets a man in.
+  - **Players** whose careers just ended, by points:
+
+    | Honour | Points |
+    |---|---|
+    | Heisman | 8 |
+    | Heisman finalist | 1.5 |
+    | Any other national award | 2 |
+    | All-America team (1st, 2nd, 3rd) | 3, 1.5, 0.75 |
+    | Conference player of the year | 1 |
+    | First-team all-conference | 0.5 |
+    | Each career stat over its "great career" mark | 3 or more |
+
+  - **Retired head coaches**, by their seasons in the career:
+
+    | Achievement | Points |
+    |---|---|
+    | Each win | 0.1 |
+    | National title | 5 |
+    | Conference title | 1 |
+    | Playoff appearance | 0.5 |
+
+    The user's coach is judged every year while he coaches, and is inducted once he passes the bar.
+
+### Save schema v8 (on the shared metadata, `history/tables.py`; the v8 step `_v8_honours` creates them, and `ensure_tables` covers a save opened mid-upgrade)
+
+| Table | Holds |
+|---|---|
+| `award` | season, award (history.yaml key, or `poy-offense`/`poy-defense`), conference (a POY's), rank (1 = winner), player_id or staff_id, team_id, points and first_place (the Heisman vote), finalist, line (the season in words) |
+| `all_team` | season, scope (`all-america` or a conference key), team_no, slot, place, player_id, team_id, line |
+| `draft_entry` | season, player_id, team_id, grade, declared |
+| `draft_pick` | year, overall, round, round_pick, player_id, team_id (college), position, grade, declared |
+| `record_entry` | scope (`fbs` or a team key), kind (`game`/`season`/`career`), stat, rank, value, player_id, team_id, season, game_id, date |
+| `hall_of_fame` | id, year (class), kind (`player`/`coach`), player_id or staff_id, team_id, score, summary |
+
+### API (every route needs a loaded career, else 409)
+
+```ts
+interface PlayerRef { id: number; name: string; position: string }
+interface CoachRef { id: number; name: string; role: string; is_user: boolean }
+interface AwardEntry { rank: number; player: PlayerRef | null; coach: CoachRef | null
+                       team: TeamBrief | null; line: string | null      // "4,368 pass yds, 32 TD, 9 INT"
+                       points: number | null; first_place: number | null; finalist: boolean }
+
+// GET /awards?season=&conference=   (defaults: the latest season with awards; the user's conference)
+interface AwardsOut {
+  season: number; seasons: number[]                 // seasons with awards, newest first
+  heisman: AwardEntry[]                              // the vote's top ten
+  awards: { key: string; name: string; about: string
+            winner: AwardEntry | null; finalists: AwardEntry[] }[]   // history.yaml's order
+  all_america: AllTeam[]                             // teams 1-3
+  conferences: { conference: string; name: string; offense: AwardEntry | null; defense: AwardEntry | null }[]
+  all_conference: { conference: string; name: string; teams: AllTeam[] }
+}
+interface AllTeam { team_no: number; players: { slot: string; player: PlayerRef; team: TeamBrief | null; line: string | null }[] }
+
+// GET /awards/watch -> the Heisman watch: the leaders on the season's stats so far; after the
+// season's end, the vote's top ten (final: true). Empty before the first game.
+interface WatchOut { season: number; final: boolean
+                     players: { rank: number; player: PlayerRef | null; team: TeamBrief | null
+                                line: string | null; games: number | null }[] }
+
+// GET /draft?year=&team=   (defaults: the latest draft; the user's school). 404 for a year with no draft
+interface Pick { overall: number; round: number; round_pick: number; player: PlayerRef
+                 team: TeamBrief | null; position: string; grade: number; declared: boolean }
+interface DraftOut {
+  year: number | null; years: number[]
+  rounds: { round: number; picks: Pick[] }[]
+  team: TeamBrief; mine: Pick[]                      // the school's picks in this draft
+  history: { year: number; count: number; first_round: number; picks: Pick[] }[]   // the school's, newest first
+  upcoming: { year: number; entrants: number; declared: number
+              top: { rank: number; player: PlayerRef; team: TeamBrief | null; grade: number; declared: boolean }[] } | null
+}                                                    // between the season's end and the draft
+
+// GET /records?scope=fbs|program&team=   (default: the user's program)
+interface RecordsOut {
+  scope: 'fbs' | 'program'; team: TeamBrief | null; since: number   // the career's first season
+  kinds: { kind: 'game' | 'season' | 'career'; label: string
+           stats: { stat: string; label: string
+                    entries: { rank: number; value: number; player: PlayerRef; team: TeamBrief | null
+                               season: number; game_id: number | null; date: string | null }[] }[] }[]
+}
+
+// GET /hall-of-fame
+interface Inductee { year: number; kind: 'player' | 'coach'; id: number | null; name: string
+                     position: string | null; team: TeamBrief | null; summary: string; score: number }
+interface HallOut { players: Inductee[]; coaches: Inductee[]; bar: number
+                    your_coach: { name: string; score: number; bar: number; summary: string; inducted: boolean } | null }
+```
+
+Also: `SchemeOut.defaults` (M6) is the two playbooks' own slider values, which a null slider plays
+at. News kinds `award`, `draft`, `record` and `hall`.
+
+## M9 coach career
+
+The user's coach has a reputation (0-100), a contract and a hot seat; in a coach career he can be
+fired, offered other jobs and move schools. Its numbers are in `data/config/coach.yaml`; the code is
+`career/coach.py` and `api/coach.py`. The coach's state is the `coach` row of `game_meta` (no new
+tables).
+
+### How it plays
+
+- **Start:** a coach career starts at reputation 35 on a 4-year contract; a classic one at 40 + 0.4 ×
+  the school's prestige, on 5 years. His salary is the head coach's range for the school's
+  prestige.
+- **Reputation** moves once a season, at the season's end (at most 15 either way): + or − 2 a win
+  above or below the athletic director's expected wins (M8's finance row), + 4 a conference title,
+  + 4 a playoff place and + 2 a playoff win, + 8 a national title, + 0.5 a bowl and + 1.5 more for
+  winning it, ± 2 a star of the next class's average above or below 3. At the rollover, + 1.5 a
+  point his returning players grew above the league's average; − 8 when fired.
+- **Hot seat** (0-100, shown on Home and the Coach page): 25 + 12 a win the projected record
+  (wins so far, then the expected rate) falls short of expected wins + 6 a win last season fell
+  short − 0.4 a reputation point above 50, cooler in his first season at a school (− 15). Labels: Secure, Warm (35), Hot (60), On the brink (80).
+- **Firing:** at the coaching carousel (the day after the regular season), when firing is on (a coach
+  career, or a classic one with **Allow firing** in Settings) and the hot seat is 60 or more, the AD
+  fires him with a chance rising from 0 at 60 to certain at 100. The school pays the buyout (60% of the salary
+  left), posted to its ledger as `buyout`; the news says so; his job joins the carousel's openings.
+  Out of work, he can follow the season but change nothing (the write routes answer 409 "you're not
+  coaching a team"), and Continue still plays on.
+- **Offers** (coach careers only): at the carousel, the head-coach openings whose prestige is at most
+  his reputation + 12 (and, while employed, at least 5 above his school's) may offer him the job:
+  each with a 70% chance, at most 3. Those schools wait for his answer until the day before the
+  early signing period, when offers left expire. Declined or expired jobs go to AI coaches.
+  Continue stops when he is fired or has offers.
+- **Accepting** moves the career: the career's team, school and abbreviation change, his staff row
+  moves, and his first season there is the next one. His old school's commits decommit with a 50%
+  chance each; his old job goes to an AI coach; the assistants stay with their schools (M6).
+- **The rollover:** a year comes off the contract; a coach with a year left and reputation 55 or more
+  gets 3 more.
+- **Retiring** (out of work only) ends the career: Continue then answers 409.
+
+### API
+
+```ts
+// GET  /coach                          -> CoachOut
+// POST /coach/offers/{team}/accept     -> CoachOut   (409 with no open offer from that team)
+// POST /coach/offers/{team}/decline    -> CoachOut
+// POST /coach/retire                   -> CoachOut   (409 unless out of work)
+// POST /coach/test {expected_wins?, reputation?} -> CoachOut  (only with CFBCOACH_TEST_HOOKS=1, else 404)
+interface HotSeat { value: number; label: string; expected_wins: number; goal: string | null
+                    wins: number; losses: number; projected_wins: number; firing: boolean }
+interface CoachOut {
+  name: string; mode: 'classic' | 'coach'; status: 'employed' | 'unemployed' | 'retired'
+  team: string | null; school: string | null; reputation: number
+  contract: { years: number; salary: number; buyout: number } | null   // cents
+  hot_seat: HotSeat | null; firing: boolean
+  offers: { team: string; school: string; prestige: number; salary: number; years: number
+            expires: string; status: string }[]                       // the open ones
+  history: { season: number; team: string; school: string; wins: number; losses: number
+             conf_wins: number; conf_losses: number; expected_wins: number | null
+             conference_champion: boolean; bowl: string | null; bowl_result: string | null
+             cfp_seed: number | null; cfp_result: string | null; ap_rank: number | null
+             reputation: number; outcome: 'coached' | 'fired' | 'left'; note: string | null }[]  // newest first
+  summary: { seasons: number; wins: number; losses: number; conference_titles: number; bowls: number
+             bowl_wins: number; playoffs: number; national_titles: number; schools: string[]; fired: number }
+}
+// DashboardOut.coach: { status; reputation; hot_seat: HotSeat | null; offers: number }
+// GET /settings -> {cfp_format, allow_firing, mode}; PUT /settings {cfp_format, allow_firing?}
+```
+
+### Pages
+
+- **Coach** (`/coach`): reputation, contract and buyout, the hot seat, open offers, and every season
+  coached with the career's totals.
+- **Offers sheet:** comes up on any page when offers arrive: accept or decline each, or decide later
+  (they stay on the Coach page until they expire).
+- **Fired sheet:** what happened and the reputation left; look for a job (the Coach page) or retire.
+- **Home:** the hot seat card; **Settings:** Allow firing (classic careers).
+
+### A long career
+
+The rollover keeps a long career's save small: game reports and news for the last two seasons
+only; the ledger before the finished season as one line a team, kind and season; players' pay and
+portal offers for the finished season on; and, for classes already enrolled, the recruits but not
+their interest, offers, visits and events. `cfbcoach sim-season
+--seasons N` (N > 1) writes `data/reports/health-<N>.md`: per season the scoring, FBS against FCS, the
+mean team rating and prestige by tier, the champion, transfers and recruits by prestige third, the
+programs in the red, the time and the save's size (`--keep PATH` leaves the finished save there).

@@ -99,10 +99,16 @@ def test_a_career_from_start_to_week_two(api: TestClient) -> None:
 
 def test_settings(api: TestClient) -> None:
     _new(api)
-    assert api.get("/api/settings").json() == {"cfp_format": "auto"}
-    assert api.put("/api/settings", json={"cfp_format": "12"}).json() == {"cfp_format": "12"}
-    assert api.get("/api/settings").json() == {"cfp_format": "12"}
-    assert api.get("/api/career").json()["meta"]["career"]["settings"] == {"cfp_format": "12"}
+    classic = {"allow_firing": False, "mode": "classic"}
+    assert api.get("/api/settings").json() == {"cfp_format": "auto", **classic}
+    assert api.put("/api/settings", json={"cfp_format": "12"}).json() == {"cfp_format": "12",
+                                                                         **classic}
+    assert api.get("/api/settings").json() == {"cfp_format": "12", **classic}
+    assert api.get("/api/career").json()["meta"]["career"]["settings"] == {
+        "cfp_format": "12", "allow_firing": False}
+    fire = api.put("/api/settings", json={"cfp_format": "12", "allow_firing": True}).json()
+    assert fire["allow_firing"] is True
+    assert api.put("/api/settings", json={"cfp_format": "auto"}).json()["allow_firing"] is True
     assert api.put("/api/settings", json={"cfp_format": "16"}).status_code == 422
 
 

@@ -48,7 +48,21 @@ def read_scheme(conn: Connection, meta: CareerMeta, user: TeamRow,
                     "defense": {k: round(v, 2) for k, v in sorted(defense_fit.items())}},
             "coordinators": {"offense": coordinator("OC", "offense"),
                              "defense": coordinator("DC", "defense")},
-            "catalog": catalog()}
+            "catalog": catalog(),
+            "defaults": plan_defaults(row.offense, row.defense)}
+
+
+def plan_defaults(offense: str, defense: str) -> dict[str, int]:
+    """The two playbooks' own slider values (what a null slider plays at)."""
+    from cfbcoach.engine.config import load_football
+
+    fb = load_football()
+    out: dict[str, int] = {}
+    if offense in fb.offense_books:
+        out.update(fb.offense_books[offense].plan.model_dump())
+    if defense in fb.defense_books:
+        out.update(fb.defense_books[defense].plan.model_dump())
+    return {k: int(v) for k, v in out.items() if k in PLAN_FIELDS}
 
 
 def set_scheme(conn: Connection, team_id: int, *, offense: str | None, defense: str | None,

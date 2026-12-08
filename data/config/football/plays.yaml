@@ -58,6 +58,25 @@ plays:
      backs: 1, families: [shotgun, pistol], read: [E2, S], blockers: [RT, Y],
      defenders: [[E2], [S, W, NB], [C2, SS]], cutback: 0.3}
 
+  # --- The option offense and the pistol ----------------------------------------------------
+  - {key: triple-option, name: Triple Option, tag: RUN, kind: run, scheme: triple_option,
+     carrier: RB, backs: 2, families: [under_center, pistol], read: [E1, E2], pitch: SLOT,
+     pitch_read: [S, SS, W], blockers: [LG, C, RG, RT], defenders: [[M], [S, W, SS], [C2, FS]],
+     cutback: 0.4, beats: {man: 0.2, blitz: 0.2}}
+  - {key: midline, name: Midline Option, tag: RUN, kind: run, scheme: midline, carrier: RB,
+     backs: 1, families: [under_center, pistol, shotgun], read: [T1, T3, T2],
+     blockers: [LG, C, RG], defenders: [[T2, T3], [M], [W, S]], cutback: 0.3,
+     beats: {box: -0.1, two_high: 0.2}}
+  - {key: fb-dive, name: B-Back Dive, tag: RUN, kind: run, scheme: dive, carrier: RB, backs: 1,
+     families: [under_center, pistol], blockers: [LG, C, RG, RT], defenders: [[T1, T3], [T2, T3], [M, W]],
+     cutback: 0.2}
+  - {key: load-option, name: Load Option, tag: RUN, kind: run, scheme: option, carrier: QB,
+     backs: 2, families: [under_center, pistol], read: [E2, S], blockers: [RT, Y, SLOT],
+     defenders: [[E2], [S, W, NB], [C2, SS]], cutback: 0.3}
+  - {key: power-read, name: Power Read, tag: RUN, kind: run, scheme: power, carrier: RB, backs: 1,
+     families: [shotgun, pistol], read: [E2, E1], blockers: [LG, C, RG, RT, Y],
+     defenders: [[E2], [T2, T1], [M, W], [S, W, SS]], cutback: 0.3, beats: {two_high: 0.2}}
+
   # --- Run-pass options: a run unless the conflict defender (`read`) plays the run --------
   - {key: rpo-bubble, name: RPO Bubble, tag: RPO, kind: rpo, scheme: inside_zone, carrier: RB,
      backs: 1, families: [shotgun, pistol], read: [NB, S, SS], blockers: [LG, C, RG, Y],
@@ -111,6 +130,31 @@ plays:
   - {key: slants, name: Slants, tag: PASS, kind: pass, concept: slants, drop: quick, protect: 5,
      reads: [[X, slant, short_in, 7], [Z, slant, short_in, 7], [SLOT, flat, short_out, 3]],
      beats: {man: 0.5, blitz: 0.5}}
+
+  # --- West Coast timing ----------------------------------------------------------------------
+  - {key: slant-flat, name: Slant Flat, tag: PASS, kind: pass, concept: slant_flat, drop: quick,
+     protect: 6, reads: [[Z, slant, short_in, 7], [SLOT, flat, short_out, 3], [X, slant, short_in, 7]],
+     beats: {blitz: 0.3, single_high: 0.2}}
+  - {key: drive, name: Drive, tag: PASS, kind: pass, concept: drive, drop: dropback, protect: 6,
+     reads: [[Y, drag, short_in, 5], [Z, dig, mid_in, 12], [RB, check, short_out, 3]],
+     beats: {man: 0.3}}
+  - {key: spacing, name: Spacing, tag: PASS, kind: pass, concept: spacing, drop: quick, protect: 6,
+     reads: [[SLOT, hitch, short_in, 5], [Y, sit, short_in, 5], [RB, flat, short_out, 2]],
+     beats: {two_high: 0.3}}
+  - {key: texas, name: Texas, tag: PASS, kind: pass, concept: texas, drop: dropback, protect: 6,
+     reads: [[RB, angle, short_in, 5], [Y, seam, deep_mid, 18], [X, curl, mid_out, 11]],
+     beats: {man: 0.4, blitz: -0.2}}
+
+  # --- Run and shoot: choice routes, the receivers reading the coverage with the quarterback --
+  - {key: choice, name: Choice, tag: PASS, kind: pass, concept: choice, drop: quick, protect: 6,
+     reads: [[SLOT, choice, short_in, 7], [Y, choice, mid_in, 9], [X, go, deep_out, 24]],
+     beats: {man: 0.3, two_high: 0.2}}
+  - {key: ras-go, name: Go, tag: PASS, kind: pass, concept: go_choice, drop: dropback, protect: 6,
+     reads: [[X, go, deep_out, 26], [SLOT, choice, mid_in, 10], [Z, go, deep_out, 26]],
+     beats: {single_high: 0.4}}
+  - {key: switch, name: Switch, tag: PASS, kind: pass, concept: switch, drop: dropback, protect: 6,
+     reads: [[SLOT, wheel, deep_out, 22], [Z, choice, short_in, 7], [Y, seam, deep_mid, 18]],
+     beats: {man: 0.4, blitz: 0.1}}
 
   # --- Play action --------------------------------------------------------------------------
   - {key: pa-boot, name: PA Boot, tag: PA, kind: pass, concept: boot, drop: boot, protect: 6,

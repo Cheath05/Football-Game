@@ -2,10 +2,12 @@ import { Alert, Card, Skeleton, Stack, Text, Title } from '@mantine/core'
 import { useState } from 'react'
 
 import { errorText } from '../api/client'
+import { type CoachSettings, useSetAllowFiring } from '../api/coach'
 import { useSaveSettings, useSettings } from '../api/hooks'
 import type { CfpFormat } from '../api/types'
 import QueryProblem from '../components/QueryProblem'
 import Segmented from '../components/Segmented'
+import Toggle from '../components/Toggle'
 import { usePageHeader } from '../lib/pageHeader'
 
 const FORMATS: { value: CfpFormat; label: string; about: string }[] = [
@@ -14,7 +16,8 @@ const FORMATS: { value: CfpFormat; label: string; about: string }[] = [
   { value: '24', label: '24 teams', about: 'Twenty-four teams every season: the top eight seeds get a bye.' },
 ]
 
-// The career's settings: for now, the College Football Playoff's size.
+// The career's settings: the College Football Playoff's size, and (a classic career) whether the
+// athletic director can fire the coach (M9).
 export default function SettingsPage() {
   usePageHeader('Settings')
   const settings = useSettings()
@@ -61,6 +64,42 @@ export default function SettingsPage() {
           )}
         </Stack>
       </Card>
+      {settings.data && <Firing settings={settings.data as CoachSettings} />}
     </Stack>
+  )
+}
+
+/** Job security: a coach career always has it; a classic one chooses. */
+function Firing({ settings }: { settings: CoachSettings }) {
+  const save = useSetAllowFiring()
+  const on = (save.isPending ? save.variables?.allow_firing : undefined) ?? settings.allow_firing
+  return (
+    <Card withBorder padding="lg">
+      <Stack gap="sm">
+        <div>
+          <Title order={3}>Job security</Title>
+          <Text size="sm" c="dimmed">
+            The athletic director sets a goal each season; fall well short and the hot seat on Home heats up.
+          </Text>
+        </div>
+        {settings.mode === 'coach' ? (
+          <Text size="sm" c="dark.1">
+            In a coach career he can always fire you after a bad season.
+          </Text>
+        ) : (
+          <Toggle
+            label="Allow firing"
+            description="Let the athletic director fire you after a bad season, as in a coach career."
+            checked={on}
+            onChange={(allow_firing) => save.mutate({ cfp_format: settings.cfp_format, allow_firing })}
+          />
+        )}
+        {save.error && (
+          <Alert color="red" variant="light">
+            {errorText(save.error)}
+          </Alert>
+        )}
+      </Stack>
+    </Card>
   )
 }

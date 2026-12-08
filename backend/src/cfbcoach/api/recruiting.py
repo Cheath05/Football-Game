@@ -68,6 +68,14 @@ class Hours(BaseModel):
     planned: float
 
 
+class Contact(BaseModel):
+    call_hours: float  # each, from the week's hours
+    text_hours: float
+    visit_hours: float
+    max_calls: int  # a prospect a week
+    max_texts: int
+
+
 class Scouting(BaseModel):
     left: int
     cost: int
@@ -106,6 +114,7 @@ class RecruitingOut(BaseModel):
     period: Literal["open", "early-signing", "early-signed", "closed"]
     auto: bool
     hours: Hours
+    contact: Contact
     scouting: Scouting
     offers: OfferCount
     board: Count
@@ -189,6 +198,7 @@ class ProspectOut(ProspectBrief):
     scouted: Scouted
     interest: float | None
     on_board: bool
+    offered: bool  # an open offer from the user
     plan: Plan | None
     appeal: float | None
     factors: dict[str, float] | None

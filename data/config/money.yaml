@@ -15,6 +15,11 @@
 #            Football's share is taken as the tier's figure below.
 #   [portal] On3/247Sports portal trackers: about 3,000 FBS scholarship players entered across
 #            the 2024-25 windows, roughly 12-15% of FBS rosters.
+#   [cafi]   Knight Commission, College Athletics Financial Information database: Group of Five
+#            departments live on institutional support and student fees, which their
+#            universities raise to cover what the department loses; departments report
+#            balanced books. How much of a deficit is covered a year (deficit_cover) is an
+#            assumption.
 #   Everything else is a tuning assumption, made to keep programs' books plausible.
 
 revenue_share:
@@ -73,6 +78,7 @@ revenue:
     stadium_level: 0.01     # fill per stadium facility level above 5
   donors: {base: 100000000, per_prestige: 25000000, win_pct: 0.5}   # a year; win_pct x (last season's wins% - 0.5) share
   support: {P4: 0, G6: 1200000000, IND: 0}   # institutional support a year, by tier (no operations share)
+  deficit_cover: 0.75        # at the rollover, the university covers this share of a negative reserve [cafi]
   cfp_per_round: 400000000   # every playoff game a team plays [cfp]
   bowl: 150000000            # a bowl appearance outside the playoff [bowls]
   opening_reserve_per_prestige: 20000000   # a new career's reserves

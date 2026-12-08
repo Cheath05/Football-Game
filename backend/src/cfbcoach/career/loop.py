@@ -30,8 +30,23 @@ from typing import Any, Literal
 
 from sqlalchemy import Connection, and_, func, select
 
+from cfbcoach.career.coach import (
+    employed,
+    evaluate,
+    expire_offers,
+    make_offers,
+    open_offers,
+    read_coach,
+    season_end_coach,
+)
 from cfbcoach.career.depth import stored_depths
-from cfbcoach.career.meta import CareerMeta, calendar_format_season, read_career, write_career
+from cfbcoach.career.meta import (
+    CareerError,
+    CareerMeta,
+    calendar_format_season,
+    read_career,
+    write_career,
+)
 from cfbcoach.career.new import ensure_management, ensure_money
 from cfbcoach.career.news import (
     FinishedGame,
@@ -81,8 +96,8 @@ from cfbcoach.season.results import GameResult
 AdvanceTo = Literal["week", "next_event", "user_game", "regular_season_end", "postseason_end",
                     "season_end", "next_season"]
 # Events on the same day run in this order, setting up before playing.
-_ORDER = {"fcs": 0, "titles": 1, "selection": 2, "carousel": 3, "portal": 3, "round": 4,
-          "games": 5, "end": 9}
+_ORDER = {"fcs": 0, "titles": 1, "selection": 2, "carousel": 3, "offers": 3, "portal": 3,
+          "round": 4, "games": 5, "end": 9}
 
 
 @dataclass(frozen=True)
@@ -114,6 +129,9 @@ def advance(conn: Connection, to: AdvanceTo, *, sim: Simulator | None = None,
     ``next_event`` stop there). ``conn`` must not be inside a transaction: every event is
     committed as it finishes."""
     meta = read_career(conn)
+    coached = read_coach(conn)
+    if coached is not None and coached.status == "retired":
+        raise CareerError("this career is over: the coach has retired")
     simulator = sim or default_sim()
     if ensure_management(conn, meta, simulator) | ensure_money(conn, meta):  # saved before M6/M8
         conn.commit()
@@ -182,6 +200,7 @@ def advance(conn: Connection, to: AdvanceTo, *, sim: Simulator | None = None,
             break
         recruiting_hooks.before_event(conn, meta, day, desk.headlines)  # M7: recruiting weeks
         mine: list[int] = []
+        stop = False
         if kind == "games":
             mine = play_day(conn, meta, day, simulator, teams, calendar, desk, state)
             user_games.extend(mine)
@@ -195,8 +214,9 @@ def advance(conn: Connection, to: AdvanceTo, *, sim: Simulator | None = None,
             title_setup(conn, meta, teams, state, calendar, desk)
         elif kind == "selection":
             cfp_selection(conn, meta, teams, state, calendar, desk)
-        elif kind in ("carousel", "portal", "round"):
-            offseason_step(conn, meta, simulator, teams, state, calendar, desk, kind, day)
+        elif kind in ("carousel", "offers", "portal", "round"):
+            stop = offseason_step(conn, meta, simulator, teams, state, calendar, desk, kind, day)
+            meta = read_career(conn)
         else:
             results = season_results(conn, meta.season, teams)
             weekly_polls(conn, seed=meta.seed, season=meta.season,
@@ -204,6 +224,7 @@ def advance(conn: Connection, to: AdvanceTo, *, sim: Simulator | None = None,
                          calendar=calendar, committee=False)
             season_end(conn, meta, teams, state, desk)
             post_payouts(conn, meta.season, day)
+            season_end_coach(conn, meta, teams)
         post_months(conn, meta.season, day)
         meta = _moved_on(conn, meta, teams, state, calendar, day)
         write_state(conn, state)
@@ -211,7 +232,7 @@ def advance(conn: Connection, to: AdvanceTo, *, sim: Simulator | None = None,
         conn.commit()
         if kind == "games" and on_week is not None:
             on_week(calendar.week_number(day))
-        if (kind == "end"
+        if (kind == "end" or stop
                 or (to == "next_event" and kind == "games")
                 or (to == "user_game" and mine)):
             break
@@ -273,7 +294,7 @@ def play_day(conn: Connection, meta: CareerMeta, day: date, sim: Simulator, team
     user = teams.by_key[meta.team]
     user_plays = any(user.id in (r.home_id, r.away_id) for r in rows)
     focus = load_management().practice.options[focus_of(conn, user.id)]
-    if user_plays:
+    if user_plays and employed(conn):
         practice_week(conn, meta, user, day.isoformat(), desk)
     out = injured(conn)
     schemes, plans = {}, {}
@@ -404,11 +425,14 @@ def record_of(results: Sequence[GameResult], team: str) -> str:
 
 def pending_steps(meta: CareerMeta, state: PostseasonState,
                   calendar: SeasonCalendar) -> list[tuple[date, str]]:
-    """The carousel (the day after selection day), the portal's opening and its rounds, as far
-    as they haven't happened."""
+    """The carousel with the AD's verdict and the user's job offers (the day after the regular
+    season), the offers' end (the day before the early signing period), the portal's opening and
+    its rounds, as far as they haven't happened."""
     out: list[tuple[date, str]] = []
     if not state.extra.get("carousel"):
-        out.append((cfp_selection_date(meta) + timedelta(days=1), "carousel"))
+        out.append((title_setup_date(calendar), "carousel"))
+    elif not state.extra.get("offers"):
+        out.append((calendar.early_signing.start - timedelta(days=1), "offers"))
     if not state.extra.get("portal"):
         out.append((calendar.portal.start, "portal"))
     done = int(state.extra.get("rounds", 0))
@@ -419,7 +443,9 @@ def pending_steps(meta: CareerMeta, state: PostseasonState,
 
 def offseason_step(conn: Connection, meta: CareerMeta, sim: Simulator, teams: Teams,
                    state: PostseasonState, calendar: SeasonCalendar, desk: NewsDesk, kind: str,
-                   day: date) -> None:
+                   day: date) -> bool:
+    """One of the offseason's steps. True when the user has something to decide (he was fired,
+    or has job offers), so the advance stops there."""
     if kind == "carousel":
         records: dict[int, tuple[int, int]] = {}
         for res in season_results(conn, meta.season, teams):
@@ -428,10 +454,20 @@ def offseason_step(conn: Connection, meta: CareerMeta, sim: Simulator, teams: Te
                 won = res.winner == side
                 records[teams.by_key[side].id] = (w + won, l_ + (not won))
         stamp = meta.model_copy(update={"game_date": day.isoformat()})
+        fired = evaluate(conn, stamp, teams, desk, day)
         books = book_lists(sim.playbook_scores(conn, [meta.team], season=meta.season))
-        changed = carousel(conn, stamp, meta.season, teams, books, desk, records)
+        expires = calendar.early_signing.start - timedelta(days=1)
+        changed = carousel(conn, stamp, meta.season, teams, books, desk, records,
+                           user_employed=employed(conn),
+                           hold=lambda jobs: make_offers(conn, stamp, teams, jobs, desk, day,
+                                                         expires))
         choose_schemes(conn, sim, sorted(changed), season=meta.season)
         state.extra["carousel"] = True
+        return fired or bool(open_offers(read_coach(conn)))
+    elif kind == "offers":
+        expire_offers(conn, meta.model_copy(update={"game_date": day.isoformat()}), teams, desk,
+                      sim)
+        state.extra["offers"] = True
     elif kind == "portal":
         if not state.extra.get("carousel"):
             offseason_step(conn, meta, sim, teams, state, calendar, desk, "carousel", day)
@@ -443,6 +479,7 @@ def offseason_step(conn: Connection, meta: CareerMeta, sim: Simulator, teams: Te
         bid_round(conn, meta, teams, day)
         decide_round(conn, meta, teams, day, last=last, desk=desk)
         state.extra["rounds"] = done + 1
+    return False
 
 
 def offseason(conn: Connection, meta: CareerMeta, sim: Simulator, desk: NewsDesk,
@@ -459,13 +496,13 @@ def offseason(conn: Connection, meta: CareerMeta, sim: Simulator, desk: NewsDesk
             break
         day, kind = min(steps)
         day = max(day, date.fromisoformat(meta.game_date))
-        offseason_step(conn, meta, sim, teams, state, calendar, desk, kind, day)
+        stop = offseason_step(conn, meta, sim, teams, state, calendar, desk, kind, day)
         post_months(conn, meta.season, day)
-        meta = meta.model_copy(update={"game_date": day.isoformat()})
+        meta = read_career(conn).model_copy(update={"game_date": day.isoformat()})
         write_state(conn, state)
         write_career(conn, meta)
         conn.commit()
         ran = True
-        if to in ("week", "next_event"):
+        if to in ("week", "next_event") or (stop and to != "next_season"):
             break
     return ran

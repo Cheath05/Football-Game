@@ -2,12 +2,12 @@ import { Button, Card, Container, Stack, Text, Title } from '@mantine/core'
 import { useNavigate } from '@tanstack/react-router'
 
 import { useGame } from '../api/hooks'
-import { NAV, type NavPath } from '../nav'
+import { NAV, type NavEntry, type NavPath } from '../nav'
 
 /** A career page that arrives in a later milestone: which milestone, and what it brings. */
 export default function ComingSoonPage({ to }: { to: NavPath }) {
   const game = useGame()
-  const item = NAV.find((n) => n.to === to)
+  const item: NavEntry | undefined = NAV.find((n) => n.to === to) // every page may have arrived
   const milestone = game.data?.roadmap.find((m) => m.id === item?.milestone)
 
   return (

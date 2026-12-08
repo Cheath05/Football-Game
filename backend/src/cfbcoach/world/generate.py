@@ -249,20 +249,34 @@ def shift_to(model: OverallModel, position: str, base: Sequence[float],
         return model.overall(position, ratings)
 
     low, high = -100.0, 100.0
-    if rate(at(high)) < target:
-        return tuple(at(high))
-    if rate(at(low)) > target:
-        return tuple(at(low))
-    while high - low > 1e-7:  # the smallest shift that reaches the target
+    upper, lower = at(high), at(low)
+    if rate(upper) < target:
+        return tuple(upper)
+    if rate(lower) > target:
+        return tuple(lower)
+    def one_step(upper: list[int], lower: list[int]) -> bool:
+        """Whether every rating that differs between the ends rises by one, at the same shift."""
+        steps = set()
+        for i in movable:
+            if upper[i] != lower[i]:
+                if upper[i] - lower[i] > 1:
+                    return False
+                steps.add(lower[i] + 0.5 - base[i])
+        return len(steps) <= 1
+
+    # The smallest shift that reaches the target. Each rating only rises with the shift, so once
+    # the ends differ by a single step, nothing else changes between them and narrowing further
+    # would end with the same two sets of ratings.
+    while high - low > 1e-7 and not one_step(upper, lower):
         mid = (low + high) / 2
-        if rate(at(mid)) >= target:
-            high = mid
+        ratings = at(mid)
+        if rate(ratings) >= target:
+            high, upper = mid, ratings
         else:
-            low = mid
-    upper = at(high)
+            low, lower = mid, ratings
     if rate(upper) == target:
         return tuple(upper)
-    ratings = at(low)  # below the target: step the ratings that differ up one at a time
+    ratings = lower  # below the target: step the ratings that differ up one at a time
     for i in movable:
         while ratings[i] < upper[i]:
             ratings[i] += 1

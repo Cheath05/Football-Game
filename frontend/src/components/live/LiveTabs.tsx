@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 
-import type { Drive, LiveTeam, Play, Side } from '../../api/types'
+import type { Drive, LiveTeam, PlanKey, Play, Side } from '../../api/types'
 import type { LogEntry } from '../../lib/live/director'
 import { callText, driveSummary, periodName, situation, sortedTags, tagLabel, tagTone } from '../../lib/gameReport'
 import Segmented from '../Segmented'
@@ -55,12 +55,14 @@ const ROWS: [string, (s: Live) => string][] = [
 
 /** Under the field: the box score so far, the play log (newest first, highlights marked) and the
  * drives; in the user's career game, the depth chart and game plan too (read-only). */
-export default function LiveTabs({ home, away, log, drives, manage = false }: {
+export default function LiveTabs({ home, away, log, drives, manage = false, plan = null, onPlan }: {
   home: LiveTeam
   away: LiveTeam
   log: LogEntry[]
   drives: Drive[]
-  manage?: boolean // the user's own career game: its depth chart and game plan too (M6)
+  manage?: boolean // the user's own career game: its depth chart too (M6)
+  plan?: Partial<Record<PlanKey, number>> | null // the user's game plan, when he coaches a side
+  onPlan?: (key: PlanKey, value: number) => void
 }) {
   const [tab, setTab] = useState<Tab>('plays')
   const stats = useMemo(() => liveStats(log), [log])
@@ -75,19 +77,15 @@ export default function LiveTabs({ home, away, log, drives, manage = false }: {
             { value: 'box', label: 'Box' },
             { value: 'plays', label: 'Plays' },
             { value: 'drives', label: 'Drives' },
-            ...(manage
-              ? [
-                  { value: 'depth' as Tab, label: 'Depth' },
-                  { value: 'plan' as Tab, label: 'Plan' },
-                ]
-              : []),
+            ...(manage ? [{ value: 'depth' as Tab, label: 'Depth' }] : []),
+            ...(plan && onPlan ? [{ value: 'plan' as Tab, label: 'Plan' }] : []),
           ]}
           value={tab}
           onChange={setTab}
         />
       </div>
       {manage && tab === 'depth' && <LiveDepth />}
-      {manage && tab === 'plan' && <LivePlan />}
+      {plan && onPlan && tab === 'plan' && <LivePlan plan={plan} onChange={onPlan} />}
       {tab === 'box' && (
         <div className="cc-box">
           <table className="cc-box-table">

@@ -52,9 +52,19 @@ the career loop.
     pre: number[]          // 44 numbers: x0,y0 … x21,y21 at the snap (the formation)
     frames: number[][]     // each [t, bx, by, bh, carrier, x0, y0, … x21, y21]; t in seconds from the snap
                            // bh = ball height (yards), carrier = player index or -1 while the ball is in the air
-    events: { t: number; kind: string; text?: string }[]  // snap, handoff, throw, catch, contact, tackle, td, whistle ...
+    events: { t: number; kind: string; text?: string; who?: number }[]  // snap, handoff, pitch, throw, catch, contact, tackle, td, whistle ...
   }
   ```
+
+  `who` (0–21, an index into `ids`) names the player an event is about: `sack` (the rusher who got
+  there), `broken_tackle` (the defender who missed; text "missed tackle"), `big_hit` (the tackler on a
+  stop for no gain or a loss, a forced fumble, or a receiver hit as he catches it), `interception` (the
+  defender), `td` (the scorer). The viewer's game feel hangs off these events (Viewer, "Big moments").
+- **Kicks:** the return team falls back from the kick into its return (a kickoff's wall of five, three
+  and two in front of the returner; a punt's line holding up the rush, the jammers on the gunners, the
+  rest in a wall), each blocker picking up the cover man on his side as he arrives; the coverage
+  sprints from the kick; the returner settles under the ball and catches it. A field goal or try that
+  clears the end line carries on past the posts before it drops.
 
 - **The engine's Play carries what the choreographer needs.** That means the call, the ids, the
   yards, the result, and, for passes, the target, depth, time to throw and pressure.
@@ -117,6 +127,11 @@ the career loop.
   - **Crunch time** (the last 3:00 of the 4th quarter or overtime in a one-score game) switches to full.
   - **Calls still count:** a snap the user has to call always stops the skipping and sends `decision`.
 - **`scores`:** like highlights, but only scoring plays are animated.
+- **The user's own calls are always shown:** a snap the user called (`offense`, `defense`, or a
+  4th-down, try or kickoff choice) is animated in every mode.
+- **Who calls at the start:** an exhibition with a side starts with the user calling the offense and the
+  AI the defense; a career game starts with the AI calling both. The viewer shows "You call: Offense /
+  Defense" beside the controls; the "ask me" switches fold away under it.
 
 ## Viewer (`/live/$id`)
 
@@ -126,6 +141,19 @@ the career loop.
   - The camera follows the ball. Players are dots in team colours with jersey numbers; the ball is drawn
     with its height (a shadow).
   - Yard lines and numbers, hashes, end zones in team colours, and a line of scrimmage and first-down line.
+  - Goalposts on both end lines: 18 ft 6 in between the uprights, a crossbar and uprights drawn
+    leaning away from the field with a shadow, so a kick reads as through or wide from above.
+  - The ball is a college ball (brown, a white stripe near each end, white laces). Thrown, it points
+    along its flight and spirals (the laces roll round); kicked, it tumbles end over end; carried, it
+    points the way the carrier runs.
+- **Big moments** (`lib/live/fx.ts`, presentation only): `sack` ("SACK!"), `broken_tackle` ("BROKE A
+  TACKLE"), `big_hit` ("BIG HIT"), `interception` ("PICKED OFF"), `td` ("TOUCHDOWN"), `good` and
+  `blocked` get a text pop in the team's colours. The hits also get a burst at the spot, a short camera
+  shake sized by the closing speed, and a slow-motion beat (0.25 s before to 0.3 s after, at 0.35×). A
+  tackler who makes a sack or big hit dives; the man who misses a tackle goes down and the carrier
+  bursts away with speed lines. With `prefers-reduced-motion` there's no shake, slow motion or
+  growing burst. In the iOS app a light tap plays through the `haptic` script-message handler
+  (`window.webkit.messageHandlers.haptic.postMessage('light' | 'medium' | 'heavy')`).
 - **Pacing** (divided by the speed 1/2/4/8×):
   - huddle 2.0 s (0.6 s with no huddle);
   - set 1.0 s;
@@ -136,6 +164,8 @@ the career loop.
 - **Scorebug:** abbr and score for both teams, the period and clock, down & distance, ball on, and
   timeout pips. The possession arrow uses team colours.
 - **Controls:** pause/resume, speed, mode, timeout (the user's team), "Finish game", "Watch highlights".
+  Under them, "You call: Offense / Defense" (pressed when the user calls it), then "When the AI calls:
+  ask me…" with the 4th-down and try switches.
 - **Play-call sheet** (a bottom sheet on the phone), when `decision.need` has something:
   - Offense: "OC suggests" with the top-3 picks, then the playbook by formation, with RUN / PASS / RPO /
     PA / SCREEN / SHOT chips.

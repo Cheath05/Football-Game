@@ -1,3 +1,5 @@
 {
-  "cfp_format": "auto"
+  "cfp_format": "auto",
+  "allow_firing": false,
+  "mode": "classic"
 }

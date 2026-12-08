@@ -92,15 +92,23 @@ def conference_factor(cfg: InterestDef, average_prestige: float) -> float:
     return _unit(average_prestige, cfg.conference.low, cfg.conference.high)
 
 
-def facilities_factor(cfg: InterestDef, capacity: int | None, prestige: float) -> float:
-    """A placeholder until M8: the stadium's size and the program's prestige."""
+def facilities_factor(cfg: InterestDef, capacity: int | None, prestige: float,
+                      level: float | None = None) -> float:
+    """The program's facilities (M8: their mean level, 1-10); without them, the stadium's size
+    and the program's prestige."""
+    if level is not None:
+        return _unit(level, 1.0, 10.0)
     f = cfg.facilities
     size = _unit(float(capacity or f.capacity[0]), *map(float, f.capacity))
     return f.prestige_share * prestige / 100 + (1 - f.prestige_share) * size
 
 
-def nil_factor(cfg: InterestDef, tier: str, prestige: float) -> float:
-    """A placeholder until M8 (the collective): prestige, scaled by the conference tier."""
+def nil_factor(cfg: InterestDef, tier: str, prestige: float,
+               collective: float | None = None) -> float:
+    """The NIL collective (M8: its size against the FBS's biggest, 0-1); without one, prestige
+    scaled by the conference tier."""
+    if collective is not None:
+        return max(0.0, min(1.0, collective))
     return cfg.nil.get(tier, cfg.nil["FCS"]) * prestige / 100
 
 
@@ -121,11 +129,11 @@ def appeal(factors: Mapping[str, float], weights: Sequence[float]) -> float:
 
 
 def grow(cfg: InterestDef, interest: float, points: float, appeal_: float,
-         skill: float) -> float:
-    """A week's interest: effort ``points`` add more the more appealing the program and the
-    better its staff, slowing toward the top; with no effort it fades."""
+         skill: float, weeks: int = 1) -> float:
+    """``weeks`` of interest: effort ``points`` (all of them) add more the more appealing the
+    program and the better its staff, slowing toward the top; with no effort it fades."""
     if points <= 0:
-        return max(0.0, interest - cfg.decay)
+        return max(0.0, interest - cfg.decay * weeks)
     room = max(0.0, 1.0 - interest / cfg.saturation)
     return min(100.0, interest + points * cfg.gain * (0.5 + appeal_) * skill * room)
 

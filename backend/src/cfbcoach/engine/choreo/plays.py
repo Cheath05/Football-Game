@@ -16,7 +16,7 @@ from cfbcoach.engine.trace import Trace
 QB, LT, LG, C, RG, RT, X, Z, SLOT, Y, RB = range(11)
 D0 = 11  # the defense's first index
 VERTICAL = frozenset({"go", "fade", "seam", "post", "corner", "sluggo", "wheel"})
-SITS = frozenset({"curl", "hitch", "stick", "check", "snag"})
+SITS = frozenset({"curl", "hitch", "stick", "check", "snag", "sit"})
 OUTSIDE_RUNS = frozenset({"outside_zone", "sweep", "option"})
 
 
@@ -120,7 +120,7 @@ class Down:
                 self.react(d, 0.3)
                 arrived = dm.go_by(x + 0.6 * sign, y + 0.5 * forward, t_meet)
                 if arrived <= t_meet + 0.25:  # he got there: he misses the tackle
-                    sc.event(t_meet, "broken", "missed tackle")
+                    sc.event(t_meet, "broken_tackle", "missed tackle", who=d)
                 dm.hold(arrived + 0.5)
                 dm.then(arrived + 0.5, BALL, frac=cfg.speed.run)
                 self.scripted.add(d)
@@ -173,11 +173,13 @@ class Down:
             y = min(y, -0.6)
         return x, y
 
-    def finish(self, t: float, extra: list[tuple[str, str | None]] | None = None) -> None:
-        """The whistle at ``t`` (and everyone not scripted pursues or stands)."""
+    def finish(self, t: float, extra: list[tuple[str, str | None]] | None = None,
+               who: int = -1) -> None:
+        """The whistle at ``t`` (and everyone not scripted pursues or stands); ``who`` is the
+        player the first extra event is about."""
         sc = self.sc
-        for kind, text in extra or []:
-            sc.event(t, kind, text)
+        for n, (kind, text) in enumerate(extra or []):
+            sc.event(t, kind, text, who=who if n == 0 else -1)
         sc.event(t + 0.3, "whistle")
         sc.end = t + 0.3
 
@@ -268,13 +270,29 @@ class Down:
             qb.go_by(mx - d * 0.6, self.los - 2.6, mesh_t * 0.8)
         rb = mv[RB]
         keep = ci == QB and play.carrier == RB  # the option kept: the back carries out a fake
+        pitch = ci == play.pitch  # the triple option kept, then pitched
         if ci != QB or keep:
             rb.go_by(mx, my, mesh_t)
-        if keep:
+        if keep or pitch:
             rb.go(hole, self.los + 1.0, cfg.speed.run)
             rb.then(rb.end, STAY)
-            hole = clamp_x(self.bx - d * self.u(*cfg.run.outside))
-        if ci == QB:
+            # the zone read keeps away from the dive; the triple option keeps to the same side
+            hole = clamp_x(self.bx + (d if play.pitch >= 0 else -d) * self.u(*cfg.run.outside))
+        if pitch:
+            # the quarterback rides the dive, attacks the pitch key and pitches to the slotback
+            qb.hold(mesh_t)
+            px, py = clamp_x(self.bx + (hole - self.bx) * 0.45), self.los - 1.0
+            t_pitch = qb.go(px, py, cfg.speed.run)
+            t_got = t_pitch + 0.35
+            cm = mv[ci]
+            sx, sy = clamp_x(px + (hole - self.bx) * 0.5), self.los - 4.0
+            cm.go_by(sx, sy, t_got)
+            sc.ball.fly(t_pitch, t_got, (px, py, sc.ball.hand), (sx, sy, sc.ball.hand))
+            sc.ball.hold(t_got, ci)
+            sc.event(t_pitch, "pitch")
+            qb.then(qb.end, STAY)
+            start = t_got
+        elif ci == QB:
             qb.hold(mesh_t if play.carrier == RB else t_have)
             start = qb.end
         else:
@@ -290,7 +308,7 @@ class Down:
         cm = mv[ci]
         cm.hold(start)
         t_hole = cm.go(hole, self.los - 0.4, cfg.speed.run)
-        self.scripted.update({QB, ci} | ({RB} if keep else set()))
+        self.scripted.update({QB, ci} | ({RB} if keep or pitch else set()))
         drift = d * self.u(0.0, 3.0) * min(1.0, abs(res.yards) / 10.0)
         ex = hole + drift
         if res.oob:
@@ -314,18 +332,23 @@ class Down:
             if dd not in self.scripted:
                 mv[dd].then(0.5, BALL, frac=cfg.speed.run)
                 mv[dd].stop = 1.0 + 2.5 * self.rnd()
-        self.outcome(ci, t, end, res.td, res.safety, res.oob)
+        self.outcome(ci, t, end, res.td, res.safety, res.oob, tackler)
 
     def outcome(self, ci: int, t: float, end: tuple[float, float], td: bool, safety: bool,
-                oob: bool) -> None:
-        """The end of a carry: touchdown, safety, out of bounds or the tackle, and a fumble."""
+                oob: bool, tackler: int = -1) -> None:
+        """The end of a carry: touchdown, safety, out of bounds or the tackle, and a fumble. A
+        stop for no gain or a loss, a forced fumble or a receiver hit as he catches it is a big
+        hit (by ``tackler``)."""
         tr, sc = self.tr, self.sc
         res = tr.res
         assert res is not None
         self.flag(min(t, 1.5))
         if td:
-            self.finish(t, [("td", None)])
+            self.finish(t, [("td", None)], who=ci)
             return
+        caught = res.kind == "pass" and res.air >= 8 and res.yards - res.air <= 0.5
+        if tackler >= 0 and not oob and (res.yards <= 0 or res.fumble or caught):
+            sc.event(t, "big_hit", None, who=tackler)
         kinds: list[tuple[str, str | None]] = []
         if safety:
             kinds.append(("safety", None))
@@ -348,7 +371,7 @@ class Down:
                 if "td" in sc.tags and ri >= D0:  # scooped and scored
                     t2 = rm.go(rm.last[0], -2.0, self.cfg.speed.burst)
                     self.scripted.add(ri)
-                    self.finish(t2, [("td", None)])
+                    self.finish(t2, [("td", None)], who=ri)
                     return
                 rm.hold(got + 0.5)
                 self.scripted.add(ri)
@@ -428,6 +451,11 @@ class Down:
             pts = [(x0 - out * 1.5, y), (x0 - out * 12.0, y)]
         elif name == "slant":
             pts = [(x0, los + 1.5), (x0 - out * (D + 2.0) * 0.9, y)]
+        elif name == "choice":  # a stem, then away from the defender's leverage
+            way = -out if self.rnd() < 0.5 else out
+            pts = [(x0, los + max(1.0, D - 1.5)), (x0 + way * 3.0, y)]
+        elif name == "angle":  # out a step, then back in under the linebacker
+            pts = [(x0 + out * 2.5, los + 1.0), (x0 - out * 3.0, y)]
         elif name == "glance":
             pts = [(x0, los + 3.0), (x0 - out * 4.0, y)]
         elif name in SITS:
@@ -597,7 +625,7 @@ class Down:
             mv[cover].then(mv[cover].end, BALL, frac=cfg.speed.burst)
         self.secondary(t_catch, marks, zones, t_throw, (cx, cy))
         self.receivers_after(t_catch + 0.2, block=True)
-        self.outcome(target, t, end, res.td, False, res.oob)
+        self.outcome(target, t, end, res.td, False, res.oob, tackler)
 
     def _ball_end(self) -> tuple[float, float]:
         seg = self.sc.ball.segs[-1]
@@ -705,7 +733,7 @@ class Down:
                 t_sack = got
             m.hold(t_sack + 0.6)
             self.scripted.add(rusher)
-        sc.event(t_sack, "sack")
+        sc.event(t_sack, "sack", who=rusher)
         self.line((spot[0], spot[1] + 1.5), t_sack, False)
         self.blockers()
         self.secondary(t_sack + 0.3, align.man_marks(call), align.zone_marks(call, self.los))
@@ -750,7 +778,7 @@ class Down:
         self.blockers()
         self.secondary(t_go + 0.3, align.man_marks(call), align.zone_marks(call, self.los))
         self.receivers_after(t_go + 0.5, block=True)
-        self.outcome(QB, t, end, res.td, res.safety, res.oob)
+        self.outcome(QB, t, end, res.td, res.safety, res.oob, tackler)
 
     def interception(self, d: int, o: int, t_catch: float, cx: float, cy: float,
                      marks: dict[int, int], zones: dict[int, tuple[float, float]],
@@ -759,7 +787,7 @@ class Down:
         res = tr.res
         assert res is not None
         sc.ball.hold(t_catch, d)
-        sc.event(t_catch, "interception")
+        sc.event(t_catch, "interception", who=d)
         m = self.mv[d]
         if res.turnover_spot >= 100:  # in the end zone, downed there
             m.hold(t_catch + 0.6)

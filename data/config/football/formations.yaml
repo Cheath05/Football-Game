@@ -42,3 +42,13 @@ formations:
      roles: {X: [TE, 2], Z: [WR, 0], SLOT: [TE, 1], Y: [TE, 0], RB: [RB, 0]}}
   - {key: victory, name: Victory, personnel: "22", family: under_center, backs: 2,
      roles: {X: [TE, 1], Z: [WR, 0], SLOT: [FB, 0], Y: [TE, 0], RB: [RB, 0]}}
+  # The flexbone: the quarterback under center, the B-back (the starting back) close behind him
+  # and two A-backs (slotbacks) on the wings, two split ends. Defenses see 21 personnel.
+  - {key: flexbone, name: Flexbone, personnel: "21", family: under_center, backs: 2,
+     roles: {X: [WR, 0], Z: [WR, 1], SLOT: [RB, 1], Y: [WR, 2], RB: [RB, 0]}}
+  - {key: pistol-spread, name: Pistol Spread, personnel: "10", family: pistol, backs: 1,
+     roles: {X: [WR, 0], Z: [WR, 1], SLOT: [WR, 2], Y: [WR, 3], RB: [RB, 0]}}
+  - {key: pistol-strong, name: Pistol Strong, personnel: "21", family: pistol, backs: 2,
+     roles: {X: [WR, 0], Z: [WR, 1], SLOT: [FB, 0], Y: [TE, 0], RB: [RB, 0]}}
+  - {key: split-backs, name: Split Backs, personnel: "21", family: under_center, backs: 2,
+     roles: {X: [WR, 0], Z: [WR, 1], SLOT: [FB, 0], Y: [TE, 0], RB: [RB, 0]}}

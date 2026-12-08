@@ -24,7 +24,7 @@ from sqlalchemy import (
 
 from cfbcoach.domain.attributes import ATTRIBUTE_KEYS
 
-SCHEMA_VERSION = 6  # bump on any schema change and add a step to persistence/migrations.py
+SCHEMA_VERSION = 8  # bump on any schema change and add a step to persistence/migrations.py
 
 metadata = MetaData()
 
@@ -466,4 +466,6 @@ portal_offer = Table(
 MONEY_TABLES = (finance, ledger, facility, player_pay, portal_entry, portal_offer)
 
 # --- Recruiting (M7): defined in recruiting/tables.py on this metadata ------------------------
+# --- Honours (M9): defined in history/tables.py on this metadata -----------------------------
+import cfbcoach.history.tables  # noqa: E402, F401
 import cfbcoach.recruiting.tables  # noqa: E402, F401

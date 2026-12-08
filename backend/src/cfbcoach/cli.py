@@ -186,7 +186,7 @@ def _bench(args: argparse.Namespace) -> int:
 
 def _calibrate(args: argparse.Namespace) -> int:
     from cfbcoach.calibration.batch import load_targets, run_batch
-    from cfbcoach.calibration.report import lines, rows, write
+    from cfbcoach.calibration.report import lines, playbook_lines, rows, write, write_playbooks
 
     path = _world(args)
     if path is None:
@@ -198,9 +198,16 @@ def _calibrate(args: argparse.Namespace) -> int:
         if done % 100 == 0 or done == total:
             print(f"  {done}/{total} games", flush=True)
 
+    if args.by_playbook:
+        # every playbook in turn, so each gets the same sample; the league bands need the AI's
+        batch = run_batch(path, args.games, args.seed, 0, progress=progress, rotate=True)
+        print("\n".join(playbook_lines(batch)))
+        print(f"wrote {write_playbooks(batch)}")
+        return 0
     batch = run_batch(path, args.games, args.seed, fcs, progress=progress)
     print("\n".join(lines(batch, targets)))
-    print(f"wrote {write(batch, targets)}")
+    print("\n".join(["", *playbook_lines(batch)]))
+    print(f"wrote {write(batch, targets)} and {write_playbooks(batch)}")
     bands, _ = rows(batch, targets)
     out = [r.label for r in bands if not r.ok]
     if out:
@@ -217,7 +224,8 @@ def _sim_season(args: argparse.Namespace) -> int:
     if not world.exists():
         print(f"error: no world at {world}: run cfbcoach build-world")
         return 1
-    runs = sim_season(world=world, seed=args.seed, team=args.team, seasons=args.seasons)
+    runs = sim_season(world=world, seed=args.seed, team=args.team, seasons=args.seasons,
+                      keep=Path(args.keep) if args.keep else None)
     for run in runs:
         verdict = "PASS" if run.passed else "FAIL"
         print(f"{run.season}: regular season {run.season_seconds:.1f}s (budget "
@@ -297,6 +305,9 @@ def main(argv: list[str] | None = None) -> int:
     cal.add_argument("--world", help="the world to play in (default: the base world)")
     cal.add_argument("--strict", action="store_true",
                      help="exit 1 when a stat is out of its band")
+    cal.add_argument("--by-playbook", action="store_true",
+                     help="rotate every playbook through the games and report each one's play "
+                          "mix and efficiency (data/reports/playbooks-<games>.md)")
     cal.set_defaults(func=_calibrate)
 
     season = sub.add_parser("sim-season", help="play a career's seasons in a temporary save, "
@@ -307,6 +318,7 @@ def main(argv: list[str] | None = None) -> int:
     season.add_argument("--seed", type=int, default=1, help="the career's seed (default 1)")
     season.add_argument("--world", help="the base world to start from (default: the built one)")
     season.add_argument("--team", help="the user's team key (default: the top program)")
+    season.add_argument("--keep", help="leave the finished save (vacuumed) at this path")
     season.set_defaults(func=_sim_season)
 
     args = parser.parse_args(argv)

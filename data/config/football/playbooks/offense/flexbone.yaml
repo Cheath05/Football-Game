@@ -1,0 +1,24 @@
+# Flexbone Triple Option: the quarterback under center reads the dive, keeps and reads the pitch,
+# the midline when the defense squeezes, and a play-action shot when the safeties come down.
+key: flexbone
+name: Flexbone Triple Option
+summary: Under-center triple option from the flexbone, reading two defenders a snap with the dive, keep and pitch, and throwing deep only when the safeties cheat.
+formations: {flexbone: 88, split-backs: 12}
+plays:
+  # runs
+  triple-option: 32
+  midline: 16
+  fb-dive: 14
+  load-option: 6
+  power: 4
+  counter: 2
+  iso: 2
+  # play action and the odd pass
+  pa-post: 4
+  pa-boot: 3
+  pa-crossers: 3
+  deep-post: 2
+  quick-hitch: 1
+  curl-flat: 1
+  slants: 1
+plan: {run_pass: 20, tempo: 30, deep_shots: 55, fourth_down: 70, two_point: 60}

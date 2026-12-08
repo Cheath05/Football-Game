@@ -366,3 +366,59 @@ Each milestone adds an entry: the commit, what was done, what was tested, what r
   - The JS bundle is about 590 kB.
 - **Next task: M2, the game engine** (suggested effort: Max): the snap resolver with the full rules, core playbooks, AI coordinators,
   an exhibition screen with box score and play-by-play, and the calibration harness against `game_targets.yaml`.
+
+### M2–M9 — Engine, seasons, watching, postseason, management, recruiting, money, career (built 2–8 Dec 2026)
+The user asked for M2–M9 back to back without stopping for go-aheads ("continue to go through the M phases without
+asking"), with phone installs paused until asked. So these milestones were built by parallel agents and landed as
+checkpoint commits (`b515278`, `3e2654c`, then this one) rather than one commit each.
+- **M2 Engine** (`engine/`, `docs/ENGINE.md`):
+  - A deterministic snap engine with the full NCAA rules (clock, timeouts, two-minute timeout, overtime with
+    required twos), pass and run resolvers, tackling, special teams, simplified penalties and injuries.
+  - AI coordinators, and an exhibition page with box score, drives and play-by-play.
+  - Calibration (`cfbcoach calibrate`, 1,000 games): all 13 stats in band. Points 26.1, plays 67.3, YPP 5.56,
+    completion 61.9%, 3rd-down 37.9%, overtime 4.8% (a tied team kneels late to play for it).
+  - Speed: about 5 ms a game.
+- **M3 Season and career** (`season/`, `career/`, `docs/SEASON.md`): schedules, Continue / Sim-to, the dashboard,
+  schedule, standings with tiebreakers, AP/Coaches polls and committee rankings, the scoreboard and news.
+  A regular season takes 12–14 s on this Mac.
+- **M4 Watching** (`live/`, `engine/choreo/`, `docs/LIVE.md`):
+  - the WebSocket live session and the canvas viewer: full, highlights and scores modes;
+  - play calling on offense and defense, 4th-down and try prompts, timeouts and the game-plan tab;
+  - watch again for every user game.
+
+  Watched, instant and replay give identical results.
+- **M5 Postseason** (`postseason/`):
+  - Conference title games: all of them in 2026, Group of Six only from 2027.
+  - The 12-team CFP in 2026 and the 24-team CFP from 2027, both with tests against the published rules.
+  - Bowls with tie-ins, the FCS playoff, and the rollover.
+- **M6 Strategy and staff:**
+  - all 16 playbooks (`cfbcoach calibrate --by-playbook`), game-plan sliders and scheme fit;
+  - the depth chart AI, staff and the carousel, practice focus, and development with a scoring `balance`.
+- **M7 Recruiting** (`recruiting/`):
+  - prospects, interest, the board, scouting, contacts, visits and offers;
+  - signing days, the recruiting assistant, and AI programs. Class points follow prestige at r = 0.92.
+
+  It costs about 3.5 s a season.
+- **M8 Portal and money** (`money/`, `career/portal.py`):
+  - the January portal with retention offers and AI bidding (about 13% of rosters enter);
+  - the revenue-share cap, the NIL collective, the budget, facilities, the ledger, and universities covering deficits.
+- **M9 Career and history** (`history/`, `career/coach.py`):
+  - awards (the Heisman vote, 15 national awards, All-America and all-conference teams, the watch list), and the
+    NFL Draft (257 picks with declarations);
+  - records (game, season and career, for FBS and the program) and the Hall of Fame;
+  - the coach career: reputation, contract, hot seat, firing with buyout, and offers.
+  - The rollover prunes old reports, news, ledgers and recruiting detail.
+- **Schema:** v8 (v3 M3, v4 history of seasons, v5 management, v6 money, v7 recruiting, v8 honours), each with
+  an idempotent migration and a test.
+- **Health run** (`cfbcoach sim-season --seasons 10`, report `data/reports/health-10.md`):
+  - talent by tier holds steady over 10 seasons;
+  - 25.6–27.0 points a team-game;
+  - 8 different champions in 10;
+  - every regular season under 15 s.
+- **Phone:** the 3e2654c build crashed at start (the bundle left out `importers/`, which the game now imports). Now
+  the bundle keeps it, and `assemble_bundle.sh` imports every bundled module on the Mac before building.
+- **Known gaps:**
+  - Plays of 20+ yards run about 3.7 a team-game against about 5 real.
+  - Penalties are simplified.
+  - Home edge is 2.45 points, and FBS beats FCS 96.5% of the time; both are just outside their expected ranges.
+  - The phone timings haven't been measured.

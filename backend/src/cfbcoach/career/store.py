@@ -11,6 +11,7 @@ from typing import Any
 from sqlalchemy import Connection, select, update
 
 from cfbcoach.career.sim import Played
+from cfbcoach.history import hooks as history_hooks
 from cfbcoach.persistence.schema import (
     STAT_GROUPS,
     game,
@@ -37,6 +38,7 @@ def store_result(conn: Connection, game_id: int, home_id: int, away_id: int,
                 for row in _player_rows(game_id, team_id, lines)]
         if rows:
             conn.execute(player_game_stat.insert(), rows)
+            history_hooks.after_game(conn, game_id)  # M9: single-game records
     if played.report is not None:
         blob = zlib.compress(json.dumps(played.report, separators=(",", ":")).encode(), 6)
         conn.execute(game_report.insert(), [{"game_id": game_id, "report": blob}])

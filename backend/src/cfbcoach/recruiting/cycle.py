@@ -35,13 +35,14 @@ from typing import Any
 from sqlalchemy import Connection, bindparam, select, update
 
 from cfbcoach.core.rng import chance, derive_random, normal, pick_weighted
-from cfbcoach.defs.recruiting import RecruitingDefs, load_recruiting
+from cfbcoach.defs.recruiting import FACTORS, RecruitingDefs, load_recruiting
 from cfbcoach.domain.attributes import ATTRIBUTE_KEYS
 from cfbcoach.persistence.schema import game, news
 from cfbcoach.recruiting import interest as model
 from cfbcoach.recruiting.interest import miles
 from cfbcoach.recruiting.programs import (
     Program,
+    fetch,
     home_results,
     load_programs,
     result_factor,
@@ -65,6 +66,14 @@ SCHEDULED, DONE, CANCELLED = "scheduled", "done", "cancelled"
 FINAL = (SIGNED, ENROLLED, GONE)
 # Prospects' scheme fits by (content key, playbook): fixed, so kept between steps.
 _FITS: dict[tuple[str, str], int | None] = {}
+# The weighted sum of the factors that hold all season, and the weights' total, by prospect,
+# program and the program's state (``Program.signature``, its pipeline in his state and his
+# position coach): kept between steps.
+_STATIC: dict[tuple[object, ...], tuple[float, float]] = {}
+# Proximity by campus and home state: fixed.
+_NEAR: dict[tuple[str, float, float, str], float] = {}
+_PT, _WIN = FACTORS.index("playing_time"), FACTORS.index("winning")
+_DYNAMIC = (_PT, _WIN)
 
 
 @dataclass
@@ -161,7 +170,6 @@ class Board:
     offers_by: dict[int, dict[int, Offer]] = field(default_factory=lambda: defaultdict(dict))
     by_position: dict[str, list[Prospect]] = field(default_factory=lambda: defaultdict(list))
     _appeal: dict[tuple[int, int], float] = field(default_factory=dict)
-    _near: dict[tuple[int, str], float] = field(default_factory=dict)
     _program: dict[int, dict[str, float]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
@@ -196,20 +204,21 @@ class Board:
             cfg = self.defs.rules.interest
             found = {"winning": model.winning_factor(cfg, p.last_pct, p.wins, p.games),
                      "conference": model.conference_factor(cfg, p.conference_prestige),
-                     "facilities": model.facilities_factor(cfg, p.capacity, p.prestige),
-                     "nil": model.nil_factor(cfg, p.tier, p.prestige)}
+                     "facilities": model.facilities_factor(cfg, p.capacity, p.prestige,
+                                                           p.facilities),
+                     "nil": model.nil_factor(cfg, p.tier, p.prestige, p.collective)}
             self._program[p.id] = found
         return found
 
     def _proximity(self, p: Program, state: str) -> float:
-        key = (p.id, state)
-        found = self._near.get(key)
+        key = (p.key, p.latitude, p.longitude, state)
+        found = _NEAR.get(key)
         if found is None:
             home = self.defs.states[state]
             found = model.proximity_factor(
                 self.defs.rules.interest,
                 miles(home.lat, home.lon, p.latitude, p.longitude), home.region == p.region)
-            self._near[key] = found
+            _NEAR[key] = found
         return found
 
     def fit(self, r: Prospect, p: Program) -> int | None:
@@ -242,10 +251,28 @@ class Board:
         }
 
     def appeal(self, r: Prospect, p: Program) -> float:
+        """``model.appeal`` of ``factors``, quicker: the factors that hold all season (all but
+        playing time and winning) are summed once per process and program state."""
         key = (r.id, p.id)
         found = self._appeal.get(key)
         if found is None:
-            found = model.appeal(self.factors(r, p), r.weights)
+            cfg = self.defs.rules.interest
+            dev = p.coach_development.get(r.position, 50.0)
+            static_key = (r.key, p.key, p.signature, p.pipeline.get(r.state, 0), dev)
+            static = _STATIC.get(static_key)
+            if static is None:
+                factors = self.factors(r, p)
+                w = r.weights
+                static = (sum(w[i] * factors[f] for i, f in enumerate(FACTORS)
+                              if i not in _DYNAMIC), sum(w))
+                if len(_STATIC) > 200_000:
+                    _STATIC.clear()
+                _STATIC[static_key] = static
+            pt = model.playing_time_factor(
+                cfg, r.overall, self._starters.get(r.position, 1),
+                p.returning.get(r.position, []), p.class_overalls.get(r.position, []))
+            win = self._program_factors(p)["winning"]
+            found = (static[0] + r.weights[_PT] * pt + r.weights[_WIN] * win) / static[1]
             self._appeal[key] = found
         return found
 
@@ -380,11 +407,10 @@ def load_board(conn: Connection, *, seed: int, season: int, user_key: str, auto:
     weights: dict[str, tuple[float, ...]] = {}
     for (rid, key, first, last, position, state, stars, rating, rank, grade, overall, ratings,
          matters, pace, readiness, status, team_id, committed_on, signed_on) in \
-            conn.exec_driver_sql(
-                "SELECT id, key, first_name, last_name, position, home_state, stars, rating, "
-                "national_rank, grade, overall, ratings, matters, pace, readiness, status, "
-                "team_id, committed_on, signed_on FROM recruit WHERE class_year = ?",
-                (class_year,)):
+            fetch(conn, "SELECT id, key, first_name, last_name, position, home_state, stars, "
+                  "rating, national_rank, grade, overall, ratings, matters, pace, readiness, "
+                  "status, team_id, committed_on, signed_on FROM recruit WHERE class_year = ?",
+                  (class_year,)):
         if matters not in weights:
             weights[matters] = model.weights_for(wm, json.loads(matters))
         prospects[rid] = Prospect(rid, key, f"{first} {last}", position, state, stars, rating,
@@ -395,8 +421,8 @@ def load_board(conn: Connection, *, seed: int, season: int, user_key: str, auto:
     rows = {(rid, tid): Row(rid, tid, interest, bool(on), added, points, knowledge, calls, texts,
                             bool(visit), visits_, view)
             for rid, tid, interest, on, added, points, knowledge, calls, texts, visit, visits_, view
-            in conn.exec_driver_sql(
-                "SELECT i.recruit_id, i.team_id, i.interest, i.on_board, i.added_on, "
+            in fetch(
+                conn, "SELECT i.recruit_id, i.team_id, i.interest, i.on_board, i.added_on, "
                 "i.last_points, i.knowledge, i.calls, i.texts, i.coach_visit, i.coach_visits, "
                 "i.view FROM recruit_interest i JOIN recruit r ON r.id = i.recruit_id "
                 "WHERE r.class_year = ?", (class_year,))}
@@ -413,14 +439,28 @@ def load_board(conn: Connection, *, seed: int, season: int, user_key: str, auto:
                  offers, visits)
 
 
+def _bulk_update(conn: Connection, table: str, keys: tuple[str, ...], columns: tuple[str, ...],
+                 rows: list[tuple[Any, ...]]) -> None:
+    """Many rows' ``columns`` at once: into a temporary table, then one UPDATE ... FROM (a
+    row-by-row UPDATE costs several times as much for the thousands written each week)."""
+    temp = f"_bulk_{table}"
+    names = keys + columns
+    conn.exec_driver_sql(f"CREATE TEMP TABLE IF NOT EXISTS {temp} ({', '.join(names)})")
+    conn.exec_driver_sql(f"DELETE FROM {temp}")
+    conn.exec_driver_sql(f"INSERT INTO {temp} VALUES ({', '.join('?' * len(names))})", rows)
+    sets = ", ".join(f"{c} = {temp}.{c}" for c in columns)
+    match = " AND ".join(f"{table}.{k} = {temp}.{k}" for k in keys)
+    conn.exec_driver_sql(f"UPDATE {table} SET {sets} FROM {temp} WHERE {match}")
+    conn.exec_driver_sql(f"DELETE FROM {temp}")
+
+
 def save_board(conn: Connection, board: Board, headlines: list[str] | None = None) -> None:
     changed = [r for r in board.prospects.values() if r.changed]
     if changed:
-        conn.execute(update(recruit).where(recruit.c.id == bindparam("rid")).values(
-            status=bindparam("st"), team_id=bindparam("tid"), readiness=bindparam("rd"),
-            committed_on=bindparam("co"), signed_on=bindparam("so")),
-            [{"rid": r.id, "st": r.status, "tid": r.team_id, "rd": r.readiness,
-              "co": r.committed_on, "so": r.signed_on} for r in changed])
+        _bulk_update(conn, "recruit", ("id",),
+                     ("status", "team_id", "readiness", "committed_on", "signed_on"),
+                     [(r.id, r.status, r.team_id, r.readiness, r.committed_on, r.signed_on)
+                      for r in changed])
         for r in changed:
             r.changed = False
 
@@ -438,13 +478,12 @@ def save_board(conn: Connection, board: Board, headlines: list[str] | None = Non
              **row_values(x)} for x in new_rows])
     old_rows = [x for x in board.rows.values() if x.changed and not x.new]
     if old_rows:
-        conn.exec_driver_sql(
-            "UPDATE recruit_interest SET interest = ?, on_board = ?, last_points = ?, "
-            "knowledge = ?, calls = ?, texts = ?, coach_visit = ?, coach_visits = ? "
-            "WHERE recruit_id = ? AND team_id = ?",
-            [(x.interest, x.on_board, x.last_points, x.knowledge,
-              x.calls, x.texts, x.coach_visit, x.coach_visits, x.recruit_id, x.team_id)
-             for x in old_rows])
+        _bulk_update(conn, "recruit_interest", ("recruit_id", "team_id"),
+                     ("interest", "on_board", "last_points", "knowledge", "calls", "texts",
+                      "coach_visit", "coach_visits"),
+                     [(x.recruit_id, x.team_id, x.interest, x.on_board, x.last_points,
+                       x.knowledge, x.calls, x.texts, x.coach_visit, x.coach_visits)
+                      for x in old_rows])
     for x in new_rows + old_rows:
         x.new = x.changed = False
     new_offers = [o for o in board.offers.values() if o.new]
@@ -492,16 +531,29 @@ def save_board(conn: Connection, board: Board, headlines: list[str] | None = Non
 # --- A week ---------------------------------------------------------------------------------------
 
 
+def ai_week(board: Board, day: date) -> bool:
+    """Whether AI programs work their boards this Sunday: every ``programs.every_weeks`` weeks
+    (by the date, so it never depends on where a run of steps started), each time with that
+    many weeks of effort. The user's board, visits and decisions are weekly."""
+    every = board.defs.rules.programs.every_weeks
+    return (day.toordinal() // 7) % every == 0
+
+
 def week(conn: Connection, board: Board, day: date) -> None:
     """One weekly step, on Sunday ``day`` (the games of the week before it are played)."""
     board.forget()
     stamp = day.isoformat()
+    every = board.defs.rules.programs.every_weeks
+    ai = ai_week(board, day)
     _user_visits(conn, board, stamp)
-    played = home_results(conn, board.season, (day - timedelta(days=6)).isoformat(), stamp)
+    played = home_results(conn, board.season,
+                          (day - timedelta(days=7 * every - 1)).isoformat(), stamp)
     for p in sorted(board.programs.values(), key=lambda p: p.key):
-        if not p.is_user or board.auto:
+        if p.is_user and board.auto:
+            manage(board, p, stamp, played.get(p.id) if ai else None)
+        elif not p.is_user and ai:
             manage(board, p, stamp, played.get(p.id))
-    effort(board, stamp)
+    effort(board, stamp, ai=ai)
     decisions(board, stamp)
 
 
@@ -684,11 +736,16 @@ def user_points(board: Board, row: Row) -> float:
             + (a.coach_visit.points if row.coach_visit else 0.0))
 
 
-def effort(board: Board, stamp: str) -> None:
-    """Every program's week of effort on its board, and interest fading where there's none."""
+def effort(board: Board, stamp: str, *, ai: bool = True) -> None:
+    """Programs' effort on their boards, and interest fading where there's none: the user's
+    every week, AI programs' on their weeks (``ai``), that many weeks at once."""
     cfg = board.defs.rules.interest
     scouting = board.defs.rules.scouting
+    every = board.defs.rules.programs.every_weeks
     for p in board.programs.values():
+        if not p.is_user and not ai:
+            continue
+        weeks = 1 if p.is_user else every
         manual = p.is_user and not board.auto
         spread = {} if manual else _ai_spread(board, p, ai_points(board, p) if not p.is_user
                                               else user_budget(board) * 4.0)
@@ -696,16 +753,16 @@ def effort(board: Board, stamp: str) -> None:
             r = board.prospects[rid]
             if r.status in FINAL:
                 continue
-            points = user_points(board, row) if manual else spread.get(rid, 0.0)
+            points = user_points(board, row) if manual else spread.get(rid, 0.0) * weeks
             if not row.on_board:
                 points = 0.0
             skill = p.staff_skill * (1 + board.defs.rules.actions.staff.position_per_point
                                      * (p.coach_recruiting.get(r.position, 60.0) - 60))
             ap = board.appeal(r, p)
-            row.interest = model.grow(cfg, row.interest, points, ap, skill)
+            row.interest = model.grow(cfg, row.interest, points, ap, skill, weeks)
             o = board.offers.get((rid, p.id))
             if o is not None and o.status in (OFFERED, ACCEPTED):
-                row.interest = min(100.0, row.interest + cfg.offer_weekly)
+                row.interest = min(100.0, row.interest + cfg.offer_weekly * weeks)
             row.last_points = points
             if manual:
                 if row.calls > 0:

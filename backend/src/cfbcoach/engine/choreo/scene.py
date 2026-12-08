@@ -195,10 +195,13 @@ class Scene:
         self.roles.append(role)
         return m
 
-    def event(self, t: float, kind: str, text: str | None = None) -> None:
+    def event(self, t: float, kind: str, text: str | None = None, who: int = -1) -> None:
+        """An event at ``t``; ``who`` is the player it's about (an index, 0-21), if any."""
         e: dict[str, Any] = {"t": round(t, 2), "kind": kind}
         if text:
             e["text"] = text
+        if who >= 0:
+            e["who"] = who
         self.events.append(e)
 
     def anim(self) -> dict[str, Any]:

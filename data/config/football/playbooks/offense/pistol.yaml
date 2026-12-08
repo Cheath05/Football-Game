@@ -1,0 +1,41 @@
+# Pistol: the quarterback at four yards, the back behind him, so the downhill run game and the
+# read game come from one look, with play action off both.
+key: pistol
+name: Pistol
+summary: Downhill runs and reads from the pistol, power read and zone read off the same look, with play action and run-pass options behind them.
+formations: {pistol-trips: 28, pistol-ace: 22, pistol-strong: 18, pistol-spread: 14, gun-doubles: 10, gun-trips: 8}
+plays:
+  # runs
+  inside-zone: 10
+  zone-read: 10
+  power-read: 8
+  power: 7
+  counter: 5
+  duo: 5
+  outside-zone: 4
+  iso: 3
+  qb-power: 3
+  draw: 2
+  speed-option: 2
+  # run-pass options
+  rpo-glance: 4
+  rpo-stick: 4
+  rpo-bubble: 3
+  # passes
+  pa-boot: 6
+  pa-crossers: 5
+  pa-post: 4
+  quick-hitch: 3
+  curl-flat: 3
+  stick: 3
+  dagger: 3
+  y-cross: 3
+  smash: 2
+  slants: 2
+  flood: 2
+  rb-screen: 4
+  bubble-screen: 3
+  tunnel-screen: 2
+  deep-post: 2
+  double-move: 1
+plan: {run_pass: 44, tempo: 55, deep_shots: 50, fourth_down: 55, two_point: 50}

@@ -238,6 +238,7 @@ class ProgramsDef(DefModel):
     target_roster: int = Field(ge=1)
     class_min: int = Field(ge=0)
     board_factor: Positive
+    every_weeks: int = Field(ge=1)
     offer_factor: Positive
     hours: tuple[float, float]
     points_per_hour: Positive

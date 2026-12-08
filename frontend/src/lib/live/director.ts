@@ -11,9 +11,11 @@ import type {
   LiveTeam,
   LivePlayer,
   Play,
+  PlanKey,
   Side,
 } from '../../api/types'
-import { camera, drawBall, drawField, drawPlayers, type Camera } from './draw'
+import { camera, drawBall, drawBurst, drawField, drawPlayers, drawPop, type BallLook, type Camera } from './draw'
+import { burstAway, flight, impacts, poses, slowFactor, type AnimEvent, type Impact } from './fx'
 
 // The live game's director (docs/LIVE.md, "Viewer"): it takes the server's messages, queues the
 // snaps, and shows them at the viewer's pace, drawing every frame straight to the canvas. React
@@ -60,6 +62,7 @@ export interface LiveView {
   report: LiveReport | null // once the game is over and the picture has caught up
   gameId: number | null
   finishing: boolean
+  plan: Partial<Record<PlanKey, number>> | null // the user's game plan as it stands (his own games)
 }
 
 type Item =
@@ -73,6 +76,28 @@ const NO_HUDDLE = 0.6
 const SET = 1.0
 const RESULT = 1.2
 const HOLD = 3.0 // a touchdown or a turnover, at any speed
+const SHAKE = 0.35 // a camera shake's length (seconds, wall time)
+const POP = 1.1 // a text pop's
+const BURST = 0.45 // a hit burst's
+
+/** A big moment on screen: when it fired (wall-clock seconds) and where. */
+interface Effect {
+  impact: Impact
+  at: number
+  x: number
+  y: number
+  size: number // 0.6-1.3: how hard, from the players' speeds
+}
+
+declare global {
+  interface Window {
+    webkit?: { messageHandlers?: Record<string, { postMessage: (message: unknown) => void } | undefined> }
+  }
+}
+
+function reducedMotion(): boolean {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
 
 export class LiveDirector {
   private view: LiveView
@@ -90,6 +115,10 @@ export class LiveDirector {
   private frame = 0
   private last = 0
   private camY = 25
+  private clock = 0 // wall-clock seconds the picture has run (not while paused)
+  private moments: { event: AnimEvent; impact: Impact }[] = []
+  private fired = 0 // how many of the snap's moments have gone off
+  private effects: Effect[] = []
   private readonly send: (message: LiveClientMessage) => void
 
   constructor(send: (message: LiveClientMessage) => void) {
@@ -115,6 +144,7 @@ export class LiveDirector {
       report: null,
       gameId: null,
       finishing: false,
+      plan: null,
     }
   }
 
@@ -153,6 +183,7 @@ export class LiveDirector {
           callers: message.callers,
           ask: message.ask,
           mode: message.mode,
+          plan: message.gameplan ?? null,
           shown: first ? message.state : this.view.shown,
           phase: first ? 'huddle' : this.view.phase,
         })
@@ -193,6 +224,12 @@ export class LiveDirector {
         this.pendingDecision = decision.need.length ? decision : null
         this.answered = false
         if (this.view.phase === 'huddle' && this.queue.length === 0) this.publish({ decision: this.pendingDecision })
+        return
+      }
+      case 'gameplan': {
+        const { type: _, ...plan } = message
+        void _
+        this.publish({ plan })
         return
       }
       case 'end':
@@ -236,6 +273,12 @@ export class LiveDirector {
     this.publish({ decision: null })
   }
 
+  /** A game-plan slider for the rest of the game (from the next snap). */
+  setPlan(key: PlanKey, value: number) {
+    this.send({ type: 'gameplan', [key]: value })
+    this.publish({ plan: { ...(this.view.plan ?? {}), [key]: value } })
+  }
+
   timeout() {
     const side = this.view.userSide
     if (!side) return
@@ -271,7 +314,10 @@ export class LiveDirector {
   private tick = (now: number) => {
     const dt = Math.min(0.25, (now - this.last) / 1000) // a background tab doesn't jump ahead
     this.last = now
-    if (!this.view.paused) this.advance(dt)
+    if (!this.view.paused) {
+      this.clock += dt
+      this.advance(dt)
+    }
     this.draw()
     this.frame = requestAnimationFrame(this.tick)
   }
@@ -316,11 +362,36 @@ export class LiveDirector {
     }
     // A snap on screen: the result card holds 3 s for a touchdown or a turnover, whatever the speed.
     const hold = phase === 'result' && this.view.card?.tone !== 'plain'
-    this.phaseTime += hold ? dt : dt * speed
+    // a big moment plays in slow motion for a beat (not for those who'd rather less motion)
+    const slow = phase === 'play' && !reducedMotion() ? slowFactor(this.moments, this.phaseTime) : 1
+    this.phaseTime += hold ? dt : dt * speed * slow
+    if (phase === 'play') this.fire()
     if (this.phaseTime < this.phaseLength) return
-    if (phase === 'set') return this.enter('play', playLength(this.current?.anim ?? null))
+    if (phase === 'set') return this.startPlay()
     if (phase === 'play') return this.showResult()
     this.enterHuddle()
+  }
+
+  private startPlay() {
+    const anim = this.current?.anim ?? null
+    this.moments = anim ? impacts(anim) : []
+    this.fired = 0
+    this.enter('play', playLength(anim))
+  }
+
+  /** The moments the play has reached go off: the burst, shake and pop (and a tap on the phone). */
+  private fire() {
+    const anim = this.current?.anim
+    if (!anim) return
+    while (this.fired < this.moments.length && this.moments[this.fired].event.t <= this.phaseTime) {
+      const { event, impact } = this.moments[this.fired++]
+      const pose = interpolate(anim, event.t)
+      const who = event.who ?? -1
+      const x = who >= 0 ? pose.positions[2 * who] : pose.ball[0]
+      const y = who >= 0 ? pose.positions[2 * who + 1] : pose.ball[1]
+      this.effects.push({ impact, at: this.clock, x, y, size: hitSize(anim, event) })
+      if (impact.haptic) window.webkit?.messageHandlers?.haptic?.postMessage(impact.haptic)
+    }
   }
 
   private enter(phase: Phase, length: number) {
@@ -405,11 +476,14 @@ export class LiveDirector {
     let ball: [number, number, number] | null = null
     let positions: ArrayLike<number> | null = null
     let carrier = -1
+    let t = 0
+    let prev: Pose | null = null
     if (item?.anim) {
       los = item.play.yardline
       if (item.play.distance !== null && item.play.down !== null) firstDown = item.play.yardline + item.play.distance
       const phase = this.view.phase
-      const t = phase === 'set' ? 0 : phase === 'play' ? this.phaseTime : playLength(item.anim)
+      t = phase === 'set' ? 0 : phase === 'play' ? this.phaseTime : playLength(item.anim)
+      if (phase !== 'set' && t > 0.05) prev = interpolate(item.anim, t - 0.1, prevScratch)
       const pose = phase === 'set' ? setPose(item.anim) : interpolate(item.anim, t)
       positions = pose.positions
       ball = pose.ball
@@ -421,7 +495,17 @@ export class LiveDirector {
     }
     // The camera follows the ball, easing so it never jerks.
     if (ball) this.camY += (ball[1] - this.camY) * 0.12
-    const cam: Camera = camera(width, height, this.camY)
+    const still = reducedMotion()
+    this.effects = this.effects.filter((e) => this.clock - e.at < POP)
+    let shake = 0
+    if (!still) {
+      for (const e of this.effects) {
+        const age = this.clock - e.at
+        if (age < SHAKE) shake = Math.max(shake, e.impact.shake * e.size * (1 - age / SHAKE))
+      }
+    }
+    const cam: Camera = camera(width, height, this.camY + (shake ? Math.sin(this.clock * 71) * shake : 0))
+    if (shake) ctx.translate(Math.cos(this.clock * 53) * shake * cam.scale * 0.6, 0)
     drawField(ctx, cam, {
       offense: [offense.color_primary, offense.color_secondary],
       defense: [defense.color_primary, defense.color_secondary],
@@ -432,9 +516,20 @@ export class LiveDirector {
     })
     if (positions && item?.anim) {
       const jerseys = item.anim.ids.map((id) => this.view.roster[String(id)]?.jersey ?? null)
-      drawPlayers(ctx, cam, positions, { offense: [offense.color_primary, offense.color_secondary], defense: [defense.color_primary, defense.color_secondary], jerseys }, carrier)
+      const extras = { poses: poses(item.anim, t), burst: still ? 0 : burstAway(item.anim, t), prev: prev?.positions ?? null }
+      drawPlayers(ctx, cam, positions, { offense: [offense.color_primary, offense.color_secondary], defense: [defense.color_primary, defense.color_secondary], jerseys }, carrier, extras)
     }
-    if (ball) drawBall(ctx, cam, ball[0], ball[1], ball[2])
+    if (ball) drawBall(ctx, cam, ball[0], ball[1], ball[2], ballLook(item?.anim ?? null, t, ball, prev, cam))
+    for (const e of this.effects) {
+      const team = e.impact.side === 'offense' ? offense : defense
+      const age = this.clock - e.at
+      if (e.impact.burst && age < BURST) drawBurst(ctx, cam, e.x, e.y, still ? 0.5 : age / BURST, team.color_primary)
+    }
+    const pop = this.effects[this.effects.length - 1]
+    if (pop) {
+      const team = pop.impact.side === 'offense' ? offense : defense
+      drawPop(ctx, cam, pop.impact.text, team.color_primary, team.color_secondary, (this.clock - pop.at) / POP, still)
+    }
   }
 
   destroy() {
@@ -462,10 +557,45 @@ function setPose(anim: Anim): Pose {
 }
 
 const scratch = new Float64Array(44)
+const prevScratch = new Float64Array(44)
+
+/** How the ball looks at ``t``: pointing the way it's going on the screen, spinning if thrown,
+ * tumbling if kicked. */
+function ballLook(anim: Anim | null, t: number, ball: [number, number, number], prev: Pose | null, cam: Camera): BallLook {
+  if (!anim) return { mode: 'carried', heading: null, spin: 0 }
+  const mode = flight(anim, t)
+  let heading: number | null = null
+  if (prev) {
+    const dy = ball[1] - prev.ball[1]
+    const dx = ball[0] - prev.ball[0]
+    if (Math.hypot(dx, dy) > 0.05) heading = cam.vertical ? Math.atan2(-dy, dx) : Math.atan2(dx, dy)
+  }
+  return { mode, heading, spin: t * (mode === 'spiral' ? 26 : 10) }
+}
+
+/** How hard a moment hits (0.6-1.3): the closing speed of the two players, or the carrier's speed. */
+function hitSize(anim: Anim, event: AnimEvent): number {
+  const a = interpolate(anim, event.t - 0.1, prevScratch)
+  const before = Array.from(a.positions)
+  const b = interpolate(anim, event.t)
+  const c = b.carrier >= 0 ? b.carrier : a.carrier
+  const who = event.who ?? -1
+  const vel = (i: number) => [(b.positions[2 * i] - before[2 * i]) * 10, (b.positions[2 * i + 1] - before[2 * i + 1]) * 10]
+  let v = 6
+  if (c >= 0 && who >= 0 && who !== c) {
+    const [ax, ay] = vel(c)
+    const [bx, by] = vel(who)
+    v = Math.hypot(ax - bx, ay - by)
+  } else if (c >= 0) {
+    const [ax, ay] = vel(c)
+    v = Math.hypot(ax, ay)
+  }
+  return Math.min(1.3, Math.max(0.6, v / 9))
+}
 
 /** The picture at ``t`` seconds into the snap: the 10 Hz frames joined smoothly (eased between
  * neighbours), the ball's height too. */
-function interpolate(anim: Anim, t: number): Pose {
+function interpolate(anim: Anim, t: number, out: Float64Array = scratch): Pose {
   const frames = anim.frames
   if (frames.length === 0) return setPose(anim)
   if (t <= frames[0][0]) return { positions: frames[0].slice(5), ball: [frames[0][1], frames[0][2], frames[0][3]], carrier: frames[0][4] }
@@ -475,9 +605,9 @@ function interpolate(anim: Anim, t: number): Pose {
   const b = frames[Math.min(i + 1, frames.length - 1)]
   const span = b[0] - a[0]
   const k = span > 0 ? Math.min(1, Math.max(0, (t - a[0]) / span)) : 1
-  for (let j = 0; j < 44; j++) scratch[j] = a[5 + j] + (b[5 + j] - a[5 + j]) * k
+  for (let j = 0; j < 44; j++) out[j] = a[5 + j] + (b[5 + j] - a[5 + j]) * k
   return {
-    positions: scratch,
+    positions: out,
     ball: [a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k, a[3] + (b[3] - a[3]) * k],
     carrier: k < 0.5 ? a[4] : b[4],
   }

@@ -11,7 +11,7 @@ import json
 from collections import Counter, defaultdict
 from typing import Any
 
-from sqlalchemy import Connection, bindparam, func, select, update
+from sqlalchemy import Connection, bindparam, delete, func, select, update
 
 from cfbcoach.core.rng import derive_random, normal, randint
 from cfbcoach.defs.loader import load_world
@@ -20,7 +20,16 @@ from cfbcoach.domain.positions import POSITION_KEYS
 from cfbcoach.persistence.schema import player, player_attr, team
 from cfbcoach.recruiting.programs import ideal_roster
 from cfbcoach.recruiting.prospects import maker_for
-from cfbcoach.recruiting.tables import ENROLLED, GONE, SIGNED, recruit
+from cfbcoach.recruiting.tables import (
+    ENROLLED,
+    GONE,
+    SIGNED,
+    recruit,
+    recruit_event,
+    recruit_interest,
+    recruit_offer,
+    recruit_visit,
+)
 from cfbcoach.world.eligibility import SEASONS
 from cfbcoach.world.generate import load_generation, potential_and_trait
 
@@ -147,3 +156,21 @@ def walk_ons(conn: Connection, seed: int, year: int) -> dict[int, int]:
         conn.execute(player.insert(), players)
         conn.execute(player_attr.insert(), attrs)
     return made
+
+
+def slim(conn: Connection, through: int) -> None:
+    """Keep a long career's save small: classes that have enrolled (``class_year <= through``)
+    lose the prospects who never signed, and their signees keep only what the class pages and
+    history read (name, position, size, home state, stars, composite and ranks, the program and
+    the player he became, his hidden overall, potential and trait for the scouted ranges). His
+    ratings, hometown, what mattered to him, grade, pace and readiness go. Running it again
+    changes nothing."""
+    unsigned = select(recruit.c.id).where(recruit.c.class_year <= through,
+                                          recruit.c.status.not_in((SIGNED, ENROLLED)))
+    for table in (recruit_interest, recruit_offer, recruit_visit, recruit_event):
+        conn.execute(delete(table).where(table.c.recruit_id.in_(unsigned)))
+    conn.execute(delete(recruit).where(recruit.c.class_year <= through,
+                                       recruit.c.status.not_in((SIGNED, ENROLLED))))
+    conn.execute(update(recruit).where(recruit.c.class_year <= through, recruit.c.ratings != "")
+                 .values(ratings="", matters="[]", home_town="", grade=0.0, pace=0.0,
+                         readiness=0.0, committed_on=None))

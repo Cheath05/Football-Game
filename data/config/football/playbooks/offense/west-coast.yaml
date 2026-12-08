@@ -1,0 +1,39 @@
+# West Coast: a timing passing game that throws short and on rhythm to backs and tight ends as
+# much as receivers, from under center and the gun, the pass setting up the run.
+key: west-coast
+name: West Coast
+summary: Rhythm passing that stretches defenses sideline to sideline with slants, crossers and backs out of the backfield, the short pass standing in for the run.
+formations: {singleback-doubles: 20, gun-doubles: 15, i-form-pro: 14, gun-trips: 12, split-backs: 12, singleback-ace: 12, gun-bunch: 8, strong-i: 7}
+plays:
+  # runs
+  inside-zone: 11
+  outside-zone: 9
+  power: 6
+  counter: 4
+  draw: 6
+  toss: 4
+  duo: 5
+  iso: 3
+  # timing passes
+  slant-flat: 7
+  drive: 7
+  spacing: 5
+  texas: 4
+  curl-flat: 5
+  stick: 4
+  snag: 4
+  y-cross: 4
+  mesh: 3
+  slants: 3
+  quick-hitch: 3
+  smash: 2
+  dagger: 2
+  pa-boot: 5
+  pa-crossers: 3
+  pa-post: 2
+  rb-screen: 6
+  tunnel-screen: 2
+  bubble-screen: 2
+  deep-post: 2
+  double-move: 1
+plan: {run_pass: 55, tempo: 45, deep_shots: 35, fourth_down: 50, two_point: 50}

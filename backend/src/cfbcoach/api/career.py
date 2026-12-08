@@ -18,6 +18,7 @@ from sqlalchemy import Connection, select
 from cfbcoach.api.routes import CareerOut, Session
 from cfbcoach.api.session import CareerSession as SessionType
 from cfbcoach.career import depth, history, practice, queries, scheme, staff
+from cfbcoach.career.coach import require_job
 from cfbcoach.career.loop import advance
 from cfbcoach.career.meta import (
     CareerError,
@@ -154,6 +155,24 @@ class NewsItem(BaseModel):
     body: str
 
 
+class HotSeatBrief(BaseModel):
+    value: int  # 0-100
+    label: str
+    expected_wins: float
+    goal: str | None
+    wins: int
+    losses: int
+    projected_wins: float
+    firing: bool
+
+
+class CoachBrief(BaseModel):
+    status: Literal["employed", "unemployed", "retired"]
+    reputation: float
+    hot_seat: HotSeatBrief | None  # while employed
+    offers: int  # open job offers
+
+
 class DashboardOut(BaseModel):
     career: CareerMeta
     team: DashboardTeam
@@ -162,6 +181,7 @@ class DashboardOut(BaseModel):
     top25: list[RankedTeam]
     standings: StandingsTable
     news: list[NewsItem]
+    coach: CoachBrief
 
 
 class ScheduleOut(BaseModel):
@@ -319,10 +339,13 @@ class TeamSeasonsOut(BaseModel):
 
 class SettingsIn(BaseModel):
     cfp_format: CfpFormat
+    allow_firing: bool | None = None  # classic mode: left out, it stays as it is
 
 
 class SettingsOut(BaseModel):
     cfp_format: CfpFormat
+    allow_firing: bool  # classic mode's choice (coach mode: the AD can always fire you)
+    mode: Literal["classic", "coach"]
 
 
 # --- Routes -----------------------------------------------------------------------------------
@@ -343,8 +366,9 @@ def new_career(body: NewCareerIn, session: Session) -> CareerOut:
 
 @router.get("/career/openings")
 def career_openings(session: Session) -> OpeningsOut:
-    """Coach mode's jobs: a few of the lowest-prestige FBS programs."""
-    with session.read_world() as conn:
+    """Coach mode's jobs: a few of the lowest-prestige FBS programs, from the base world (as
+    ``start_career`` checks them), not the loaded career's later seasons."""
+    with session.read_base_world() as conn:
         return OpeningsOut(openings=[TeamBrief.model_validate(t.brief())
                                      for t in openings(conn)])
 
@@ -433,16 +457,20 @@ def team_seasons(key: str, session: Session) -> TeamSeasonsOut:
 @router.get("/settings")
 def get_settings(session: Session) -> SettingsOut:
     with session.read() as conn, _answers():
-        return SettingsOut(cfp_format=read_career(conn).settings.cfp_format)
+        meta = read_career(conn)
+        return SettingsOut(cfp_format=meta.settings.cfp_format,
+                           allow_firing=meta.settings.allow_firing, mode=meta.mode)
 
 
 @router.put("/settings")
 def put_settings(body: SettingsIn, session: Session) -> SettingsOut:
     with session.write() as conn, _answers():
         meta = read_career(conn)
-        settings = CareerSettings(cfp_format=body.cfp_format)
+        firing = meta.settings.allow_firing if body.allow_firing is None else body.allow_firing
+        settings = CareerSettings(cfp_format=body.cfp_format, allow_firing=firing)
         write_career(conn, meta.model_copy(update={"settings": settings}))
-    return SettingsOut(cfp_format=body.cfp_format)
+    return SettingsOut(cfp_format=settings.cfp_format, allow_firing=settings.allow_firing,
+                       mode=meta.mode)
 
 
 # --- Management (M6): depth chart, scheme, staff, practice --------------------------------------
@@ -522,6 +550,7 @@ class SchemeOut(BaseModel):
     fit: dict[str, dict[str, float]]  # "offense"/"defense" -> playbook -> roster fit (z-score)
     coordinators: dict[str, CoordinatorBrief | None]  # "offense" (OC), "defense" (DC)
     catalog: dict[str, list[Playbook]]
+    defaults: GamePlanIO  # the playbooks' own slider values (what a null slider plays at)
 
 
 class SchemeIn(BaseModel):
@@ -621,6 +650,12 @@ def _sim(session: SessionType) -> Simulator:
     return session.sim or default_sim()
 
 
+def _mine(conn: Connection) -> tuple[CareerMeta, TeamRow]:
+    """The user's team, for changing it: refused while he's out of work."""
+    require_job(conn)
+    return _user(conn)
+
+
 def _user(conn: Connection) -> tuple[CareerMeta, TeamRow]:
     meta = read_career(conn)
     return meta, load_teams_info(conn, meta.season).by_key[meta.team]
@@ -641,7 +676,7 @@ def put_depth_chart(body: DepthChartIn, session: Session) -> DepthChartOut:
     allowed and flagged)."""
     _managed(session)
     with session.write() as conn, _answers():
-        _, user = _user(conn)
+        _, user = _mine(conn)
         flags = depth.validate(conn, user.id, body.chart)
         depth.write_depth(conn, user.id, body.chart)
         view = depth.depth_view(conn, user.id)
@@ -653,7 +688,7 @@ def auto_depth_chart(session: Session) -> DepthChartOut:
     """Reset the user's chart to the engine's own ordering."""
     _managed(session)
     with session.write() as conn, _answers():
-        meta, user = _user(conn)
+        meta, user = _mine(conn)
         depth.fill_depth(conn, _sim(session), user.key, season=meta.season)
         return DepthChartOut.model_validate(depth.depth_view(conn, user.id))
 
@@ -670,7 +705,7 @@ def get_scheme(session: Session) -> SchemeOut:
 @router.put("/scheme")
 def put_scheme(body: SchemeIn, session: Session) -> SchemeOut:
     with session.write() as conn, _answers():
-        meta, user = _user(conn)
+        meta, user = _mine(conn)
         plan = None if body.plan is None else body.plan.model_dump(exclude_unset=True)
         scheme.set_scheme(conn, user.id, offense=body.offense, defense=body.defense, plan=plan)
         return SchemeOut.model_validate(scheme.read_scheme(conn, meta, user, _sim(session)))
@@ -712,7 +747,7 @@ def hire_coach(body: StaffMove, session: Session) -> StaffOut:
     """Hire a free agent into the open job for his role (422: no opening, or over budget)."""
     _managed(session)
     with session.write() as conn, _answers():
-        meta, user = _user(conn)
+        meta, user = _mine(conn)
         teams = load_teams_info(conn, meta.season)
         staff.hire(conn, meta, body.staff_id, NewsDesk(conn, meta.season), teams)
         return StaffOut.model_validate(staff.team_staff(conn, user.id))
@@ -722,7 +757,7 @@ def hire_coach(body: StaffMove, session: Session) -> StaffOut:
 def fire_coach(body: StaffMove, session: Session) -> StaffOut:
     _managed(session)
     with session.write() as conn, _answers():
-        meta, user = _user(conn)
+        meta, user = _mine(conn)
         teams = load_teams_info(conn, meta.season)
         staff.fire(conn, meta, body.staff_id, NewsDesk(conn, meta.season), teams)
         return StaffOut.model_validate(staff.team_staff(conn, user.id))
@@ -740,6 +775,6 @@ def get_practice(session: Session) -> PracticeOut:
 def put_practice(body: PracticeIn, session: Session) -> PracticeOut:
     _managed(session)
     with session.write() as conn, _answers():
-        _, user = _user(conn)
+        _, user = _mine(conn)
         practice.set_focus(conn, user.id, body.focus)
         return PracticeOut.model_validate(practice.practice_view(conn, user.id))

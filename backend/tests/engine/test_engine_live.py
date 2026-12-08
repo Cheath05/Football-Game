@@ -169,3 +169,31 @@ def test_a_new_game_plan_from_the_next_snap(make_setup: MakeSetup) -> None:
     assert report != Game(setup).run().to_json()
     again = LiveGame("r", setup, replay=report["commands"]).finish()[-1]["report"]
     assert again == report
+
+
+def test_the_users_own_calls_are_always_shown(make_setup: MakeSetup) -> None:
+    """In scores mode a snap the user called is still animated; an exhibition can start with the
+    user calling the offense."""
+    live = LiveGame("t", make_setup("ohio-state", "michigan", seed=6), user_side="home",
+                    mode="scores", callers={"offense": "user", "defense": "ai"})
+    assert live.opening()[0]["callers"] == {"offense": "user", "defense": "ai"}
+    shown = called = 0
+    for _ in range(600):
+        answer = live.handle({"type": "next"})
+        for m in answer:
+            if m["type"] == "play" and m["anim"] is not None:
+                shown += 1
+        d = next((m for m in answer if m["type"] == "decision"), None)
+        if d is not None and "offense" in d["need"] and called < 12:
+            s = d["offense"]["suggested"]
+            live.handle({"type": "call", "offense": {"play": s["play"],
+                                                     "formation": s["formation"]}})
+            called += 1
+            nxt = live.handle({"type": "next"})
+            plays = [m for m in nxt if m["type"] == "play" and m["play"]["kind"] not in (
+                "timeout", "end_period", "end_half", "end_game")]
+            assert plays and plays[0]["anim"] is not None, plays[0]["play"]["text"]
+            shown += 1
+        if live.ended or called >= 12:
+            break
+    assert called >= 12 and shown >= 12

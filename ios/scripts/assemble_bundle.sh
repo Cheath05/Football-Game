@@ -23,11 +23,8 @@ fi
 rm -rf "$OUT"
 mkdir -p "$OUT/backend/src" "$OUT/data/worlds" "$OUT/frontend"
 
-# Build-only importers are excluded once they exist (rsync ignores patterns that match nothing).
-# importers/ only turns outside data into the base world (fetch-ratings, build-world): the
-# phone plays from the built world, so it doesn't carry them.
+# importers/ stays in: the game uses its EA player type and state codes (only the CLI fetches).
 rsync -a --exclude '__pycache__' --exclude 'calibration/' --exclude 'cli.py' \
-    --exclude 'importers/' \
     "$ROOT/backend/src/cfbcoach" "$OUT/backend/src/"
 
 rsync -a "$ROOT/data/config" "$OUT/data/"
@@ -66,7 +63,19 @@ cat > "$OUT/build.json" <<JSON
 JSON
 
 # Bytecode beside the sources: the bundle is read-only, and importing is twice as fast with it.
-(cd "$ROOT/backend" && uv run --frozen python -m compileall -q \
-    --invalidation-mode unchecked-hash "$OUT/backend/src/cfbcoach" >/dev/null)
+# The venv's own python, not `uv run`: uv run from another checkout re-points the editable install.
+PY="$ROOT/backend/.venv/bin/python"
+"$PY" -m compileall -q --invalidation-mode unchecked-hash "$OUT/backend/src/cfbcoach" >/dev/null
+
+# The phone imports the game at start: fail here, not there, if the bundle left a module out.
+"$PY" - "$OUT/backend/src" <<'CHECK'
+import importlib, pkgutil, sys
+sys.path.insert(0, sys.argv[1])
+import cfbcoach
+assert cfbcoach.__file__.startswith(sys.argv[1]), f"imported {cfbcoach.__file__}, not the bundle"
+for info in pkgutil.walk_packages(cfbcoach.__path__, "cfbcoach."):
+    importlib.import_module(info.name)
+print("bundle imports: ok")
+CHECK
 
 du -sh "$OUT" | sed 's/^/assembled: /'

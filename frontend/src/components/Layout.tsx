@@ -12,6 +12,7 @@ import { NAV, isBrowsePath, isWorldPath, type NavPath } from '../nav'
 import StartPage from '../pages/StartPage'
 import AdvanceSummary from './AdvanceSummary'
 import BrowseShell from './BrowseShell'
+import CoachSheets from './CoachSheets'
 import ContinueButton from './ContinueButton'
 import { Crest, MoreSheet, NavGlyph, type NavItem, TabBar } from './PhoneNav'
 import VersionTag from './VersionTag'
@@ -142,6 +143,7 @@ export default function Layout() {
         <Outlet />
       </AppShell.Main>
       <AdvanceSummary team={careerTeam(meta)} />
+      <CoachSheets />
       {phone && (
         <>
           <AppShell.Footer>

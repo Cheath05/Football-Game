@@ -68,6 +68,43 @@ fronts:
             [E2, EDGE, 1, edge], [M, LB, 0, cover], [W, LB, 1, cover], [S, LB, 2, cover],
             [C1, CB, 0, cover], [C2, CB, 1, cover], [SS, S, 0, cover]]
 
+  - key: stack-3-3-5
+    name: 3-3-5 Stack
+    package: nickel
+    box: 6
+    fit: {run: 0.45, pass: 0.6}
+    # three linemen head up, the three linebackers stacked behind them, five defensive backs
+    slots: [[E1, EDGE, 0, edge], [T3, DT, 0, int], [E2, EDGE, 1, edge],
+            [S, LB, 2, cover], [M, LB, 0, cover], [W, LB, 1, cover], [NB, S, 2, cover],
+            [C1, CB, 0, cover], [C2, CB, 1, cover], [FS, S, 0, cover], [SS, S, 1, cover]]
+  - key: 4-4
+    name: 4-4
+    package: base
+    box: 8
+    fit: {run: 0.7, pass: 0.35}
+    # four linemen, four linebackers (the strong safety plays the fourth, in the box)
+    slots: [[E1, EDGE, 0, edge], [T1, DT, 0, int], [T2, DT, 1, int], [E2, EDGE, 1, edge],
+            [S, LB, 2, cover], [M, LB, 0, cover], [W, LB, 1, cover], [SS, S, 1, cover],
+            [C1, CB, 0, cover], [C2, CB, 1, cover], [FS, S, 0, cover]]
+  - key: bear-46
+    name: 46 Bear
+    package: base
+    box: 8
+    fit: {run: 0.75, pass: 0.35}
+    # both guards and the center covered, the ends wide, the strong safety down as a linebacker
+    slots: [[E1, EDGE, 0, edge], [T1, DT, 0, int], [T3, DT, 2, int], [T2, DT, 1, int],
+            [E2, EDGE, 1, edge], [M, LB, 0, cover], [W, LB, 1, cover], [SS, S, 1, cover],
+            [C1, CB, 0, cover], [C2, CB, 1, cover], [FS, S, 0, cover]]
+  - key: dime-3-2-6
+    name: Dime 3-2-6
+    package: dime
+    box: 5
+    fit: {run: 0.2, pass: 0.8}
+    # three down, two linebackers and six defensive backs
+    slots: [[E1, EDGE, 0, edge], [T3, DT, 0, int], [E2, EDGE, 1, edge],
+            [M, LB, 0, cover], [W, LB, 1, cover], [NB, CB, 2, cover], [DB, S, 2, cover],
+            [C1, CB, 0, cover], [C2, CB, 1, cover], [FS, S, 0, cover], [SS, S, 1, cover]]
+
 # Coverages. `kind` is man or zone; `shell` the safeties' look before the snap (zero, single or
 # two high), which the offense's coordinator tracks; `rotate` how many safeties come down into the
 # run box. Man coverages say who takes each skill spot (`man`: the first of each list that isn't

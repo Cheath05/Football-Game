@@ -12,7 +12,8 @@
 
 Options read a defender: he crashes on the back or sits on the quarterback, and the quarterback
 reads him right with a chance set by his decision-making. A right read wins a hat, a wrong one
-loses one. Run-pass options read a conflict defender the same way, and throw when he plays the
+loses one. The triple option reads a second defender after a keep, and pitches when he takes the
+quarterback. Run-pass options read a conflict defender the same way, and throw when he plays the
 run (``resolve_rpo``).
 """
 
@@ -82,6 +83,14 @@ def resolve_run(g: "Game", s: Snap, bonus: float = 0.0) -> Result:
         numbers += o.win if correct else o.lose
         if carrier is qb and play.carrier == RB:
             numbers += t.qb_numbers
+            if play.pitch >= 0:
+                # the triple option's pitch phase: the pitch key takes the quarterback or the
+                # pitch man, and the quarterback reads him the same way
+                crash = rnd() < 0.5
+                correct = rnd() < right
+                if crash if correct else not crash:
+                    carrier = om[play.pitch]
+                numbers += o.win if correct else o.lose
     blk = 0.0
     for spot in play.blockers:
         m = om[spot]

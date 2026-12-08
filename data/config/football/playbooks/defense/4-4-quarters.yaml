@@ -1,0 +1,17 @@
+# The 4-4 Quarters: eight in the box against the run, the corners and safeties splitting the deep
+# field in quarters, the safeties fitting the run from depth.
+key: 4-4-quarters
+name: 4-4 Quarters
+summary: Eight-man fronts that load the box against the run, with quarters coverage behind them and safeties who read the run before they help on the pass.
+packages:
+  "10": {nickel: 80, dime: 20}
+  "11": {base: 50, nickel: 50}
+  "12": {base: 100}
+  "13": {base: 100}
+  "21": {base: 100}
+  "22": {base: 100}
+  short: {goal_line: 60, base: 40}
+fronts: {4-4: 100, nickel-4-2-5: 100, dime-4-1-6: 100, goal-line-5-3: 100}
+coverages: {cover-4: 44, cover-6: 14, cover-3: 14, cover-2: 8, cover-1: 10, cover-2-man: 8, cover-0: 2}
+blitzes: {none: 58, mike: 8, will: 7, double-a: 3, nickel: 3, safety: 7, corner: 2, fire-zone: 3, sim: 8, zero: 1}
+plan: {blitz_rate: 45, shell: 70, man_zone: 30, press: 45}

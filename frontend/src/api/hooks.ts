@@ -4,6 +4,11 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { ApiError, api } from './client'
 import type {
   AdvanceOut,
+  AwardsOut,
+  DraftOut,
+  HallOut,
+  RecordsOut,
+  WatchOut,
   AdvanceTo,
   CandidatesOut,
   Career,
@@ -37,6 +42,22 @@ import type {
   StandingsOut,
   TeamDetail,
   WorldInfo,
+  AssistantOut,
+  AtRiskOut,
+  BoardOut,
+  ClassOut,
+  ClassRankingsOut,
+  FinancesOut,
+  LedgerOut,
+  PortalOfferIn,
+  PortalOffersOut,
+  PortalOut,
+  ProspectFilters,
+  ProspectOut,
+  ProspectsOut,
+  RecruitPlan,
+  RecruitingOut,
+  RevenueShareOut,
 } from './types'
 
 // Refetched on focus once stale, so a page left open across an update notices the new server.
@@ -319,3 +340,208 @@ export function useSetPractice() {
     onSuccess: (practice) => client.setQueryData(['practice'], practice),
   })
 }
+
+// --- Recruiting (M7): the class, the user's board and his actions -------------------------------
+// Every recruiting query is under the 'recruiting' key, so an action fetches them all again (the
+// overview's hours and counts, the board, the prospect and the class move together).
+
+/** The cycle's dates and the user's week: hours, scouting, offers, board, class and needs. */
+export const useRecruiting = () =>
+  useQuery({ queryKey: ['recruiting', 'overview'], queryFn: () => api.get<RecruitingOut>('/recruiting'), ...CAREER, enabled: useCareerLoaded() })
+
+/** The user's board, keenest first. */
+export const useRecruitingBoard = () =>
+  useQuery({ queryKey: ['recruiting', 'board'], queryFn: () => api.get<BoardOut>('/recruiting/board'), ...CAREER, enabled: useCareerLoaded() })
+
+/** A page of the class, filtered. */
+export const useProspects = (filters: ProspectFilters, limit: number) =>
+  useQuery({
+    queryKey: ['recruiting', 'prospects', filters, limit],
+    queryFn: () => api.get<ProspectsOut>(`/recruiting/prospects${query({ ...filters, limit })}`),
+    ...CAREER,
+    enabled: useCareerLoaded(),
+    placeholderData: keepPreviousData, // the last list stays up while a filter changes
+  })
+
+/** A prospect, as the user's staff sees him. */
+export const useProspect = (id: number) =>
+  useQuery({
+    queryKey: ['recruiting', 'prospect', id],
+    queryFn: () => api.get<ProspectOut>(`/recruiting/prospects/${id}`),
+    ...CAREER,
+    enabled: useCareerLoaded() && Number.isInteger(id) && id > 0,
+  })
+
+/** A team's class (by default the user's, this class). */
+export const useRecruitClass = (team?: string) =>
+  useQuery({ queryKey: ['recruiting', 'class', team ?? null], queryFn: () => api.get<ClassOut>(`/recruiting/class${query({ team })}`), ...CAREER, enabled: useCareerLoaded() })
+
+/** Every program's class, best first. */
+export const useClassRankings = () =>
+  useQuery({ queryKey: ['recruiting', 'rankings'], queryFn: () => api.get<ClassRankingsOut>('/recruiting/rankings'), ...CAREER, enabled: useCareerLoaded() })
+
+/** The recruiting assistant: whether it runs the user's board, and whom it suggests. */
+export const useAssistant = () =>
+  useQuery({ queryKey: ['recruiting', 'assistant'], queryFn: () => api.get<AssistantOut>('/recruiting/assistant'), ...CAREER, enabled: useCareerLoaded() })
+
+/** One of the user's recruiting moves. */
+export type RecruitMove =
+  | { move: 'board'; recruit_id: number; on: boolean }
+  | ({ move: 'plan'; recruit_id: number } & RecruitPlan)
+  | { move: 'offer'; recruit_id: number }
+  | { move: 'pull'; recruit_id: number }
+  | { move: 'visit'; recruit_id: number; kind: 'official' | 'unofficial'; game_id?: number }
+  | { move: 'scout'; recruit_id: number }
+  | { move: 'assistant'; auto: boolean }
+
+function recruitMove(m: RecruitMove): Promise<unknown> {
+  switch (m.move) {
+    case 'board':
+      return api.post('/recruiting/board', { recruit_id: m.recruit_id, on: m.on })
+    case 'plan':
+      return api.post('/recruiting/plan', { recruit_id: m.recruit_id, calls: m.calls, texts: m.texts, coach_visit: m.coach_visit })
+    case 'offer':
+      return api.post('/recruiting/offers', { recruit_id: m.recruit_id })
+    case 'pull':
+      return api.delete(`/recruiting/offers/${m.recruit_id}`)
+    case 'visit':
+      return api.post('/recruiting/visits', { recruit_id: m.recruit_id, kind: m.kind, game_id: m.game_id })
+    case 'scout':
+      return api.post('/recruiting/scout', { recruit_id: m.recruit_id })
+    case 'assistant':
+      return api.put('/recruiting/assistant', { auto: m.auto })
+  }
+}
+
+/** Make a recruiting move; every recruiting query is fetched again after it. */
+export function useRecruitMove() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationKey: ['recruiting'],
+    mutationFn: recruitMove,
+    onSuccess: () => client.invalidateQueries({ queryKey: ['recruiting'] }),
+  })
+}
+
+// --- The transfer portal and money (M8) ----------------------------------------------------------
+// The portal's queries are under 'portal', the money's under 'money'.
+
+/** The window and its entrants, best first. */
+export const usePortal = (filters: { position?: string; status?: string; min_overall?: number }) =>
+  useQuery({
+    queryKey: ['portal', 'entrants', filters],
+    queryFn: () => api.get<PortalOut>(`/portal${query(filters)}`),
+    ...CAREER,
+    enabled: useCareerLoaded(),
+    placeholderData: keepPreviousData,
+  })
+
+/** The user's players likely to enter the portal. */
+export const useAtRisk = () => useQuery({ queryKey: ['portal', 'at-risk'], queryFn: () => api.get<AtRiskOut>('/portal/at-risk'), ...CAREER, enabled: useCareerLoaded() })
+
+/** The user's portal and retention offers, next season's cap and the collective's NIL. */
+export const usePortalOffers = () =>
+  useQuery({ queryKey: ['portal', 'offers'], queryFn: () => api.get<PortalOffersOut>('/portal/offers'), ...CAREER, enabled: useCareerLoaded() })
+
+/** A retention offer, an offer to an entrant, or taking one back. */
+export type PortalMove = ({ move: 'retain' | 'offer' } & PortalOfferIn) | { move: 'withdraw'; player_id: number }
+
+export function usePortalMove() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationKey: ['portal'],
+    mutationFn: (m: PortalMove) =>
+      m.move === 'withdraw'
+        ? api.delete<PortalOffersOut>(`/portal/offers/${m.player_id}`)
+        : api.post<PortalOffersOut>(m.move === 'retain' ? '/portal/retain' : '/portal/offers', {
+            player_id: m.player_id,
+            revenue_share: m.revenue_share,
+            nil: m.nil,
+            role: m.role ?? null,
+          }),
+    onSuccess: (offers) => {
+      client.setQueryData(['portal', 'offers'], offers)
+      void client.invalidateQueries({ queryKey: ['portal'] })
+    },
+  })
+}
+
+/** The user's revenue-share split this season. */
+export const useRevenueShare = () =>
+  useQuery({ queryKey: ['money', 'revenue-share'], queryFn: () => api.get<RevenueShareOut>('/revenue-share'), ...CAREER, enabled: useCareerLoaded() })
+
+/** Change players' revenue share (only those sent), or go back to the automatic split. */
+export function useSetRevenueShare() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationKey: ['money', 'revenue-share'],
+    mutationFn: (change: { amounts: Record<number, number> } | 'auto') =>
+      change === 'auto' ? api.post<RevenueShareOut>('/revenue-share/auto') : api.put<RevenueShareOut>('/revenue-share', change),
+    onSuccess: (share) => {
+      client.setQueryData(['money', 'revenue-share'], share)
+      void client.invalidateQueries({ queryKey: ['portal'] })
+    },
+  })
+}
+
+/** The program's budget, revenue and costs, reserves, NIL collective and facilities. */
+export const useFinances = (season?: number) =>
+  useQuery({ queryKey: ['money', 'finances', season ?? null], queryFn: () => api.get<FinancesOut>(`/finances${query({ season })}`), ...CAREER, enabled: useCareerLoaded() })
+
+/** The season's ledger, entry by entry. */
+export const useLedger = (season?: number, enabled = true) =>
+  useQuery({
+    queryKey: ['money', 'ledger', season ?? null],
+    queryFn: () => api.get<LedgerOut>(`/finances/ledger${query({ season })}`),
+    ...CAREER,
+    enabled: useCareerLoaded() && enabled,
+  })
+
+/** Start a facility's next level, paid from reserves. */
+export function useUpgradeFacility() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationKey: ['money', 'upgrade'],
+    mutationFn: (kind: string) => api.post<FinancesOut>(`/finances/facilities/${encodeURIComponent(kind)}/upgrade`),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['money'] }),
+  })
+}
+
+// --- Honours (M9): awards, the Heisman watch, the draft, records, the Hall of Fame -----------------
+
+/** A season's awards (default: the latest with any), All-Americans and a conference's honours. */
+export const useAwards = (season?: number, conference?: string) =>
+  useQuery({
+    queryKey: ['awards', season ?? null, conference ?? null],
+    queryFn: () => api.get<AwardsOut>(`/awards${query({ season, conference })}`),
+    ...CAREER,
+    enabled: useCareerLoaded(),
+    placeholderData: keepPreviousData,
+  })
+
+/** The Heisman watch: the leaders so far, or the vote once it's in. */
+export const useHeismanWatch = () =>
+  useQuery({ queryKey: ['awards', 'watch'], queryFn: () => api.get<WatchOut>('/awards/watch'), ...CAREER, enabled: useCareerLoaded() })
+
+/** A draft (default: the latest) and a school's picks and draft history (default: the user's). */
+export const useDraft = (year?: number, team?: string) =>
+  useQuery({
+    queryKey: ['draft', year ?? null, team ?? null],
+    queryFn: () => api.get<DraftOut>(`/draft${query({ year, team })}`),
+    ...CAREER,
+    enabled: useCareerLoaded(),
+    placeholderData: keepPreviousData,
+  })
+
+/** Records: the FBS's, or a program's (default: the user's). */
+export const useRecords = (scope: 'fbs' | 'program', team?: string) =>
+  useQuery({
+    queryKey: ['records', scope, team ?? null],
+    queryFn: () => api.get<RecordsOut>(`/records${query({ scope, team })}`),
+    ...CAREER,
+    enabled: useCareerLoaded(),
+    placeholderData: keepPreviousData,
+  })
+
+export const useHallOfFame = () =>
+  useQuery({ queryKey: ['hall-of-fame'], queryFn: () => api.get<HallOut>('/hall-of-fame'), ...CAREER, enabled: useCareerLoaded() })

@@ -36,6 +36,12 @@ const ICONS = {
   history: icon(<><path d="M4 12a8 8 0 1 0 2.4-5.7" /><path d="M4 4.5v3.8h3.8" /><path d="M12 8v4.3l3 1.9" /></>),
   settings: icon(<><path d="M4 7h10M18 7h2M4 12h4M12 12h8M4 17h12M20 17h0" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="17" r="2" /></>),
   saves: icon(<><path d="M5 4.5h11l3 3V19.5H5z" /><path d="M8 4.5v5h7v-5M8 19.5v-6h8v6" /></>),
+  // A door with an arrow through it: players coming and going in the transfer portal.
+  portal: icon(<><path d="M13 4.5H6.5v15H13" /><path d="M10 12h10M17 8.5l3.5 3.5-3.5 3.5" /></>),
+  // A dollar sign in a coin: the program's money.
+  finances: icon(<><circle cx="12" cy="12" r="8.5" /><path d="M14.6 9.2c-.4-.9-1.4-1.5-2.6-1.5-1.5 0-2.6.8-2.6 2s1.1 1.7 2.6 2 2.7.8 2.7 2.1-1.2 2.1-2.7 2.1c-1.3 0-2.3-.6-2.7-1.6M12 6v1.7M12 16.3V18" /></>),
+  // A clipboard with a check: the head coach's own career.
+  coach: icon(<><rect x="5.5" y="5" width="13" height="15.5" rx="2" /><path d="M9.5 5V3.5h5V5" /><path d="m9 13 2 2 4-4.5" /></>),
   more: icon(<><circle cx="5.5" cy="12" r="1.3" /><circle cx="12" cy="12" r="1.3" /><circle cx="18.5" cy="12" r="1.3" /></>),
 } as const
 

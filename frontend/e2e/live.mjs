@@ -167,8 +167,10 @@ async function walk(size, context, phone) {
   check(painted, `${where('viewer')}: the field isn't drawn`)
 
   // Taking the offense's calls: the next Georgia snap asks, and a playbook call shows in the log.
-  await press(page.getByText('Who calls the plays'))
-  await press(page.getByRole('switch', { name: /^I call the offense/ }))
+  // An exhibition starts with the user calling the offense, the AI the defense: "You call" shows it.
+  const caller = (unit) => page.getByRole('group', { name: 'You call' }).getByRole('button', { name: new RegExp(`^${unit}`) })
+  check((await caller('Offense').getAttribute('aria-pressed')) === 'true', `${where('callers')}: the exhibition doesn't start with the user calling the offense`)
+  check((await caller('Defense').getAttribute('aria-pressed')) === 'false', `${where('callers')}: the exhibition starts with the user calling the defense`)
   const deadline = Date.now() + 90_000
   const calledMesh = () => commands().some((c) => c.type === 'call' && (real ? c.offense : c.offense?.play === 'mesh'))
   while (Date.now() < deadline && !calledMesh()) {
@@ -176,7 +178,8 @@ async function walk(size, context, phone) {
     else await page.waitForTimeout(100)
   }
   check(calledMesh(), `${where('call')}: no play call was sent from the sheet`)
-  await press(page.getByRole('switch', { name: /^I call the offense/ }))
+  await press(caller('Offense'))
+  check(commands().some((c) => c.type === 'caller' && c.offense === 'ai'), `${where('callers')}: handing the offense back wasn't sent`)
   await clear()
   if (!real) await page.getByRole('list', { name: 'Play log' }).getByText(/Mesh/).first().waitFor({ timeout: 60_000 })
 
@@ -186,18 +189,23 @@ async function walk(size, context, phone) {
   // Highlights: the skipped snaps go straight into the log.
   await press(page.getByRole('radiogroup', { name: 'Mode' }).getByRole('radio', { name: 'Highlights' }))
   check(commands().some((c) => c.type === 'mode' && c.mode === 'highlights'), `${where('highlights')}: the mode wasn't sent`)
-  // A timeout, between snaps.
+  // A timeout, between snaps: the home team's pips go down by one (the real game may have used
+  // some already, and refuses a timeout before a kickoff or a try: then it's tried again later).
   const timeout = page.getByRole('button', { name: /^Timeout/ })
+  const pips = page.locator('.cc-bug-team[data-side="home"] .cc-bug-pips')
+  const left = async () => Number((await pips.getAttribute('aria-label'))?.match(/^(\d+)/)?.[1] ?? NaN)
   for (let tries = 0; ; tries++) {
     await clear()
     const ready = await page.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => /^Timeout/.test(b.textContent ?? '') && !b.disabled), null, { timeout: 5000 }).then(() => true, () => false)
     if (ready && !(await sheetOpen())) {
+      const before = await left()
+      if (!real) check(before === 3, `${where('timeout')}: ${before} timeouts before, not 3`)
       await timeout.click({ timeout: 5000 }).catch(() => undefined)
-      if (commands().some((c) => c.type === 'timeout')) break
+      const taken = await pips.and(page.locator(`[aria-label="${before - 1} timeouts left"]`)).waitFor({ timeout: real ? 5000 : 30_000 }).then(() => true, () => false)
+      if (taken) break
     }
-    if (tries > 20) throw new Error('the timeout button never came free')
+    if (tries > 20) throw new Error('the timeout was never taken')
   }
-  await page.locator('.cc-bug-team[data-side="home"] .cc-bug-pips[aria-label="2 timeouts left"]').waitFor({ timeout: 30_000 })
   await at('highlights')
   await shoot('highlights')
   for (const tab of ['Box', 'Drives', 'Plays']) {

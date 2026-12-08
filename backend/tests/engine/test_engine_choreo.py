@@ -98,3 +98,34 @@ def test_a_picture_renders(make_setup: MakeSetup) -> None:
     play, anim = _anims(make_setup, 3)[5]
     html = page(anim, play.to_json(), "a snap")  # type: ignore[attr-defined]
     assert html.startswith("<!doctype html>") and "<svg" in html and "polyline" in html
+
+
+def test_kick_returns_form_up_and_big_moments_name_their_man(make_setup: MakeSetup) -> None:
+    """The return team falls back from the kick (it doesn't stand and wait for the catch); a
+    sack, a broken tackle, a big hit and an interception say who; a kick that's good carries on
+    past the posts."""
+    returns = moments = goals = 0
+    for seed in (1, 2, 3):
+        for play, anim in _anims(make_setup, seed):
+            events = anim["events"]
+            kinds = [e["kind"] for e in events]
+            frames = anim["frames"]
+            if play.kind == "kickoff" and "catch" in kinds and "touchback" not in kinds:
+                t_kick = next(e["t"] for e in events if e["kind"] == "kick")
+                t_catch = next(e["t"] for e in events if e["kind"] == "catch")
+                a = frames[round(t_kick * 10)]
+                b = frames[min(len(frames) - 1, round(t_catch * 10))]
+                moved = [math.hypot(b[5 + 2 * i] - a[5 + 2 * i], b[6 + 2 * i] - a[6 + 2 * i])
+                         for i in range(12, 22)]
+                assert sum(m >= 2.0 for m in moved) >= 7, (play.text, moved)
+                returns += 1
+            for e in events:
+                if e["kind"] in ("sack", "broken_tackle", "interception"):
+                    assert "who" in e and 0 <= e["who"] < 22, (play.text, e)
+                    moments += 1
+                if e["kind"] == "big_hit":
+                    assert 0 <= e["who"] < 22
+            if play.kind in ("fg", "xp") and "good" in kinds:
+                assert frames[-1][2] > 110.0, play.text
+                goals += 1
+    assert returns >= 3 and moments >= 10 and goals >= 3

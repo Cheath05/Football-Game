@@ -76,6 +76,7 @@ class RevenueDef(DefModel):
     tickets: TicketsDef
     donors: DonorsDef
     support: dict[str, int]
+    deficit_cover: float = Field(ge=0, le=1)  # M9: a share of a negative reserve, a year
     cfp_per_round: int
     bowl: int
     opening_reserve_per_prestige: int

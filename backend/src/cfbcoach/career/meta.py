@@ -25,6 +25,8 @@ class CareerSettings(BaseModel):
     # The playoff format: by the season's own rules ("auto": 12 teams in 2026, 24 from 2027),
     # or one of them for every season.
     cfp_format: CfpFormat = "auto"
+    # Classic mode: whether the athletic director can fire the user (coach mode: always).
+    allow_firing: bool = False
 
 
 class CareerMeta(BaseModel):

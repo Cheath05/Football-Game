@@ -357,3 +357,29 @@ def test_the_money_routes(api: TestClient) -> None:
     api.post("/api/career/advance", json={"to": "week"})
     api.post("/api/career/advance", json={"to": "week"})
     assert api.put("/api/revenue-share", json={"amounts": {}}).status_code == 422  # in season
+
+
+def test_old_ledgers_are_compacted_and_deficits_covered(rolled: Engine) -> None:
+    """M9: a finished season's ledger becomes one line a team a kind (the reserves stay), and
+    the university covers most of a negative reserve at the rollover."""
+    from cfbcoach.career.rollover import compact_ledger
+
+    with rolled.connect() as conn:
+        before = finance.reserves_all(conn)
+        lines = conn.execute(select(func.count()).select_from(ledger)
+                             .where(ledger.c.season == 2026)).scalar_one()
+        compact_ledger(conn, 2026)
+        rows = conn.execute(select(ledger.c.team_id, ledger.c.kind, func.count())
+                            .where(ledger.c.season == 2026)
+                            .group_by(ledger.c.team_id, ledger.c.kind)).all()
+        after = finance.reserves_all(conn)
+        tid = _user_id(conn)
+        day = date(2027, 6, 30)
+        finance.post(conn, 2027, tid, day, "staff", -(after[tid] + 1_000_000_000), "test")
+        finance.cover_deficits(conn, 2027, day)
+        covered = finance.reserves(conn, tid)
+        conn.rollback()
+    assert after == before
+    assert len(rows) < lines and all(n == 1 for _, _, n in rows)
+    share = load_money().revenue.deficit_cover
+    assert covered == -1_000_000_000 + round(1_000_000_000 * share)

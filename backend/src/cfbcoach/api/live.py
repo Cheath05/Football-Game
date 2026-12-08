@@ -120,7 +120,9 @@ def start_live(body: LiveIn, session: Session, request: Request) -> LiveOut:
                                          playbooks=chosen)
             except ValueError as exc:
                 raise HTTPException(400, str(exc)) from exc
-        reg.open(live_mod.LiveGame(live_id, setup, user_side=body.user_side), None)
+        # coaching a side of an exhibition, the user calls the offense from the start
+        reg.open(live_mod.LiveGame(live_id, setup, user_side=body.user_side,
+                                   callers={"offense": "user", "defense": "ai"}), None)
         return LiveOut(live_id=live_id)
     if body.replay is not None:
         from cfbcoach.career.store import read_report

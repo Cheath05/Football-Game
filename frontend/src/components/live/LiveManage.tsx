@@ -1,15 +1,15 @@
 import { Text } from '@mantine/core'
 import { Link } from '@tanstack/react-router'
 
-import { useDepthChart, useScheme } from '../../api/hooks'
+import { useDepthChart } from '../../api/hooks'
+import type { PlanKey } from '../../api/types'
 import { SLIDERS, injuryTag } from '../../lib/management'
 import { ratingColor } from '../../lib/players'
 import PlanSlider from '../PlanSlider'
 
-// The live viewer's management tabs (M6), for the user's own career game. The live server takes no
-// game-plan changes yet (docs/LIVE.md has no `gameplan` message), so both are read-only here: the
-// depth chart and the plan the team kicked off with. The Playbook page and the roster's depth chart
-// change them before the next game.
+// The live viewer's management tabs (M6): the depth chart (the user's career game, read-only: the
+// roster's depth chart changes it before the next game) and the game plan, which the user changes
+// from the next snap (docs/LIVE.md's `gameplan` message).
 
 /** Who starts where: each position's slots and the players in them, then the next man up. */
 export function LiveDepth() {
@@ -59,12 +59,9 @@ export function LiveDepth() {
   )
 }
 
-/** The game plan the team is playing: the nine sliders and what each makes it do. */
-export function LivePlan() {
-  const scheme = useScheme()
-  const s = scheme.data
-  if (scheme.error) return <p className="cc-stat-empty">The game plan can’t be shown.</p>
-  if (!s) return <p className="cc-stat-empty">Loading the game plan…</p>
+/** The game plan the team is playing: the nine sliders and what each makes it do. Moving one changes
+ * the plan from the next snap. */
+export function LivePlan({ plan, onChange }: { plan: Partial<Record<PlanKey, number>>; onChange: (key: PlanKey, value: number) => void }) {
   return (
     <div className="cc-live-plan">
       <div className="cc-manage-cols">
@@ -72,13 +69,13 @@ export function LivePlan() {
           <div key={side} className="cc-sliders" role="group" aria-label={side === 'offense' ? 'Offense sliders' : 'Defense sliders'}>
             <div className="cc-label">{side === 'offense' ? 'Offense' : 'Defense'}</div>
             {SLIDERS.filter((sl) => sl.side === side).map((sl) => (
-              <PlanSlider key={sl.key} slider={sl} value={s.plan[sl.key]} fallback={s.defaults?.[sl.key] ?? null} readOnly />
+              <PlanSlider key={sl.key} slider={sl} value={plan[sl.key as PlanKey] ?? null} fallback={null} onChange={(v) => onChange(sl.key as PlanKey, v)} />
             ))}
           </div>
         ))}
       </div>
       <Text size="sm" c="dimmed">
-        The plan can’t be changed during a game yet. Set it on the <Link to="/playbook" className="cc-text-link">Playbook</Link> page before the next one.
+        Changes count from the next snap, for this game only. The <Link to="/playbook" className="cc-text-link">Playbook</Link> page sets the plan for the games to come.
       </Text>
     </div>
   )

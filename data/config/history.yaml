@@ -59,11 +59,13 @@ awards:
     shown: 10               # the vote's top ten
     team_weight: 1.6        # the Heisman leans on winning more than other awards
     position: {QB: 1.0, RB: 0.85, WR: 0.7, TE: 0.45, default: 0.3}
+    tier: {P4: 0.6, IND: 0.4, G6: 0.0}   # the voters watch the big conferences
   coach:
     expected_ranked: [10.8, 0.2]   # expected wins for a preseason No. r: a - b·r
     expected_unranked: [3.0, 0.07] # unranked: a + b·prestige
   # The national awards: who's eligible, and how the winner is chosen ("heisman" uses the
-  # Heisman score without the vote; otherwise each position's own).
+  # Heisman score without the vote, "rating" the rating and team only, so linemen of every kind
+  # compare; otherwise each position's own).
   list:
     - {key: heisman, name: Heisman Trophy, about: The most outstanding player}
     - {key: maxwell, name: Maxwell Award, about: The best all-around player, positions: [QB, RB, WR, TE], score: heisman}
@@ -72,13 +74,13 @@ awards:
     - {key: doak_walker, name: Doak Walker Award, about: The best running back, positions: [RB]}
     - {key: biletnikoff, name: Biletnikoff Award, about: The best receiver, positions: [WR]}
     - {key: mackey, name: John Mackey Award, about: The best tight end, positions: [TE]}
-    - {key: outland, name: Outland Trophy, about: The best interior lineman, positions: [OT, OG, C, DT]}
+    - {key: outland, name: Outland Trophy, about: The best interior lineman, positions: [OT, OG, C, DT], score: rating}
     - {key: rimington, name: Rimington Trophy, about: The best center, positions: [C]}
     - {key: bednarik, name: Chuck Bednarik Award, about: The defensive player of the year, positions: [EDGE, DT, LB, CB, S]}
     - {key: nagurski, name: Bronko Nagurski Trophy, about: The best defensive player, positions: [EDGE, DT, LB, CB, S]}
     - {key: butkus, name: Butkus Award, about: The best linebacker, positions: [LB]}
     - {key: thorpe, name: Jim Thorpe Award, about: The best defensive back, positions: [CB, S]}
-    - {key: lombardi, name: Lombardi Award, about: The best lineman or linebacker, positions: [OT, OG, C, EDGE, DT, LB]}
+    - {key: lombardi, name: Lombardi Award, about: The best lineman or linebacker, positions: [OT, OG, C, EDGE, DT, LB], score: rating}
     - {key: lou_groza, name: Lou Groza Award, about: The best place-kicker, positions: [K]}
     - {key: ray_guy, name: Ray Guy Award, about: The best punter, positions: [P]}
     - {key: coach_of_the_year, name: Coach of the Year, about: The head coach who did the most with his team}
@@ -122,12 +124,12 @@ records:
     - {key: fgm, label: Field goals made, group: kicking, field: fgm}
 
 hall_of_fame:
-  bar: 8.0                  # points to be inducted
-  heisman: 10
-  heisman_finalist: 2
-  award: 4                  # any other national award
-  all_america: [4, 2, 1]    # first, second, third team
-  conference_poy: 1.5
+  bar: 12.0                 # points to be inducted
+  heisman: 8
+  heisman_finalist: 1.5
+  award: 2                  # any other national award
+  all_america: [3, 1.5, 0.75]   # first, second, third team
+  conference_poy: 1
   all_conference: 0.5       # first team
   stats:                    # a career this good is worth 3 points, more in proportion
     pass_yds: 10000

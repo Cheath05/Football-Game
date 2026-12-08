@@ -167,7 +167,7 @@ def at_rollover(conn: Connection, meta: CareerMeta, year: int, dev: Any,
     """The rollover's freshmen: the finished season's class signs through signing day and
     enrolls at ``year``, walk-ons fill rosters still short. Returns how many joined each team.
     ``meta`` is the finished season's."""
-    from cfbcoach.recruiting.enroll import enroll, walk_ons
+    from cfbcoach.recruiting.enroll import enroll, slim, walk_ons
 
     if not has_class(conn, year):
         from cfbcoach.career.rollover import freshmen
@@ -177,4 +177,5 @@ def at_rollover(conn: Connection, meta: CareerMeta, year: int, dev: Any,
     joined = enroll(conn, meta.seed, year)
     for tid, n in walk_ons(conn, meta.seed, year).items():
         joined[tid] = joined.get(tid, 0) + n
+    slim(conn, year)  # enrolled classes keep only what history reads
     return joined

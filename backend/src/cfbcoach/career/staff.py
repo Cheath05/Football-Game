@@ -20,7 +20,7 @@ Every draw comes from a stream keyed by the coach's key (or the team's) and the 
 """
 
 from collections import defaultdict
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any
 
 from sqlalchemy import Connection, bindparam, func, select, update
@@ -28,7 +28,7 @@ from sqlalchemy import Connection, bindparam, func, select, update
 from cfbcoach.career.meta import CareerError, CareerMeta
 from cfbcoach.career.news import NewsDesk
 from cfbcoach.career.sim import Coordinators, Simulator
-from cfbcoach.career.teams import Teams
+from cfbcoach.career.teams import TeamRow, Teams
 from cfbcoach.core.rng import chance, derive_random, normal, randint
 from cfbcoach.defs.management import ROLES, StaffDef, load_management
 from cfbcoach.persistence.schema import (
@@ -335,14 +335,19 @@ def history_of(conn: Connection, staff_id: int) -> list[dict[str, Any]]:
 
 
 def carousel(conn: Connection, meta: CareerMeta, done: int, teams: Teams, books: Books,
-             desk: NewsDesk, records: Mapping[int, tuple[int, int]] | None = None) -> set[str]:
-    """The coaching carousel after season ``done``'s regular season and title games (this
-    module's docstring; ``records``: each team's wins and losses, by default its team season).
-    Returns the AI teams whose offensive or defensive coordinator (or head coach) changed."""
+             desk: NewsDesk, records: Mapping[int, tuple[int, int]] | None = None, *,
+             user_employed: bool = True,
+             hold: Callable[[list[TeamRow]], set[int]] | None = None) -> set[str]:
+    """The coaching carousel after season ``done``'s regular season (this module's docstring;
+    ``records``: each team's wins and losses, by default its team season). With the user out of
+    work, his old team is an AI one. ``hold`` is shown the open head jobs and returns those to
+    keep open (the user's job offers). Returns the AI teams whose offensive or defensive
+    coordinator (or head coach) changed."""
     cfg = load_management().staff
     car = cfg.carousel
     seed, year = meta.seed, done + 1
     user = teams.by_key[meta.team]
+    user_id = user.id if user_employed else -1
     by_id = teams.by_id
     prestige = {t.id: t.prestige for t in teams.by_key.values()}
     names = {t.id: t.school for t in teams.by_key.values()}
@@ -382,7 +387,7 @@ def carousel(conn: Connection, meta: CareerMeta, done: int, teams: Teams, books:
             continue
         if chance(rng, min(1.0, car.retire_chance * (r.age - car.retire_age + 1))):
             leave(r, "retired", retire=True)
-            if r.team_id == user.id:
+            if r.team_id == user_id:
                 desk.post(stamp, "staff", user, f"{r.first_name} {r.last_name} retires",
                           f"Your {role_name(r.role)} {r.first_name} {r.last_name} has retired. "
                           "Hire a replacement on the Staff page.")
@@ -412,9 +417,9 @@ def carousel(conn: Connection, meta: CareerMeta, done: int, teams: Teams, books:
             continue
         rng = derive_random(seed, "renew", r.key, year)
         years = randint(rng, *cfg.contract_years)
-        if r.team_id == user.id or chance(rng, car.renew_chance):
+        if r.team_id == user_id or chance(rng, car.renew_chance):
             conn.execute(update(staff).where(staff.c.id == r.id).values(contract_years=years))
-            if r.team_id == user.id:
+            if r.team_id == user_id:
                 desk.post(stamp, "staff", user,
                           f"{r.first_name} {r.last_name} signs a new contract",
                           f"Your {role_name(r.role)} signs on for {years} more "
@@ -432,7 +437,7 @@ def carousel(conn: Connection, meta: CareerMeta, done: int, teams: Teams, books:
         if not chance(rng, car.coordinator_leave_chance):
             continue
         bigger = [t for t in ranked if t.prestige > prestige[int(r.team_id)] + 5
-                  and t.id != user.id]
+                  and t.id != user_id]
         if not bigger:
             continue
         to = bigger[randint(rng, 0, len(bigger) - 1)]
@@ -443,53 +448,27 @@ def carousel(conn: Connection, meta: CareerMeta, done: int, teams: Teams, books:
         source = int(r.team_id)
         leave(r, "poached", to.key)
         _join(conn, seed, r, to.id, year, events, changed)
-        if source == user.id:
+        if source == user_id:
             desk.post(stamp, "staff", user,
                       f"{to.school} hires away {r.first_name} {r.last_name}",
                       f"Your {role_name(r.role)} {r.first_name} {r.last_name} leaves for "
                       f"{to.school}. Hire a replacement on the Staff page.")
 
-    # Open head jobs, biggest programs first: top coordinators elsewhere, then free agents.
-    for t in ranked:
-        if t.id == user.id or _holder(conn, t.id, "HC") is not None:
-            continue
-        hired = None
-        pool = sorted(_active(conn, roles=("OC", "DC")),
-                      key=lambda r: (-int(r.play_calling), r.id))
-        for r in pool:
-            if (r.team_id is None or r.team_id == t.id or int(r.play_calling) < car.poach_rating
-                    or prestige[int(r.team_id)] > t.prestige + 10):
-                continue
-            if chance(derive_random(seed, "head-job", r.key, t.key, year), car.poach_chance):
-                source = int(r.team_id)
-                leave(r, "poached", t.key)
-                conn.execute(update(staff).where(staff.c.id == r.id).values(role="HC"))
-                hired = r
-                if source == user.id:
-                    desk.post(stamp, "staff", user,
-                              f"{r.first_name} {r.last_name} is {t.school}'s new head coach",
-                              f"Your {role_name(r.role)} {r.first_name} {r.last_name} leaves "
-                              f"to be the head coach at {t.school}. Hire a replacement on the "
-                              "Staff page.")
-                break
-        if hired is None:
-            hired = _best_free(conn, cfg, "HC") or _new_coach(conn, seed, year, t, "HC", books)
-        _join(conn, seed, hired, t.id, year, events, changed, role="HC")
-        desk.post(stamp, "staff", t, f"{t.school} hires {hired.first_name} {hired.last_name}",
-                  f"{hired.first_name} {hired.last_name} is the new head coach at {t.school}.")
+    # Open head jobs, biggest programs first (those offered to the user held open): top
+    # coordinators elsewhere, then free agents.
+    openings = [t for t in ranked if t.id != user_id and _holder(conn, t.id, "HC") is None]
+    held = hold(openings) if hold is not None else set()
+    for t in openings:
+        if t.id not in held:
+            _hire_head(conn, seed, done, t, teams, user_id, books, desk, stamp, events, changed)
 
     # Every other AI opening, from the pool (or a new coach when it runs dry).
-    for t in ranked:
-        if t.id == user.id:
-            continue
+    _fill_openings(conn, seed, year, ranked, user_id, books, events, changed)
+    if user_employed:
         for role in ROLES[1:]:
-            if _holder(conn, t.id, role) is None:
-                hired = _best_free(conn, cfg, role) or _new_coach(conn, seed, year, t, role, books)
-                _join(conn, seed, hired, t.id, year, events, changed)
-    for role in ROLES[1:]:
-        if _holder(conn, user.id, role) is None:
-            desk.post(stamp, "staff", user, f"{user.school} needs a {role_name(role)}",
-                      f"The {role_name(role)} job is open. Hire one on the Staff page.")
+            if _holder(conn, user_id, role) is None:
+                desk.post(stamp, "staff", user, f"{user.school} needs a {role_name(role)}",
+                          f"The {role_name(role)} job is open. Hire one on the Staff page.")
 
     # The pool, topped back up.
     pool_size = conn.execute(select(func.count()).select_from(staff).where(
@@ -498,7 +477,77 @@ def carousel(conn: Connection, meta: CareerMeta, done: int, teams: Teams, books:
         fresh = _free_agents(seed, year, cfg.free_agents - int(pool_size), books)
         conn.execute(staff.insert(), fresh)
     _history(conn, events)
-    return {by_id[t].key for t in changed if t in by_id and t != user.id}
+    return {by_id[t].key for t in changed if t in by_id and t != user_id}
+
+
+def _hire_head(conn: Connection, seed: int, done: int, t: TeamRow, teams: Teams, user_id: int,
+               books: Books, desk: NewsDesk, stamp: str,
+               events: list[tuple[int, int, int | None, str, str, str | None]],
+               changed: set[int]) -> None:
+    """Fill ``t``'s open head job: a top coordinator from a program not much bigger (he may say
+    no), else the best free agent, else a new coach."""
+    cfg = load_management().staff
+    car = cfg.carousel
+    year = done + 1
+    prestige = {x.id: x.prestige for x in teams.by_key.values()}
+    hired = None
+    pool = sorted(_active(conn, roles=("OC", "DC")), key=lambda r: (-int(r.play_calling), r.id))
+    for r in pool:
+        if (r.team_id is None or r.team_id == t.id or int(r.play_calling) < car.poach_rating
+                or prestige[int(r.team_id)] > t.prestige + 10):
+            continue
+        if chance(derive_random(seed, "head-job", r.key, t.key, year), car.poach_chance):
+            source = int(r.team_id)
+            conn.execute(update(staff).where(staff.c.id == r.id).values(team_id=None, role="HC"))
+            events.append((r.id, done, source, r.role, "poached", t.key))
+            changed.add(source)
+            hired = r
+            if source == user_id:
+                user = teams.by_id[user_id]
+                desk.post(stamp, "staff", user,
+                          f"{r.first_name} {r.last_name} is {t.school}'s new head coach",
+                          f"Your {cfg.roles[r.role].name.lower()} {r.first_name} {r.last_name} "
+                          f"leaves to be the head coach at {t.school}. Hire a replacement on "
+                          "the Staff page.")
+            break
+    if hired is None:
+        hired = _best_free(conn, cfg, "HC") or _new_coach(conn, seed, year, t, "HC", books)
+    _join(conn, seed, hired, t.id, year, events, changed, role="HC")
+    desk.post(stamp, "staff", t, f"{t.school} hires {hired.first_name} {hired.last_name}",
+              f"{hired.first_name} {hired.last_name} is the new head coach at {t.school}.")
+
+
+def _fill_openings(conn: Connection, seed: int, year: int, ranked: Sequence[TeamRow],
+                   user_id: int, books: Books,
+                   events: list[tuple[int, int, int | None, str, str, str | None]],
+                   changed: set[int]) -> None:
+    cfg = load_management().staff
+    for t in ranked:
+        if t.id == user_id:
+            continue
+        for role in ROLES[1:]:
+            if _holder(conn, t.id, role) is None:
+                hired = _best_free(conn, cfg, role) or _new_coach(conn, seed, year, t, role, books)
+                _join(conn, seed, hired, t.id, year, events, changed)
+
+
+def fill_head_job(conn: Connection, meta: CareerMeta, t: TeamRow, books: Books, desk: NewsDesk,
+                  *, user_id: int | None) -> None:
+    """Fill a head job held open for the user (an offer he turned down, or the job he left),
+    and the openings that leaves behind."""
+    from cfbcoach.career.teams import load_teams_info
+
+    teams = load_teams_info(conn, meta.season)
+    events: list[tuple[int, int, int | None, str, str, str | None]] = []
+    changed: set[int] = set()
+    uid = -1 if user_id is None else user_id
+    if _holder(conn, t.id, "HC") is None:
+        _hire_head(conn, meta.seed, meta.season, t, teams, uid, books, desk, meta.game_date,
+                   events, changed)
+    ranked = sorted((x for x in teams.by_key.values() if x.level == "FBS"),
+                    key=lambda x: (-x.prestige, x.key))
+    _fill_openings(conn, meta.seed, meta.season + 1, ranked, uid, books, events, changed)
+    _history(conn, events)
 
 
 def _active(conn: Connection, roles: Sequence[str] = ROLES) -> list[Any]:
@@ -513,7 +562,8 @@ def _holder(conn: Connection, team_id: int, role: str) -> Any:
 
 def _best_free(conn: Connection, cfg: StaffDef, role: str) -> Any:
     rows = conn.execute(select(staff).where(staff.c.team_id.is_(None), staff.c.role == role,
-                                            staff.c.status == "active")).all()
+                                            staff.c.status == "active",
+                                            staff.c.is_user.is_(False))).all()
     return min(rows, key=lambda r: (-skill_of(cfg, r), r.id)) if rows else None
 
 

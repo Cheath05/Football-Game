@@ -12,6 +12,7 @@ from datetime import date, timedelta
 
 from sqlalchemy import Connection, func, select
 
+from cfbcoach.career.coach import start_coach
 from cfbcoach.career.depth import fill_depth
 from cfbcoach.career.meta import (
     CareerError,
@@ -118,6 +119,7 @@ def start_career(conn: Connection, *, mode: CareerMode, team: str, coach: str, s
         for key, (offense, defense) in sorted(schemes.items())])
     setup_management(conn, meta, teams, simulator, schemes)
     setup_money(conn, seed=seed, season=year, today=game_def.career_start)
+    start_coach(conn, meta, teams)
     recruiting_hooks.start(conn, meta)  # M7: the class recruited this season
     preseason_polls(conn, seed=seed, season=year, teams=teams)
     desk = NewsDesk(conn, year)

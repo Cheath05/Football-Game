@@ -10,7 +10,14 @@ import TeamSeasons from '../components/TeamSeasons'
 import { briefColors } from '../lib/games'
 import { usePageHeader } from '../lib/pageHeader'
 
-// The career's history: every finished season's national and FCS champions (a season opens to its
+const HONOURS = [
+  { to: '/awards', title: 'Awards', about: 'The Heisman, every national award, All-Americans' },
+  { to: '/draft', title: 'NFL Draft', about: 'Every pick, and your school’s draft history' },
+  { to: '/records', title: 'Records', about: 'Single-game, season and career, yours and the FBS’s' },
+  { to: '/hall-of-fame', title: 'Hall of Fame', about: 'The greats, players and coaches' },
+] as const
+
+// The career's history: the honours (M9: awards, the draft, records, the Hall of Fame), every finished season's national and FCS champions (a season opens to its
 // conference champions), and the player's own seasons.
 export default function HistoryPage() {
   usePageHeader('History')
@@ -21,6 +28,14 @@ export default function HistoryPage() {
   return (
     <Stack gap="lg">
       <Title order={2}>History</Title>
+      <nav className="cc-honours-nav" aria-label="Honours">
+        {HONOURS.map((h) => (
+          <Link key={h.to} to={h.to} className="cc-honours-link">
+            <span className="cc-honours-link-title">{h.title}</span>
+            <span className="cc-honours-link-about">{h.about}</span>
+          </Link>
+        ))}
+      </nav>
       <section className="cc-stat-section" aria-labelledby="history-champions">
         <h3 className="cc-stat-title" id="history-champions">
           Champions

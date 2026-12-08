@@ -1,0 +1,51 @@
+# The user's coaching career (M9): reputation, the contract, the hot seat, firing and job offers.
+# Tuning assumptions. Reputation and heat are 0-100.
+
+reputation:
+  # Where a new career starts: coach mode's set figure; classic mode's base + per_prestige x
+  # the program's prestige.
+  coach_start: 35
+  classic_base: 40
+  classic_per_prestige: 0.4
+  # Each season's change (at the season's end):
+  per_win_over: 2.0           # per win above (or below) the AD's expected wins
+  conference_title: 4.0
+  playoff: 4.0                # making the CFP
+  playoff_win: 2.0            # each CFP win
+  national_title: 8.0
+  bowl_win: 1.5
+  bowl: 0.5                   # a bowl appearance
+  recruiting_per_star: 2.0    # the class's average stars above 3 (signed and committed)
+  development: 1.5            # per overall point his returning players grew above the league's
+  fired: -8.0
+  max_change: 15.0            # a season's change, either way
+
+contract:
+  years: {coach: 4, classic: 5, new_job: 5}
+  extend_below: 1             # with this many years left after a season...
+  extend_when: 55             # ...and reputation at least this, the AD extends...
+  extension: 3                # ...by this many years
+  buyout_share: 0.6           # of the remaining salary, paid if he's fired
+  # Salary: management.yaml's head-coach range, from its bottom at prestige 0 to its top at 100
+  # (a square curve).
+
+hot_seat:
+  base: 25
+  per_win_short: 12           # per projected win below the AD's expectation this season
+  last_season: 6              # per win short last season (at this school)
+  reputation: 0.4             # per reputation point above 50, cooler
+  first_season: 15            # cooler in a coach's first season at a school
+  labels:                     # the label for heat at or above each value (highest first)
+    - {at: 80, label: On the brink}
+    - {at: 60, label: Hot}
+    - {at: 35, label: Warm}
+    - {at: 0, label: Secure}
+  fire_from: 60               # after the regular season, heat at or above this risks firing...
+  fire_chance_at_100: 1.0     # ...a chance rising linearly to this at 100
+
+offers:                       # open until the day before the early signing period
+  max: 3
+  above_reputation: 12        # openings up to this much prestige above his reputation
+  step_up: 5                  # an employed coach only hears from programs this much bigger
+  chance: 0.7                 # each fitting opening offers this often
+  decommit_chance: 0.5        # each recruit committed to his old school decommits this often

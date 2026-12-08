@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 from sqlalchemy import Connection, inspect, text
 
+from cfbcoach.history.tables import HISTORY_M9_TABLES
 from cfbcoach.persistence import migrations
 from cfbcoach.persistence.database import (
     SchemaMismatch,
@@ -19,6 +20,7 @@ from cfbcoach.persistence.schema import (
     SCHEMA_VERSION,
     WORLD_TABLES,
 )
+from cfbcoach.recruiting.tables import RECRUITING_TABLES
 
 
 def test_a_new_database_needs_nothing(tmp_path: Path) -> None:
@@ -148,6 +150,44 @@ def test_a_v4_career_gets_the_management_tables(tmp_path: Path) -> None:
                                 "FROM player_state")).one()
     assert {t.name for t in MANAGEMENT_TABLES} <= names
     assert tuple(row) == ("knee", 70, 0, 0)
+    assert migrations.migrate(engine) == SCHEMA_VERSION  # again: nothing to do
+    engine.dispose()
+
+
+def test_a_v6_career_gets_the_recruiting_tables(tmp_path: Path) -> None:
+    """v7 (M7): recruits, interest, offers, visits and the recruiting log, empty."""
+    engine = create_database(tmp_path / "m8.sqlite")
+    with engine.begin() as conn:
+        for table in reversed(RECRUITING_TABLES):
+            table.drop(conn)
+        conn.execute(text("INSERT INTO season (year, label) VALUES (2026, '2026')"))
+    write_meta(engine, {"schema_version": 6})
+    assert migrations.migrate(engine) == 6
+    with engine.connect() as conn:
+        names = set(inspect(conn).get_table_names())
+        assert conn.execute(text("SELECT year FROM season")).scalar() == 2026
+        assert conn.execute(text("SELECT COUNT(*) FROM recruit")).scalar() == 0
+    assert {t.name for t in RECRUITING_TABLES} <= names
+    assert read_meta(engine)["schema_version"] == SCHEMA_VERSION
+    assert migrations.migrate(engine) == SCHEMA_VERSION  # again: nothing to do
+    engine.dispose()
+
+
+def test_a_v7_career_gets_the_honours_tables(tmp_path: Path) -> None:
+    """v8 (M9): awards, honour teams, the draft, records and the Hall of Fame, empty."""
+    engine = create_database(tmp_path / "m9.sqlite")
+    with engine.begin() as conn:
+        for table in reversed(HISTORY_M9_TABLES):
+            table.drop(conn)
+        conn.execute(text("INSERT INTO season (year, label) VALUES (2026, '2026')"))
+    write_meta(engine, {"schema_version": 7})
+    assert migrations.migrate(engine) == 7
+    with engine.connect() as conn:
+        names = set(inspect(conn).get_table_names())
+        assert conn.execute(text("SELECT year FROM season")).scalar() == 2026
+        assert conn.execute(text("SELECT COUNT(*) FROM award")).scalar() == 0
+    assert {t.name for t in HISTORY_M9_TABLES} <= names
+    assert read_meta(engine)["schema_version"] == SCHEMA_VERSION
     assert migrations.migrate(engine) == SCHEMA_VERSION  # again: nothing to do
     engine.dispose()
 

@@ -177,7 +177,19 @@ def dashboard(conn: Connection) -> dict[str, Any]:
         "standings": _tables(view, [user.conference], records, ap)[0],
         "news": [{"date": n.date, "kind": n.kind, "headline": n.headline, "body": n.body}
                  for n in items],
+        "coach": _coach_brief(conn, meta, view.teams),
     }
+
+
+def _coach_brief(conn: Connection, meta: Any, teams: Any) -> dict[str, Any]:
+    """The coach on Home: status, reputation, the hot seat and open offers."""
+    from cfbcoach.career import coach
+
+    state = coach.ensure_coach(conn, meta, teams)
+    return {"status": state.status, "reputation": round(state.reputation, 1),
+            "hot_seat": coach.hot_seat(conn, meta, teams, state)
+            if state.status == "employed" else None,
+            "offers": len(coach.open_offers(state))}
 
 
 def _latest_rank(view: View, key: str, team_key: str) -> int | None:

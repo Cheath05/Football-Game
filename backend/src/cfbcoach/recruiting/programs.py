@@ -4,11 +4,13 @@ and the class so far; and from those what each wants (a class of a target size, 
 which prospects it can hope to land (a window of national ranks by its prestige rank)."""
 
 from collections import Counter, defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
+from typing import Any
 
-from sqlalchemy import Connection, and_, func, select
+from sqlalchemy import Connection, and_, func, inspect, select
 
 from cfbcoach.core.paths import config_dir
 from cfbcoach.defs.loader import load_world
@@ -17,6 +19,8 @@ from cfbcoach.defs.recruiting import RecruitingDefs
 from cfbcoach.domain.positions import POSITION_KEYS
 from cfbcoach.persistence.schema import (
     conference,
+    facility,
+    finance,
     game,
     membership,
     player,
@@ -58,6 +62,16 @@ class Program:
     class_count: int = 0
     is_user: bool = False
     max_players: int = 105  # roster.yaml's
+    facilities: float | None = None  # M8: the mean facility level (1-10)
+    collective: float | None = None  # M8: the NIL collective against the FBS's biggest (0-1)
+
+    @property
+    def signature(self) -> tuple[object, ...]:
+        """What the season-long factors read of the program (prestige, coaches, scheme,
+        conference, money), so a change makes them be worked out again."""
+        return (self.prestige, self.head_coach, self.offense, self.defense, self.tier,
+                self.conference_prestige, self.capacity, self.facilities, self.collective,
+                self.latitude, self.longitude)
 
     def cap(self, defs: RecruitingDefs) -> int:
         """Signees this class at most: the class cap, and never past the roster maximum."""
@@ -100,6 +114,17 @@ class Program:
         typical = self.prestige_rank * w.per_rank
         low = max(1, int((typical - w.low_offset) * w.low_factor))
         return low, int(typical * w.high_factor + w.high_plus)
+
+
+def fetch(conn: Connection, sql: str, params: tuple[Any, ...] = ()) -> Sequence[Any]:
+    """Every row of a read, straight from the database driver: recruiting reads thousands of
+    rows a week, and fetching them one by one through SQLAlchemy costs more than the work."""
+    cursor = conn.connection.cursor()
+    try:
+        cursor.execute(sql, params)
+        return cursor.fetchall()
+    finally:
+        cursor.close()
 
 
 def ideal_roster(size: int) -> dict[str, int]:
@@ -171,14 +196,14 @@ def load_programs(conn: Connection, defs: RecruitingDefs, season: int, user_key:
             wins[int(tid)] += bool(won)
     pipeline: dict[int, Counter[str]] = defaultdict(Counter)
     returning: dict[int, dict[str, list[int]]] = defaultdict(lambda: defaultdict(list))
-    for p in conn.execute(select(player.c.team_id, player.c.home_state, player.c.position,
-                                 player.c.overall, player.c.last_season)
-                          .where(player.c.status == "active", player.c.team_id.is_not(None))):
-        tid = int(p.team_id)
-        if p.home_state:
-            pipeline[tid][p.home_state] += 1
-        if int(p.last_season) > season:
-            returning[tid][p.position].append(int(p.overall))
+    for tid, home_state, position, overall, last_season in fetch(
+            conn, "SELECT team_id, home_state, position, overall, last_season FROM player "
+            "WHERE status = 'active' AND team_id IS NOT NULL"):
+        if home_state:
+            pipeline[tid][home_state] += 1
+        if last_season > season:
+            returning[tid][position].append(overall)
+    levels, nil = _money(conn, season)
     out: dict[int, Program] = {}
     for r in rows:
         tid = int(r.id)
@@ -205,8 +230,24 @@ def load_programs(conn: Connection, defs: RecruitingDefs, season: int, user_key:
             games=games[tid], pipeline=pipeline.get(tid, Counter()),
             returning={p: list(v) for p, v in back.items()},
             returning_count=sum(len(v) for v in back.values()), is_user=r.key == user_key,
-            max_players=load_world().roster.max_players)
+            max_players=load_world().roster.max_players, facilities=levels.get(tid),
+            collective=nil.get(tid))
     return out
+
+
+def _money(conn: Connection, season: int) -> tuple[dict[int, float], dict[int, float]]:
+    """M8's facilities (each program's mean level) and NIL collectives (against the biggest);
+    empty in a career without money."""
+    if not inspect(conn).has_table("facility"):
+        return {}, {}
+    levels: dict[int, list[int]] = defaultdict(list)
+    for tid, level in conn.execute(select(facility.c.team_id, facility.c.level)):
+        levels[int(tid)].append(int(level))
+    pools = {int(tid): int(pool) for tid, pool in conn.execute(
+        select(finance.c.team_id, finance.c.nil_collective).where(finance.c.season == season))}
+    top = max(pools.values(), default=0)
+    return ({t: sum(v) / len(v) for t, v in levels.items()},
+            {t: v / top for t, v in pools.items()} if top > 0 else {})
 
 
 def home_results(conn: Connection, season: int, start: str, end: str

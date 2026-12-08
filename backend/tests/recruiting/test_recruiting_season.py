@@ -14,6 +14,7 @@ from cfbcoach.defs.loader import load_world
 from cfbcoach.persistence.schema import news, player, team
 from cfbcoach.recruiting.actions import set_auto
 from cfbcoach.recruiting.hooks import read_state
+from cfbcoach.recruiting.queries import rankings, team_class
 from cfbcoach.recruiting.tables import recruit
 
 
@@ -46,12 +47,22 @@ def test_a_season_of_recruiting_fills_the_next_rosters(career: Engine,
                                   .where(recruit.c.class_year == 2028)).scalar()
         stories = conn.execute(select(func.count()).select_from(news)
                                .where(news.c.kind == "recruiting")).scalar()
+        # The enrolled class is slimmed: its signees keep what history reads, the rest go.
+        slimmed: set[str] = set(conn.execute(select(recruit.c.ratings).where(
+            recruit.c.class_year == 2027)).scalars())
+        fresh = conn.execute(select(func.count()).select_from(recruit).where(
+            recruit.c.class_year == 2028, recruit.c.ratings != "")).scalar()
+        old_class = team_class(conn, None, 2027)
+        old_ranks = rankings(conn, 2027)["rows"]
     assert mid["committed"] + mid["signed"] > 1000  # most commit during the season
     assert state is not None and state.last_step is not None and not state.signing_done
     assert early is not None and early.early_done
     assert any("signees after National Signing Day" in h for h in rolled.headlines)
     assert meta.season == 2027 and meta.phase == "preseason"
-    assert set(status) <= {"enrolled", "gone"} and status["enrolled"] > 2400
+    assert set(status) == {"enrolled"} and status["enrolled"] > 2400
+    assert slimmed == {""} and fresh == 3000
+    assert old_class["recruits"] and all(r["status"] == "enrolled" for r in old_class["recruits"])
+    assert old_ranks and old_ranks[0]["points"] > 0
     assert freshmen["recruit"] == status["enrolled"]
     assert freshmen["generated"] < freshmen["recruit"] / 4  # walk-ons only fill the gaps
     assert all(rules.min_players <= sizes[t] <= rules.max_players for t in fbs)

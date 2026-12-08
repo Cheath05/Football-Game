@@ -4,12 +4,14 @@ bench``).
 A batch plays seeded games between a world's teams, read only, one after another (no process
 pools: the Mac this runs on is shared). Matchups are mostly conference pairs, the rest random FBS
 pairs, plus FBS-against-FCS games for the rate FBS teams beat FCS teams; every choice comes from
-streams keyed by the batch's seed, so a batch is repeatable.
+streams keyed by the batch's seed, so a batch is repeatable. Teams play their AI playbooks, or with
+``rotate`` (``cfbcoach calibrate --by-playbook``) every playbook in turn, so each one gets the same
+number of team-games against a mix of the others.
 """
 
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +23,7 @@ from cfbcoach.core.rng import derive_random, randint
 from cfbcoach.defs.common import DefModel, Label
 from cfbcoach.defs.loader import load_yaml
 from cfbcoach.engine import GameSetup, TeamInput, load_teams
+from cfbcoach.engine.config import TAGS, load_football
 from cfbcoach.engine.game import Game
 from cfbcoach.engine.load import season_of
 from cfbcoach.persistence.schema import conference, membership, team
@@ -64,6 +67,10 @@ class GameRecord:
     snaps: int
     seconds: float  # the game's own wall time
     big20: int = 0  # plays from scrimmage of 20+ yards (runs, catches, scrambles), both teams
+    # each team's (offense, defense) playbooks, and its calls: the offense's by tag (RUN, RPO,
+    # PASS, PA, SCREEN, SHOT), the defense's blitzes, man coverages and all its calls
+    books: tuple[tuple[str, str], tuple[str, str]] = (("", ""), ("", ""))
+    calls: tuple[dict[str, int], dict[str, int]] = field(default_factory=lambda: ({}, {}))
 
 
 @dataclass
@@ -73,6 +80,7 @@ class Batch:
     games: list[GameRecord] = field(default_factory=list)  # FBS against FBS
     fcs: list[GameRecord] = field(default_factory=list)  # FBS (home) against FCS
     wall: float = 0.0
+    rotated: bool = False  # the FBS games rotated the playbooks (not the AI's)
 
 
 def _fbs_and_fcs(conn: Any, season_year: int) -> tuple[list[str], dict[str, str], list[str]]:
@@ -110,27 +118,66 @@ def matchups(fbs: Sequence[str], conf: dict[str, str], games: int, seed: int,
     return pairs
 
 
-def _play(teams: dict[str, TeamInput], home: str, away: str, key: str, seed: int) -> GameRecord:
+def _calls(game: Game) -> tuple[dict[str, int], dict[str, int]]:
+    """Each team's calls: its offense's by tag, its defense's blitzes and man coverages."""
+    fb = load_football()
+    tags = {p.name: TAGS[p.tag] for p in fb.plays}  # the log names the calls
+    man = {c.name for c in fb.coverages if c.is_man}
+    rush = fb.blitz["none"].name
+    out: tuple[dict[str, int], dict[str, int]] = ({}, {})
+    for p in game.log:
+        if p.call is None:
+            continue
+        _, play, _, coverage, blitz = p.call
+        off, dfn = out[p.offense], out[1 - p.offense]
+        tag = tags[play]
+        off[tag] = off.get(tag, 0) + 1
+        dfn["calls"] = dfn.get("calls", 0) + 1
+        if blitz != rush:
+            dfn["blitz"] = dfn.get("blitz", 0) + 1
+        if coverage in man:
+            dfn["man"] = dfn.get("man", 0) + 1
+    return out
+
+
+def _play(teams: dict[str, TeamInput], home: str, away: str, key: str, seed: int,
+          books: tuple[tuple[str, str], tuple[str, str]] | None = None) -> GameRecord:
+    h, a = teams[home], teams[away]
+    if books is not None:
+        h = replace(h, offense=books[0][0], defense=books[0][1])
+        a = replace(a, offense=books[1][0], defense=books[1][1])
     start = time.perf_counter()
-    game = Game(GameSetup(teams[home], teams[away], key, seed))
+    game = Game(GameSetup(h, a, key, seed))
     report = game.run()
     seconds = time.perf_counter() - start
-    h, a = teams[home], teams[away]
     snaps = sum(1 for p in game.log if p.kind in SNAP_KINDS)
     big20 = sum(1 for p in game.log if p.kind in ("run", "pass", "scramble") and p.yards >= 20)
     return GameRecord(home, away, float(h.rating or 0), float(a.rating or 0), h.level, a.level,
                       report.score, report.overtimes,
-                      (report.team_stats(0), report.team_stats(1)), snaps, seconds, big20)
+                      (report.team_stats(0), report.team_stats(1)), snaps, seconds, big20,
+                      ((h.offense, h.defense), (a.offense, a.defense)), _calls(game))
+
+
+def rotation(i: int) -> tuple[tuple[str, str], tuple[str, str]]:
+    """Game ``i``'s playbooks when they rotate: every offense and defense in turn, home and away,
+    with the pairings shifting every lap so each offense meets every defense."""
+    fb = load_football()
+    off, dfn = sorted(fb.offense_books), sorted(fb.defense_books)
+    n, m = len(off), len(dfn)
+    lap = i // n
+    return ((off[i % n], dfn[(i + lap + n // 2) % m]),
+            (off[(i + n // 2) % n], dfn[(i + lap) % m]))
 
 
 def run_batch(world: Path, games: int, seed: int, fcs_games: int = 0,
-              progress: Callable[[int, int], None] | None = None) -> Batch:
+              progress: Callable[[int, int], None] | None = None,
+              rotate: bool = False) -> Batch:
     """Play ``games`` FBS-against-FBS games (and ``fcs_games`` FBS-against-FCS games) in the
-    world at ``world``, read only."""
+    world at ``world``, read only; with ``rotate``, the FBS games rotate the playbooks."""
     from cfbcoach.api.session import open_read_only
 
     targets = load_targets()
-    batch = Batch(seed=seed, world=world)
+    batch = Batch(seed=seed, world=world, rotated=rotate)
     engine = open_read_only(world)
     try:
         with engine.connect() as conn:
@@ -147,7 +194,8 @@ def run_batch(world: Path, games: int, seed: int, fcs_games: int = 0,
     start = time.perf_counter()
     total = len(pairs) + len(fcs_pairs)
     for i, (home, away) in enumerate(pairs):
-        batch.games.append(_play(teams, home, away, f"cal-{i}-{away}@{home}", seed))
+        batch.games.append(_play(teams, home, away, f"cal-{i}-{away}@{home}", seed,
+                                 rotation(i) if rotate else None))
         if progress is not None:
             progress(i + 1, total)
     for i, (home, away) in enumerate(fcs_pairs):

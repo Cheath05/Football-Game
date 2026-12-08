@@ -3,12 +3,14 @@ import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 
 import { errorText } from '../api/client'
-import { useDashboard, usePostseason, usePractice, useSetPractice } from '../api/hooks'
+import { useDashboard, useHeismanWatch, usePostseason, usePractice, useSetPractice } from '../api/hooks'
 import type { DashboardOut, GameLine, RankedTeam } from '../api/types'
+import CoachCard from '../components/CoachCard'
 import ContinueButton from '../components/ContinueButton'
 import WatchButton from '../components/WatchButton'
 import { useContinue } from '../lib/advance'
 import GameCard from '../components/GameCard'
+import HonourRow from '../components/HonourRow'
 import QueryProblem from '../components/QueryProblem'
 import StandingsTable from '../components/StandingsTable'
 import TeamCell from '../components/TeamCell'
@@ -49,14 +51,16 @@ export default function HomePage() {
         <ContinueButton hero detail={nextStep(d)} />
       </div>
       {(d.career.phase === 'postseason' || d.career.phase === 'offseason') && <PostseasonCard team={mine} />}
+      <CoachCard />
       {d.career.phase !== 'offseason' && <PracticeCard />}
+      <HeismanWatch mine={mine} />
       <div className="cc-home-games">
         <section className="cc-stat-section" aria-labelledby="home-next">
           <h3 className="cc-stat-title" id="home-next">
             Next game
           </h3>
           {d.next_game ? <GameCard game={d.next_game} mine={mine} /> : <p className="cc-stat-empty">No more games this season.</p>}
-          {d.next_game && d.career.phase === 'regular' && d.next_game.week === d.career.week && <WatchOrSim gameId={d.next_game.game_id} />}
+          {d.next_game && (d.career.phase === 'regular' || d.career.phase === 'postseason') && (d.next_game.week === d.career.week ? <WatchOrSim gameId={d.next_game.game_id} /> : <SimToGameWeek />)}
         </section>
         <section className="cc-stat-section" aria-labelledby="home-last">
           <h3 className="cc-stat-title" id="home-last">
@@ -194,6 +198,19 @@ function WatchOrSim({ gameId }: { gameId: number }) {
   )
 }
 
+/** The user's next game is in a later week (a bye first): the weeks before it are simmed first, as
+ * only the coming week's game can be watched live. */
+function SimToGameWeek() {
+  const { run, pending } = useContinue()
+  return (
+    <div className="cc-game-buttons">
+      <Button size="md" variant="default" loading={pending} onClick={() => run('week')}>
+        Sim to game week
+      </Button>
+    </div>
+  )
+}
+
 /** In the postseason and offseason: where the player's team is in it (a playoff seed, its title
  * game, its bowl or its playoff games), and the way to the whole postseason. */
 function PostseasonCard({ team }: { team: string }) {
@@ -283,6 +300,32 @@ function PracticeCard() {
           ))}
         </dl>
       </details>
+    </section>
+  )
+}
+
+/** The Heisman watch (M9): the leaders on the season's stats, or the vote once it's in. */
+function HeismanWatch({ mine }: { mine: string }) {
+  const watch = useHeismanWatch()
+  const w = watch.data
+  if (!w || w.players.length === 0) return null
+  return (
+    <section className="cc-stat-section" aria-labelledby="home-heisman">
+      <div className="cc-section-head">
+        <h3 className="cc-stat-title" id="home-heisman">
+          {w.final ? `${w.season} Heisman vote` : 'Heisman watch'}
+        </h3>
+        <Link to="/awards" className="cc-text-link">
+          {w.final ? 'All awards ›' : 'Awards ›'}
+        </Link>
+      </div>
+      <ol className="cc-honours-list" aria-label={w.final ? 'Heisman vote' : 'Heisman watch'}>
+        {w.players.slice(0, 5).map((p) => (
+          <li key={p.rank}>
+            <HonourRow lead={p.rank} player={p.player} team={p.team} line={p.line} mine={p.team?.key === mine} />
+          </li>
+        ))}
+      </ol>
     </section>
   )
 }

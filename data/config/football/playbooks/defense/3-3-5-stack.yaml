@@ -1,0 +1,17 @@
+# The 3-3-5 Stack: three linemen head up, three linebackers stacked behind them and five
+# defensive backs, pressure from wherever the offense isn't looking.
+key: 3-3-5-stack
+name: 3-3-5 Stack
+summary: Three linemen with three stacked linebackers and five defensive backs, disguising where the fourth and fifth rushers come from behind a Cover 3 shell.
+packages:
+  "10": {nickel: 70, dime: 30}
+  "11": {nickel: 100}
+  "12": {nickel: 80, base: 20}
+  "13": {base: 70, nickel: 30}
+  "21": {nickel: 60, base: 40}
+  "22": {base: 70, nickel: 30}
+  short: {goal_line: 50, nickel: 50}
+fronts: {stack-3-3-5: 100, 3-4-okie: 100, dime-4-1-6: 100, goal-line-5-3: 100}
+coverages: {cover-3: 34, cover-1: 20, cover-4: 14, cover-2: 6, cover-6: 6, cover-2-man: 10, cover-0: 10}
+blitzes: {none: 40, mike: 8, will: 8, double-a: 6, nickel: 9, safety: 6, corner: 3, fire-zone: 12, sim: 4, zero: 4}
+plan: {blitz_rate: 70, shell: 40, man_zone: 45, press: 50}

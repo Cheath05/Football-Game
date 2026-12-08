@@ -351,7 +351,9 @@ def test_scheme_fit_reads_what_the_playbook_leans_on() -> None:
     assert scheme_fit("LB", 90, {}, "4-3") > scheme_fit("LB", 60, {}, "4-3")  # type: ignore[operator]
     assert player_fit("K", 80, {}, ("air-raid", "4-3")) is None
     fit = player_fit("QB", 80, runner, ("air-raid", "4-3"))
-    assert fit is not None and fit["playbook"] == "air-raid" and fit["best"] == "spread-rpo"
+    # A running quarterback fits an option or RPO offense best, not the air raid.
+    assert fit is not None and fit["playbook"] == "air-raid" and fit["best"] != "air-raid"
+    assert fit["best_fit"] > fit["fit"]
 
 
 # --- Practice, morale and injuries --------------------------------------------------------------

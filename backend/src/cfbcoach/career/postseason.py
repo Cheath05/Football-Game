@@ -28,6 +28,7 @@ from cfbcoach.core.rng import derive_seed
 from cfbcoach.defs.postseason import PostseasonDefs, load_postseason
 from cfbcoach.defs.season import load_season_config
 from cfbcoach.defs.world import Tier
+from cfbcoach.history import hooks as history_hooks
 from cfbcoach.persistence.schema import champion, game, game_meta, poll, team, team_season
 from cfbcoach.postseason.bowls import select_bowls
 from cfbcoach.postseason.bracket import Bracket
@@ -470,6 +471,7 @@ def season_end(conn: Connection, meta: CareerMeta, teams: Teams, state: Postseas
     desk.post(stamp, "champion", title, f"{title.school} wins the national championship",
               f"{title.school} beat {teams.by_key[str(loser)].school} in the final. The "
               f"{meta.season} season is over.")
+    history_hooks.at_season_end(conn, meta, teams, desk, stamp)  # M9: awards, draft class, records
     state.done = True
 
 

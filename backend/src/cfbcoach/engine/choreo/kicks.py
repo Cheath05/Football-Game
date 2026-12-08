@@ -6,7 +6,7 @@ receiving team returns toward y = 0. A spot on the receiving team's yard line r 
 import math
 from typing import Any
 
-from cfbcoach.engine.choreo.scene import BALL, MARK, PT, STAY, Scene, clamp_x
+from cfbcoach.engine.choreo.scene import BALL, MARK, PT, STAY, Mover, Scene, clamp_x
 from cfbcoach.engine.lineup import Man, Roster
 from cfbcoach.engine.resolve_special import Kick
 from cfbcoach.engine.trace import Trace
@@ -113,7 +113,7 @@ class Kicks:
                 dm = sc.movers[d]
                 got = dm.go_by(x - 0.5, y - 0.6, t_meet)
                 if got <= t_meet + 0.25:
-                    sc.event(t_meet, "broken", "missed tackle")
+                    sc.event(t_meet, "broken_tackle", "missed tackle", who=d)
                 dm.hold(got + 0.5)
                 dm.then(got + 0.5, BALL, frac=cfg.speed.run)
         t = m.go(ex, end_y, cfg.speed.burst)
@@ -145,6 +145,40 @@ class Kicks:
         sc.event(got, "recovery")
         sc.movers[r].hold(got + 0.5)
         return got
+
+    def settle(self, rm: Mover, lx: float, ly: float, t_kick: float, t_land: float) -> float:
+        """The returner gets under the ball early, settles a step behind it, and comes forward
+        to catch it as it lands. Returns when he has it."""
+        cfg = self.cfg
+        rm.hold(t_kick)
+        under = rm.go(lx + self.u(-0.6, 0.6), min(109.0, ly + 1.0), cfg.speed.run)
+        if under <= t_land - 0.3:
+            rm.hold(t_land - 0.3)  # under it early: he waits, then steps up to it
+        return rm.go_by(lx, ly, t_land)
+
+    def set_up_return(self, blockers: list[int], spots: list[tuple[float, float]],
+                      cover: list[int], start: float, ahead: float) -> None:
+        """Return blockers fall back from ``start`` to their ``spots`` and wait; each takes the
+        cover man (paired across the field, left to right) as he arrives, staying ``ahead``
+        yards in front of him."""
+        sc, cfg = self.sc, self.cfg
+        mv = sc.movers
+        free = sorted(cover, key=lambda c: mv[c].last[0])
+        order = sorted(range(len(blockers)), key=lambda j: spots[j][0])
+        for n, j in enumerate(order):
+            i = blockers[j]
+            x, y = clamp_x(spots[j][0]), spots[j][1]
+            m = mv[i]
+            m.hold(start)
+            t_set = m.go(x, y, cfg.speed.run)
+            if not free:
+                m.then(t_set, STAY)
+                continue
+            c = free[min(len(free) - 1, n * len(free) // len(blockers))]
+            free.remove(c)
+            cx, cy = mv[c].last
+            t_arrive = start + math.hypot(x - cx, y - cy) / (mv[c].v * cfg.speed.burst)
+            m.then(max(t_set, t_arrive - 0.6), MARK, c, ahead, cfg.speed.run)
 
     # --- kickoffs ---------------------------------------------------------------------------------
 
@@ -204,17 +238,19 @@ class Kicks:
             mv[i].then(t_land, BALL, frac=cfg.speed.burst)
             mv[i].stop = 1.0 + 2.0 * self.rnd()
         mv[0].then(t_kick + 0.3, PT, MID, los + 30.0, cfg.speed.run)
-        for i in range(12, 22):
-            x, y = mv[i].last
-            mv[i].then(t_kick, PT, x, min(y, ly - 14.0), cfg.speed.run)
-            target = self.nearest(x, ly - 20.0, cover, t_land, set())
-            mv[i].then(t_land - 0.5, MARK, target, 1.0, cfg.speed.run)
+        # the return forms from the kick: the front line falls back into a wall, the middle three
+        # into a wedge, the two deep men in front of the returner; each takes a cover man as he
+        # arrives
+        wall = [(lx + dx, ly - 17.0) for dx in (-10.0, -5.0, 0.0, 5.0, 10.0)] + \
+            [(lx + dx, ly - 11.0) for dx in (-4.0, 0.0, 4.0)] + \
+            [(lx + dx, ly - 6.0) for dx in (-2.5, 2.5)]
+        self.set_up_return(list(range(12, 22)), wall, cover, t_kick, 1.0)
         if k.oob:
             rm.then(t_kick, PT, MID, ly - 3.0, cfg.speed.run)
             sc.ball.dead(t_land, lx, ly)
             self.finish(t_land, ["out_of_bounds"])
             return
-        t_catch = rm.go_by(lx, ly, t_land)
+        t_catch = self.settle(rm, lx, ly, t_kick, t_land)
         if t_catch > t_land:  # he can't get there: it lands and he picks it up
             sc.ball.loose(t_land, t_catch, (lx, ly), (lx, ly))
         sc.ball.hold(t_catch, r_i)
@@ -282,8 +318,10 @@ class Kicks:
         for i in range(1, 9):
             mv[i].then(0.0, PT, mv[i].last[0], los - 1.6, cfg.speed.push)
         mv[0].then(0.0, STAY)
-        for i in range(12, 19):
+        for i in range(12, 18):  # the front rushes or holds up the line
             mv[i].then(0.0, PT, mv[i].last[0], los - 0.5, cfg.speed.push)
+        for i, g in ((18, 9), (19, 10)):  # the jammers ride the gunners down the field
+            mv[i].then(0.0, MARK, g, 1.2, cfg.speed.burst)
         if k.blocked:
             self.blocked_punt(t_punt)
             return
@@ -316,11 +354,17 @@ class Kicks:
         for i in (9, 10):  # the gunners fly
             mv[i].then(0.0, PT, lx + (i - 9.5) * 4.0, ly - 3.0, cfg.speed.burst)
         mv[0].then(t_punt + 0.2, PT, bx, los + 5.0, cfg.speed.jog)
-        for i in range(12, 22):
-            x, y = mv[i].last
-            mv[i].then(t_punt + 0.2, PT, x, min(ly - 12.0, y + 25.0), cfg.speed.run)
-            target = self.nearest(x, ly - 15.0, cover, t_land, set())
-            mv[i].then(t_land - 0.6, MARK, target, 1.0, cfg.speed.run)
+        # the front peels back from the punt into a wall, the two deep men in front of the
+        # returner; each takes a cover man as he comes
+        if not (k.fair_catch or k.touchback or k.downed or k.muff):
+            wall = [(lx + dx, ly - 13.0) for dx in (-9.0, -4.5, 0.0, 4.5, 9.0)] + \
+                [(lx - 14.0, ly - 9.0), (lx + 3.0, ly - 6.0), (lx - 3.0, ly - 6.0)]
+            self.set_up_return([12, 13, 14, 15, 16, 17, 20, 21], wall, list(range(1, 9)),
+                               t_punt + 0.2, 1.0)
+        else:
+            for i in (12, 13, 14, 15, 16, 17, 20, 21):
+                x, y = mv[i].last
+                mv[i].then(t_punt + 0.2, PT, x, min(ly - 12.0, y + 20.0), cfg.speed.run)
         rm = mv[11]
         if k.touchback:
             rm.then(t_punt, PT, MID, 97.0, cfg.speed.jog)
@@ -336,7 +380,7 @@ class Kicks:
             sc.ball.dead(t_land + 1.2, lx, ly)
             self.finish(max(got, t_land + 1.2), ["downed"])
             return
-        t_catch = rm.go_by(lx, ly, t_land)
+        t_catch = self.settle(rm, lx, ly, t_punt, t_land)
         if t_catch > t_land:
             sc.ball.loose(t_land, t_catch, (lx, ly), (lx, ly))
         if k.muff:
@@ -458,8 +502,17 @@ class Kicks:
             end = (MID + self.u(-3.0, 3.0), 100.0 + self.u(2.0, 8.0), 0.2)
             kind = "no_good"
         sc.ball.fly(t_kick, t_end, (bx, los - hd, 0.3), end)
-        sc.ball.dead(t_end, end[0], end[1], end[2] if end[2] < 1.0 else 0.2)
-        self.finish(t_end, [kind])
+        if end[2] < 1.0:  # short: it lands in the end zone
+            sc.ball.dead(t_end, end[0], end[1], end[2])
+            self.finish(t_end, [kind])
+            return
+        # over the end line (between the uprights or wide): it carries on past the posts and drops
+        vx = (end[0] - bx) / (t_end - t_kick)
+        beyond = (end[0] + vx * 0.35, end[1] + 3.0, 0.4)
+        sc.ball.fly(t_end, t_end + 0.35, end, beyond)
+        sc.ball.dead(t_end + 0.35, *beyond)
+        sc.event(t_end, kind)
+        self.finish(t_end + 0.35)
 
     def draw(self) -> None:
         kind = self.tr.kind

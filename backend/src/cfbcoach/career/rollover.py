@@ -31,6 +31,7 @@ from typing import Any
 
 from sqlalchemy import Connection, and_, bindparam, delete, func, or_, select, update
 
+from cfbcoach.career.coach import at_rollover as coach_rollover
 from cfbcoach.career.depth import fill_depth
 from cfbcoach.career.meta import CareerMeta, calendar_format_season, write_career
 from cfbcoach.career.new import store_schedule
@@ -47,18 +48,30 @@ from cfbcoach.defs.loader import load_game, load_world
 from cfbcoach.defs.season import load_season_config
 from cfbcoach.domain.attributes import ATTRIBUTE_KEYS
 from cfbcoach.domain.positions import POSITION_KEYS
-from cfbcoach.money.finance import ai_upgrades, facility_boosts, post_months, season_finances
+from cfbcoach.history import hooks as history_hooks
+from cfbcoach.money.finance import (
+    ai_upgrades,
+    cover_deficits,
+    facility_boosts,
+    post_months,
+    season_finances,
+)
 from cfbcoach.money.pay import auto_allocate
 from cfbcoach.persistence.schema import (
     STAT_GROUPS,
     champion,
     game,
+    game_report,
+    ledger,
     membership,
+    news,
     player,
     player_attr,
     player_game_stat,
+    player_pay,
     player_season_stat,
     player_state,
+    portal_offer,
     season,
     team,
     team_game_stat,
@@ -67,6 +80,13 @@ from cfbcoach.persistence.schema import (
 from cfbcoach.ratings.overall import load_overall
 from cfbcoach.ratings.profiles import load_profiles
 from cfbcoach.recruiting import hooks as recruiting_hooks
+from cfbcoach.recruiting.tables import (
+    recruit,
+    recruit_event,
+    recruit_interest,
+    recruit_offer,
+    recruit_visit,
+)
 from cfbcoach.season.calendar import season_calendar
 from cfbcoach.season.schedule import generate_schedule, schedule_teams
 from cfbcoach.world.eligibility import SEASONS
@@ -94,12 +114,15 @@ def rollover(conn: Connection, meta: CareerMeta, sim: Simulator, desk: NewsDesk,
     prune(conn, done, user_id)
     level = starter_levels(conn)  # the season's starters, before anyone leaves
     returning = starters(conn)
+    history_hooks.at_rollover(conn, meta, desk)  # M9: the NFL Draft, the Hall of Fame
     left = graduate(conn, done)
     signed, gone = sign_transfers(conn, done)
     boosts = development_boosts(conn)
     for tid, lift in facility_boosts(conn).items():
         boosts[tid] = {p: v * lift for p, v in boosts.get(tid, {}).items()}
+    before = _overalls(conn)
     progress(conn, done, meta.seed, dev, boosts)
+    coach_rollover(conn, meta, _growth(conn, before, user_id))
     arrived = recruiting_hooks.at_rollover(conn, meta, year, dev, headlines)  # M7: signees
     if dev.balance.starters:
         balance(conn, level, dev.balance.max_shift)
@@ -127,6 +150,7 @@ def rollover(conn: Connection, meta: CareerMeta, sim: Simulator, desk: NewsDesk,
 
     start = load_game().career_start.replace(year=year)
     post_months(conn, done, start - timedelta(days=1))
+    cover_deficits(conn, done, start - timedelta(days=1))  # M9
     season_finances(conn, year, done)
     auto_allocate(conn, year)
     ai_upgrades(conn, year, start, user_id)
@@ -189,13 +213,52 @@ def season_totals(conn: Connection, done: int) -> None:
 
 
 def prune(conn: Connection, done: int, user_id: int) -> None:
-    """Drop the finished season's game lines; the user's own box scores and reports stay."""
+    """Keep a long career's save small (M9): the finished season's game lines go (the user's own
+    box scores stay); game reports and news from before the last two seasons; money detail from
+    before the finished season; the recruiting of classes already enrolled; departed players'
+    morale and injuries."""
     finished = select(game.c.id).where(game.c.season == done)
     mine = select(game.c.id).where(game.c.season == done,
                                    or_(game.c.home_id == user_id, game.c.away_id == user_id))
     conn.execute(delete(player_game_stat).where(player_game_stat.c.game_id.in_(finished)))
     conn.execute(delete(team_game_stat).where(and_(team_game_stat.c.game_id.in_(finished),
                                                    team_game_stat.c.game_id.not_in(mine))))
+    # M9: a long career's save stays small. Play-by-play reports and news are kept for the last
+    # two seasons only (the box scores, results and histories stay for good).
+    old = select(game.c.id).where(game.c.season <= done - 2)
+    conn.execute(delete(game_report).where(game_report.c.game_id.in_(old)))
+    conn.execute(delete(news).where(news.c.season <= done - 2))
+    # Money from before the finished season: the ledger as one line a kind a season (the reserves,
+    # its sum, are the same); players' pay and portal offers go.
+    compact_ledger(conn, done - 1)
+    conn.execute(delete(player_pay).where(player_pay.c.season <= done - 1))
+    conn.execute(delete(portal_offer).where(portal_offer.c.season <= done - 1))
+    # Classes that enrolled before this rollover: the recruits stay, their recruiting goes.
+    gone = select(recruit.c.id).where(recruit.c.class_year <= done)
+    for table in (recruit_interest, recruit_offer, recruit_visit, recruit_event):
+        conn.execute(delete(table).where(table.c.recruit_id.in_(gone)))
+    conn.execute(delete(player_state).where(player_state.c.player_id.in_(
+        select(player.c.id).where(player.c.status != "active"))))
+
+
+def compact_ledger(conn: Connection, through: int) -> None:
+    """Seasons up to ``through``: their ledger lines summed into one a team a kind a season."""
+    seasons = [int(s) for (s,) in conn.execute(
+        select(ledger.c.season).where(ledger.c.season <= through).distinct())]
+    for year in seasons:
+        lines = conn.execute(select(func.count()).select_from(ledger).where(
+            ledger.c.season == year)).scalar() or 0
+        sums = conn.execute(
+            select(ledger.c.team_id, ledger.c.kind, func.sum(ledger.c.amount),
+                   func.max(ledger.c.date))
+            .where(ledger.c.season == year).group_by(ledger.c.team_id, ledger.c.kind)
+            .order_by(ledger.c.team_id, ledger.c.kind)).all()
+        if len(sums) >= lines:
+            continue  # already one a kind
+        conn.execute(delete(ledger).where(ledger.c.season == year))
+        conn.execute(ledger.insert(), [
+            {"season": year, "team_id": int(t), "kind": k, "amount": int(a), "date": d,
+             "note": f"the {year} season's {k.replace('_', ' ')}"} for t, k, a, d in sums])
 
 
 # --- Players ----------------------------------------------------------------------------------
@@ -246,6 +309,23 @@ def progress(conn: Connection, done: int, seed: int, dev: DevelopmentDef,
                      .values(overall=bindparam("overall")), overall_rows)
         conn.execute(update(player_attr).where(player_attr.c.player_id == bindparam("pid"))
                      .values({k: bindparam(k) for k in ATTRIBUTE_KEYS}), attr_rows)
+
+
+def _overalls(conn: Connection) -> dict[int, tuple[int, int]]:
+    """Every rostered player's (team, overall)."""
+    return {int(pid): (int(tid), int(o)) for pid, tid, o in conn.execute(
+        select(player.c.id, player.c.team_id, player.c.overall).where(
+            player.c.status == "active", player.c.team_id.is_not(None)))}
+
+
+def _growth(conn: Connection, before: dict[int, tuple[int, int]], team_id: int) -> float | None:
+    """How much more the team's returning players grew than the league's (overall points)."""
+    after = _overalls(conn)
+    mine = [after[p][1] - o for p, (t, o) in before.items() if p in after and t == team_id]
+    league = [after[p][1] - o for p, (_, o) in before.items() if p in after]
+    if not mine or not league:
+        return None
+    return sum(mine) / len(mine) - sum(league) / len(league)
 
 
 def starter_levels(conn: Connection) -> dict[str, float]:

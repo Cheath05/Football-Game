@@ -85,6 +85,12 @@ def test_the_users_game_watched_and_stored(api: TestClient) -> None:
     started = api.post("/api/live", json={"game_id": game_id})
     assert started.status_code == 200, started.text
     assert api.get("/api/health").json()["in_use"] is True
+    # the career is held while its game is watched
+    assert api.post("/api/career/advance", json={"to": "week"}).status_code == 409
+    assert api.post("/api/saves/1/load").status_code == 409
+    assert api.delete("/api/saves/1").status_code == 409
+    assert api.post("/api/career/new", json={"slot": 2, "mode": "classic", "team": USER,
+                                             "coach": "Pat Smith"}).status_code == 409
     with api.websocket_connect(f"/api/live/{started.json()['live_id']}/ws") as ws:
         init = ws.receive_json()
         assert init["user_side"] in ("home", "away")

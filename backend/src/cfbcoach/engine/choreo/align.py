@@ -46,8 +46,12 @@ def offense(formation: Formation, men: list[Man], los: float,
     # Z: the flanker on the right
     z = (_clip(bx + 18.0), los - 1.6)
     lz = "Z" if z_pos != "TE" else "TE"
+    flex = key == "flexbone"  # two slotbacks on the wings, the B-back close behind
     # Y: an inline tight end (left, or right in trips), or a second slot (10 personnel)
-    if y_pos == "TE":
+    if flex:
+        y = (left_inline, los - 1.8)
+        ly = "SB"
+    elif y_pos == "TE":
         y = (right_inline, los - 0.8) if trips else (left_inline, los - 0.8)
         ly = "TE"
     elif y_pos == "FB":
@@ -64,6 +68,9 @@ def offense(formation: Formation, men: list[Man], los: float,
         slot = (right_inline, los - 0.8) if not (trips and y_pos == "TE") \
             else (bx + 6.2, los - 1.6)
         lslot = "TE"
+    elif flex:
+        slot = (right_inline, los - 1.8)
+        lslot = "SB"
     elif "bunch" in key:
         slot = (_clip(bx + 9.5), los - 2.0)
         lslot = "SLOT"
@@ -78,6 +85,8 @@ def offense(formation: Formation, men: list[Man], los: float,
         rb = (bx - 1.6 if trips else bx + 1.6, los - 5.0)
     elif fam == PISTOL:
         rb = (bx, los - 7.0)
+    elif flex:
+        rb = (bx, los - 4.5)
     else:
         rb = (bx, los - 7.0 if formation.backs >= 1 else los - 5.0)
     lrb = "WR" if rb_pos != "RB" and formation.backs == 0 else "RB"

@@ -97,6 +97,9 @@ def overview(conn: Connection) -> dict[str, Any]:
         "auto": state.auto,
         "hours": {"budget": round(cycle.user_budget(board), 1),
                   "planned": round(planned_hours(board), 1)},
+        "contact": {"call_hours": a.calls.hours, "text_hours": a.texts.hours,
+                    "visit_hours": a.coach_visit.hours, "max_calls": a.calls.max,
+                    "max_texts": a.texts.max},
         "scouting": {"left": state.scouting_left, "cost": board.defs.rules.scouting.cost},
         "offers": {"open": sum(1 for (_, t), o in board.offers.items()
                                if t == me.id and o.status == cycle.OFFERED),
@@ -233,6 +236,8 @@ def prospect(conn: Connection, recruit_id: int) -> dict[str, Any]:
                         for e in conn.execute(select(recruit_event).where(
                             recruit_event.c.recruit_id == recruit_id)
                             .order_by(recruit_event.c.date, recruit_event.c.id))]}
+    out["offered"] = any(o["team"]["key"] == meta.team and o["status"] == "open"
+                         for o in out["offers"])
     if board is not None:
         p, mine = board.prospects[recruit_id], board.user
         factors = board.factors(p, mine)

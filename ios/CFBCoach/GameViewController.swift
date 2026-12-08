@@ -34,6 +34,8 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         """
         config.userContentController.addUserScript(
             WKUserScript(source: quiet, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        // The live viewer's big hits ask for a light tap: postMessage('light' | 'medium' | 'heavy').
+        config.userContentController.add(Haptics(), name: "haptic")
         webView = WKWebView(frame: view.bounds, configuration: config)
         webView.translatesAutoresizingMaskIntoConstraints = false
         webView.navigationDelegate = self
@@ -208,5 +210,19 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
             completionHandler(alert.textFields?.first?.text)
         })
         present(alert, animated: true)
+    }
+}
+
+/// A short tap on the phone for the live viewer's big moments (a sack, a pick, a touchdown).
+private final class Haptics: NSObject, WKScriptMessageHandler {
+    func userContentController(_ controller: WKUserContentController,
+                               didReceive message: WKScriptMessage) {
+        let style: UIImpactFeedbackGenerator.FeedbackStyle
+        switch message.body as? String {
+        case "heavy": style = .heavy
+        case "medium": style = .medium
+        default: style = .light
+        }
+        UIImpactFeedbackGenerator(style: style).impactOccurred(intensity: 0.7)
     }
 }

@@ -5,8 +5,8 @@ name: Air Raid
 summary: Four-wide shotgun passing attack built on mesh, verticals and quick game, with draws and screens to keep defenses honest.
 formations: {gun-spread: 35, gun-trips: 25, gun-doubles: 20, gun-empty: 10, gun-bunch: 10}
 plays:
-  inside-zone: 9
-  draw: 9
+  inside-zone: 7
+  draw: 7
   outside-zone: 4
   duo: 4
   counter: 3

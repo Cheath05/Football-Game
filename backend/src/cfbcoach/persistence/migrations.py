@@ -17,6 +17,7 @@ from collections.abc import Callable
 
 from sqlalchemy import Connection, Engine, inspect, text
 
+from cfbcoach.history.tables import HISTORY_M9_TABLES
 from cfbcoach.persistence.database import SchemaMismatch, read_meta
 from cfbcoach.persistence.schema import (
     CAREER_TABLES,
@@ -28,6 +29,7 @@ from cfbcoach.persistence.schema import (
     WORLD_TABLES,
     game_meta,
 )
+from cfbcoach.recruiting.tables import RECRUITING_TABLES
 
 
 def _v2_world_tables(conn: Connection) -> None:
@@ -67,6 +69,20 @@ def _v6_money(conn: Connection) -> None:
         table.create(conn, checkfirst=True)
 
 
+def _v7_recruiting(conn: Connection) -> None:
+    """v7 (M7): recruits, their interest, offers, visits and the recruiting log, empty to
+    start (a career gets its first class the next time it advances)."""
+    for table in RECRUITING_TABLES:
+        table.create(conn, checkfirst=True)
+
+
+def _v8_honours(conn: Connection) -> None:
+    """v8 (M9): awards, All-America and all-conference teams, the NFL Draft, records and the
+    Hall of Fame, empty to start (they fill at the next season's end and rollover)."""
+    for table in HISTORY_M9_TABLES:
+        table.create(conn, checkfirst=True)
+
+
 # Target version -> the step that upgrades from the version before it.
 MIGRATIONS: dict[int, Callable[[Connection], None]] = {
     2: _v2_world_tables,
@@ -74,6 +90,8 @@ MIGRATIONS: dict[int, Callable[[Connection], None]] = {
     4: _v4_history_tables,
     5: _v5_management,
     6: _v6_money,
+    7: _v7_recruiting,
+    8: _v8_honours,
 }
 
 

@@ -10,7 +10,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Connection, select
 
-from cfbcoach.api.career import _answers, _user
+from cfbcoach.api.career import _answers, _mine, _user
 from cfbcoach.api.routes import Session
 from cfbcoach.api.session import CareerSession
 from cfbcoach.career import portal
@@ -240,7 +240,7 @@ def retain(body: OfferIn, session: Session) -> OffersOut:
     """A retention offer to one of the user's players (before the window opens)."""
     _ready(session)
     with session.write() as conn, _answers():
-        meta, _ = _user(conn)
+        meta, _ = _mine(conn)
         teams = load_teams_info(conn, meta.season)
         portal.retain(conn, meta, teams, body.player_id, revenue_share=body.revenue_share,
                       nil=body.nil, role=body.role, today=date.fromisoformat(meta.game_date))
@@ -252,7 +252,7 @@ def make_offer(body: OfferIn, session: Session) -> OffersOut:
     """An offer to an undecided entrant (replaces the user's earlier one)."""
     _ready(session)
     with session.write() as conn, _answers():
-        meta, _ = _user(conn)
+        meta, _ = _mine(conn)
         teams = load_teams_info(conn, meta.season)
         portal.offer(conn, meta, teams, body.player_id, revenue_share=body.revenue_share,
                      nil=body.nil, role=body.role, today=date.fromisoformat(meta.game_date))
@@ -262,7 +262,7 @@ def make_offer(body: OfferIn, session: Session) -> OffersOut:
 @router.delete("/portal/offers/{player_id}")
 def withdraw_offer(player_id: int, session: Session) -> OffersOut:
     with session.write() as conn, _answers():
-        meta, _ = _user(conn)
+        meta, _ = _mine(conn)
         portal.withdraw(conn, meta, load_teams_info(conn, meta.season), player_id)
         return OffersOut.model_validate(_offers(conn))
 
@@ -282,7 +282,7 @@ def put_revenue_share(body: RevenueShareIn, session: Session) -> RevenueShareOut
     """Change players' revenue share (preseason only; 422 over the cap)."""
     _ready(session)
     with session.write() as conn, _answers():
-        meta, user = _user(conn)
+        meta, user = _mine(conn)
         if meta.phase != "preseason":
             raise CareerError("the revenue share is set before the season")
         pay.set_allocation(conn, meta.season, user.id, body.amounts)
@@ -295,7 +295,7 @@ def auto_revenue_share(session: Session) -> RevenueShareOut:
     """Back to the automatic split (promised pay is kept). Preseason only."""
     _ready(session)
     with session.write() as conn, _answers():
-        meta, user = _user(conn)
+        meta, user = _mine(conn)
         if meta.phase != "preseason":
             raise CareerError("the revenue share is set before the season")
         conn.execute(player_pay.delete().where(player_pay.c.season == meta.season,
@@ -334,14 +334,14 @@ def upgrade_facility(kind: str, session: Session) -> FinancesOut:
     dear)."""
     _ready(session)
     with session.write() as conn, _answers():
-        meta, user = _user(conn)
+        meta, user = _mine(conn)
         finance.upgrade(conn, user.id, kind, season=meta.season,
                         today=date.fromisoformat(meta.game_date))
         return FinancesOut.model_validate(finance.finances_view(conn, meta.season, user.id))
 
 
 def _offers(conn: Connection) -> dict[str, object]:
-    meta, user = _user(conn)
+    meta, user = _mine(conn)
     rows = conn.execute(
         select(portal_offer, player.c.first_name, player.c.last_name, player.c.position,
                player.c.overall)

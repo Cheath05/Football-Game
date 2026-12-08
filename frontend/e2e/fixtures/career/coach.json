@@ -1,0 +1,34 @@
+{
+  "name": "",
+  "mode": "classic",
+  "status": "employed",
+  "team": "georgia",
+  "school": "Georgia",
+  "reputation": 72,
+  "contract": { "years": 5, "salary": 650000000, "buyout": 2600000000 },
+  "hot_seat": {
+    "value": 12,
+    "label": "Secure",
+    "expected_wins": 10.5,
+    "goal": "Win the SEC",
+    "wins": 0,
+    "losses": 0,
+    "projected_wins": 10.8,
+    "firing": false
+  },
+  "firing": false,
+  "offers": [],
+  "history": [],
+  "summary": {
+    "seasons": 0,
+    "wins": 0,
+    "losses": 0,
+    "conference_titles": 0,
+    "bowls": 0,
+    "bowl_wins": 0,
+    "playoffs": 0,
+    "national_titles": 0,
+    "schools": ["Georgia"],
+    "fired": 0
+  }
+}

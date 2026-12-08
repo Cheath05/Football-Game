@@ -661,7 +661,8 @@ def wants_timeout(fb: Football, st: GameState, side: int, timeouts: int) -> bool
 
 
 def kneel(fb: Football, st: GameState) -> bool:
-    """Whether the offense takes a knee: it leads and kneeling runs out the half."""
+    """Whether the offense takes a knee: it leads and kneeling runs out the half, or it's tied
+    late and deep in its own end (playing for overtime)."""
     rules = fb.rules
     side = st.offense
     if st.ot or st.down >= 4:
@@ -671,6 +672,10 @@ def kneel(fb: Football, st: GameState) -> bool:
     if st.period <= rules.quarters // 2:
         return half_left <= 25 and st.yardline < 60 and lead >= 0 \
             and st.clock_mode == RUNNING
+    if lead == 0 and st.period == rules.quarters:
+        # tied, deep in its own end with the clock running out: play for overtime
+        c = fb.coord.clock
+        return bool(half_left <= c.tied_kneel and st.yardline < c.tied_inside)
     if lead <= 0:
         return False
     # each kneel takes a couple of seconds, and the play clock runs between them unless the

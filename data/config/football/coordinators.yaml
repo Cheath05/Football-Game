@@ -10,7 +10,7 @@
 # Each tag's weights are multiplied by these, per down-distance, field zone and clock mode.
 situations:
   RUN:
-    dd: [1.0, 1.5, 1.0, 0.65, 1.7, 0.42, 0.12, 1.8, 0.25]
+    dd: [1.05, 1.5, 1.0, 0.65, 1.7, 0.42, 0.12, 1.8, 0.25]
     field: [1.3, 1.0, 1.1, 1.6]
     clock: [1.0, 0.3, 2.2]
   RPO:
@@ -129,6 +129,8 @@ clock:
   timeout_offense: 75   # a hurrying offense calls timeouts after in-bounds plays inside this
   timeout_defense: 210  # a trailing defense stops the clock inside this, in the 4th quarter...
   timeout_margin: 16    # ...when it trails by at most this
+  tied_kneel: 60        # tied in the 4th quarter with this many seconds left, and
+  tied_inside: 40       # the ball inside its own this-many: kneel and play for overtime
 
 onside:
   late: 150             # trailing in the 4th quarter with this many seconds left, by at most `margin`

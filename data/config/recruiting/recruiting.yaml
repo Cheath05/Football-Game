@@ -73,7 +73,8 @@ interest:
   winning: {last_season_games: 12, default: 0.5}
   # conference: its members' average prestige, scaled from low to high.
   conference: {low: 30, high: 75}
-  # facilities and NIL are placeholders until M8 (money, facilities, the collective): facilities
+  # facilities and nil come from M8's money (the program's mean facility level; its NIL
+  # collective against the FBS's biggest). A career without money falls back to these: facilities
   # from the stadium's size and the program's prestige, NIL from prestige by tier.
   facilities: {capacity: [20000, 100000], prestige_share: 0.5}
   nil: {P4: 1.0, G6: 0.55, IND: 0.85, FCS: 0.3}
@@ -143,6 +144,8 @@ programs:
   target_roster: 91               # AI programs recruit toward this; walk-ons fill to the minimum
   class_min: 15                   # an AI program always recruits at least this many
   board_factor: 2.5               # AI boards hold this many targets per place
+  every_weeks: 2                  # AI programs work their boards every this many weeks (that
+                                  # many weeks' effort at once): the cycle's cost, halved
   offer_factor: 1.6               # AI open offers per place
   hours: [26, 50]                 # AI hours a week: prestige 0 to 100 (prestige-weighted effort)
   points_per_hour: 3.0            # AI hours to effort points (about the user's calls-and-texts mix)

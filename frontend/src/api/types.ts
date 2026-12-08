@@ -691,7 +691,7 @@ export interface Anim {
   roles: string[]
   pre: number[] // x0, y0 … x21, y21 at the snap
   frames: number[][] // [t, bx, by, bh, carrier, x0, y0, … x21, y21]
-  events: { t: number; kind: string; text?: string }[]
+  events: { t: number; kind: string; text?: string; who?: number }[] // who: the player it's about (0-21)
 }
 
 /** A game's report as the live game ends it: with the user's logged commands, for watching again. */
@@ -715,6 +715,7 @@ export type LiveServerMessage =
       mode: LiveMode
       roster: Record<string, LivePlayer>
       state: LiveState
+      gameplan?: Record<PlanKey, number> | null // the user's plan as it stands (null: just watching)
     }
   | ({ type: 'state' } & LiveState)
   | ({ type: 'decision' } & LiveDecision)
@@ -723,6 +724,7 @@ export type LiveServerMessage =
   | { type: 'end'; report: LiveReport; game_id: number | null }
   | { type: 'error'; message: string }
   | { type: 'done' } // the end of the answer to a `next`
+  | ({ type: 'gameplan' } & Record<PlanKey, number>) // the user's plan now, after a `gameplan`
 
 export type LiveClientMessage =
   | { type: 'next' }
@@ -733,6 +735,7 @@ export type LiveClientMessage =
   | { type: 'ask'; fourth: boolean; try: boolean }
   | { type: 'mode'; mode: LiveMode }
   | { type: 'finish' }
+  | ({ type: 'gameplan' } & Partial<GamePlan>) // from the next snap; null: the playbook's own
 
 // The postseason, history and the rollover (M5): docs/SEASON.md, "M5".
 
@@ -932,4 +935,410 @@ export interface PracticeOption {
 export interface PracticeOut {
   focus: string
   options: PracticeOption[]
+}
+
+// --- Recruiting (M7): docs/SEASON.md "M7". Every route is under /api/recruiting. ----------------
+
+export type RecruitStatus = 'open' | 'committed' | 'signed' | 'enrolled' | 'gone'
+
+export interface ProspectBrief {
+  id: number
+  key: string
+  name: string
+  position: string
+  stars: number // 0: unrated
+  rating: number | null // 247-style composite (0.8-1.0)
+  national_rank: number
+  position_rank: number
+  state_rank: number
+  home_town: string
+  home_state: string
+  height_in: number
+  weight_lb: number
+  status: RecruitStatus
+  team: TeamBrief | null // committed or signed to
+  matters: string[] // what matters most to him, in order (factor keys)
+}
+
+/** What the user's staff has made of a prospect: ranges that narrow as he is scouted. */
+export interface Scouted {
+  knowledge: number // 0-1
+  overall: [number, number]
+  potential: [number, number]
+  dev_trait: string | null // once well scouted
+}
+
+/** The user's contact with a prospect this week. */
+export interface RecruitPlan {
+  calls: number
+  texts: number
+  coach_visit: boolean
+}
+
+export interface SchoolInterest {
+  team: TeamBrief
+  interest: number
+  offered: boolean
+}
+
+export type RecruitingPeriod = 'open' | 'early-signing' | 'early-signed' | 'closed'
+
+/** GET /api/recruiting */
+export interface RecruitingOut {
+  class_year: number
+  date: string
+  next_step: string | null
+  early_signing: { start: string; end: string }
+  signing_day: string
+  period: RecruitingPeriod
+  auto: boolean
+  hours: { budget: number; planned: number }
+  contact: { call_hours: number; text_hours: number; visit_hours: number; max_calls: number; max_texts: number }
+  scouting: { left: number; cost: number }
+  offers: { open: number; max: number }
+  board: { count: number; max: number }
+  class: { commits: number; signed: number; cap: number; rank: number | null; points: number }
+  needs: Record<string, number> // places still wanted, by position
+  home_games: { game_id: number; date: string; opponent: TeamBrief }[] // for official visits
+}
+
+export interface BoardRow {
+  prospect: ProspectBrief
+  interest: number
+  standing: number // 1: the school he's keenest on
+  offered: boolean
+  knowledge: number
+  scouted: Scouted
+  appeal: number
+  plan: RecruitPlan
+  coach_visits_left: number
+  last_points: number
+  visit: { kind: string; date: string; status: string } | null
+  top_schools: SchoolInterest[]
+}
+
+/** GET /api/recruiting/board, and what the board's changes answer. */
+export interface BoardOut {
+  class_year: number
+  rows: BoardRow[]
+}
+
+export interface ProspectRow extends ProspectBrief {
+  interest: number | null
+  on_board: boolean
+  offered: boolean
+  scouted: Scouted
+}
+
+/** GET /api/recruiting/prospects */
+export interface ProspectsOut {
+  class_year: number
+  total: number
+  rows: ProspectRow[]
+}
+
+export interface ProspectFilters {
+  position?: string
+  stars?: number
+  state?: string
+  min_interest?: number
+  status?: RecruitStatus
+  sort?: 'rank' | 'interest'
+}
+
+/** GET /api/recruiting/prospects/{id}, and what an offer or visit answers. */
+export interface ProspectOut extends ProspectBrief {
+  class_year: number
+  scouted: Scouted
+  interest: number | null
+  on_board: boolean
+  offered: boolean // an open offer from the user
+  plan: RecruitPlan | null
+  appeal: number | null
+  factors: Record<string, number> | null // the ten factors (0-1), for the user's program
+  fit: number | null // scheme fit, 0-100
+  top_schools: SchoolInterest[]
+  offers: { team: TeamBrief; status: string; made_on: string }[]
+  visits: { team: TeamBrief; kind: string; date: string; status: string }[]
+  timeline: { date: string; kind: string; team: TeamBrief | null }[]
+}
+
+/** GET /api/recruiting/class */
+export interface ClassOut {
+  class_year: number
+  team: TeamBrief
+  rank: number | null
+  points: number
+  stars: Record<string, number>
+  positions: Record<string, number>
+  recruits: ProspectBrief[]
+}
+
+/** GET /api/recruiting/rankings */
+export interface ClassRankingsOut {
+  class_year: number
+  rows: { rank: number; team: TeamBrief; commits: number; signed: number; five: number; four: number; three: number; average: number | null; points: number }[]
+}
+
+/** GET/PUT /api/recruiting/assistant */
+export interface AssistantOut {
+  auto: boolean
+  suggestions: { prospect: ProspectBrief; need: number; appeal: number; fit: number | null; reasons: string[] }[]
+}
+
+// --- The transfer portal and money (M8): docs/SEASON.md "M8". Money is in US cents. ------------
+
+export type PortalState = 'before' | 'open' | 'deciding' | 'closed'
+export type PayRole = 'starter' | 'rotation'
+
+export interface PortalWindow {
+  season: number
+  opens: string
+  closes: string
+  state: PortalState
+  entrants: number
+  undecided: number
+  rounds: string[] // dates: AI bids and players decide
+}
+
+export interface Entrant {
+  id: number
+  first_name: string
+  last_name: string
+  position: string
+  overall: number
+  seasons_left: number
+  home_state: string | null
+  from: string // team keys
+  to: string | null
+  reason: string
+  status: 'open' | 'committed' | 'signed' | 'unsigned'
+  decides: string
+  offers: number
+  worth: number
+  my_offer: { revenue_share: number; nil: number; role: string | null; status: string } | null
+}
+
+/** GET /api/portal */
+export interface PortalOut {
+  window: PortalWindow
+  entrants: Entrant[]
+}
+
+export interface AtRiskPlayer {
+  id: number
+  first_name: string
+  last_name: string
+  position: string
+  overall: number
+  chance: number
+  reason: string
+  worth: number
+  revenue_share: number
+  retention: { revenue_share: number; nil: number; role: string | null } | null
+}
+
+/** GET /api/portal/at-risk */
+export interface AtRiskOut {
+  window: PortalWindow
+  players: AtRiskPlayer[]
+}
+
+export interface PortalOfferIn {
+  player_id: number
+  revenue_share: number // next season's
+  nil: number // from the collective
+  role?: PayRole | null
+}
+
+/** GET /api/portal/offers, and what an offer answers. */
+export interface PortalOffersOut {
+  offers: {
+    player_id: number
+    first_name: string
+    last_name: string
+    position: string
+    overall: number
+    kind: 'transfer' | 'retention'
+    revenue_share: number
+    nil: number
+    role: string | null
+    date: string
+    status: string
+  }[]
+  next_season_cap: number
+  nil_available: number
+}
+
+export interface SharePlayer {
+  id: number
+  first_name: string
+  last_name: string
+  position: string
+  overall: number
+  worth: number
+  revenue_share: number
+  nil: number
+  role: string | null
+  source: string | null
+  underpaid: boolean
+}
+
+/** GET/PUT /api/revenue-share, POST /api/revenue-share/auto */
+export interface RevenueShareOut {
+  season: number
+  cap: number
+  total: number
+  room: number
+  editable: boolean // preseason only
+  players: SharePlayer[]
+}
+
+export interface Facility {
+  kind: string
+  name: string
+  level: number // 1-10
+  upgrading_to: number | null
+  ready: string | null
+  upgrade_cost: number | null
+  months: number
+}
+
+/** GET /api/finances, POST /api/finances/facilities/{kind}/upgrade */
+export interface FinancesOut {
+  season: number
+  budget: number
+  expected_wins: number
+  goal: string
+  nil_collective: number
+  nil_spent: number
+  revenue: number
+  costs: number
+  net: number
+  budget_left: number
+  reserves: number
+  by_kind: { kind: string; amount: number }[]
+  facilities: Facility[]
+}
+
+/** GET /api/finances/ledger */
+export interface LedgerOut {
+  season: number
+  entries: { date: string; kind: string; amount: number; note: string | null }[]
+  total: number
+}
+
+// --- Honours (M9 part 1): docs/SEASON.md "M9" ----------------------------------------------------
+
+export interface HonourPlayer {
+  id: number
+  name: string
+  position: string
+}
+
+export interface CoachRef {
+  id: number
+  name: string
+  role: string
+  is_user: boolean
+}
+
+export interface AwardEntry {
+  rank: number
+  player: HonourPlayer | null
+  coach: CoachRef | null
+  team: TeamBrief | null
+  line: string | null // "4,368 pass yds, 32 TD, 9 INT"
+  points: number | null // the Heisman vote
+  first_place: number | null
+  finalist: boolean
+}
+
+export interface AllTeam {
+  team_no: number
+  players: { slot: string; player: HonourPlayer; team: TeamBrief | null; line: string | null }[]
+}
+
+/** GET /api/awards?season=&conference= */
+export interface AwardsOut {
+  season: number
+  seasons: number[] // seasons with awards, newest first
+  heisman: AwardEntry[] // the vote's top ten
+  awards: { key: string; name: string; about: string; winner: AwardEntry | null; finalists: AwardEntry[] }[]
+  all_america: AllTeam[]
+  conferences: { conference: string; name: string; offense: AwardEntry | null; defense: AwardEntry | null }[]
+  all_conference: { conference: string; name: string; teams: AllTeam[] }
+}
+
+/** GET /api/awards/watch */
+export interface WatchOut {
+  season: number
+  final: boolean // the vote is in: its top ten
+  players: { rank: number; player: HonourPlayer | null; team: TeamBrief | null; line: string | null; games: number | null }[]
+}
+
+export interface DraftPick {
+  overall: number
+  round: number
+  round_pick: number
+  player: HonourPlayer
+  team: TeamBrief | null // his college
+  position: string
+  grade: number
+  declared: boolean // an underclassman
+}
+
+/** GET /api/draft?year=&team= */
+export interface DraftOut {
+  year: number | null
+  years: number[]
+  rounds: { round: number; picks: DraftPick[] }[]
+  team: TeamBrief
+  mine: DraftPick[]
+  history: { year: number; count: number; first_round: number; picks: DraftPick[] }[]
+  upcoming: {
+    year: number
+    entrants: number
+    declared: number
+    top: { rank: number; player: HonourPlayer; team: TeamBrief | null; grade: number; declared: boolean }[]
+  } | null
+}
+
+export type RecordKind = 'game' | 'season' | 'career'
+
+export interface RecordEntry {
+  rank: number
+  value: number
+  player: HonourPlayer
+  team: TeamBrief | null
+  season: number
+  game_id: number | null
+  date: string | null
+}
+
+/** GET /api/records?scope=&team= */
+export interface RecordsOut {
+  scope: 'fbs' | 'program'
+  team: TeamBrief | null
+  since: number
+  kinds: { kind: RecordKind; label: string; stats: { stat: string; label: string; entries: RecordEntry[] }[] }[]
+}
+
+export interface Inductee {
+  year: number
+  kind: 'player' | 'coach'
+  id: number | null
+  name: string
+  position: string | null
+  team: TeamBrief | null
+  summary: string
+  score: number
+}
+
+/** GET /api/hall-of-fame */
+export interface HallOut {
+  players: Inductee[]
+  coaches: Inductee[]
+  bar: number
+  your_coach: { name: string; score: number; bar: number; summary: string; inducted: boolean } | null
 }

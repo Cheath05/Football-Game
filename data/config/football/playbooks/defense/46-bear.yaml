@@ -1,0 +1,17 @@
+# The 46 Bear: both guards and the center covered, eight men near the line, man coverage behind
+# and pressure on every down the offense lets it.
+key: 46-bear
+name: 46 Bear
+summary: Covers both guards and the center so nobody gets a free double team, crowds the line with eight and plays man coverage behind the pressure.
+packages:
+  "10": {nickel: 70, dime: 30}
+  "11": {base: 55, nickel: 45}
+  "12": {base: 100}
+  "13": {base: 100}
+  "21": {base: 100}
+  "22": {base: 100}
+  short: {goal_line: 50, base: 50}
+fronts: {bear-46: 100, 4-3-over: 35, nickel-4-2-5: 100, dime-4-1-6: 100, goal-line-5-3: 100}
+coverages: {cover-1: 36, cover-3: 22, cover-0: 12, cover-2-man: 12, cover-4: 8, cover-2: 6, cover-6: 4}
+blitzes: {none: 42, mike: 9, will: 9, double-a: 6, nickel: 4, safety: 9, corner: 3, fire-zone: 6, sim: 4, zero: 8}
+plan: {blitz_rate: 75, shell: 25, man_zone: 70, press: 70}

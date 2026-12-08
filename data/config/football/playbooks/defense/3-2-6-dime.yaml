@@ -1,0 +1,17 @@
+# The 3-2-6 Dime: three down linemen, two linebackers and six defensive backs, built to take away
+# the pass from spread offenses, two safeties deep on most snaps.
+key: 3-2-6-dime
+name: 3-2-6 Dime
+summary: Six defensive backs on the field against spread sets, two-high shells and disguised coverage, giving up some size against the run for speed everywhere.
+packages:
+  "10": {dime: 100}
+  "11": {dime: 70, nickel: 30}
+  "12": {nickel: 70, base: 30}
+  "13": {base: 100}
+  "21": {nickel: 60, base: 40}
+  "22": {base: 100}
+  short: {goal_line: 60, nickel: 40}
+fronts: {dime-3-2-6: 100, dime-4-1-6: 30, tite-3-3-5: 100, 3-4-okie: 100, goal-line-5-3: 100}
+coverages: {cover-4: 26, cover-6: 16, cover-2: 16, cover-3: 16, cover-2-man: 12, cover-1: 12, cover-0: 2}
+blitzes: {none: 56, mike: 5, will: 5, double-a: 2, nickel: 9, safety: 6, corner: 4, fire-zone: 5, sim: 7, zero: 1}
+plan: {blitz_rate: 45, shell: 70, man_zone: 40, press: 45}

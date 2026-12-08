@@ -34,6 +34,8 @@ export async function installMockLive(page, { dropAfter = null } = {}) {
     const body = route.request().postDataJSON()
     requests.push(body)
     if ('user_side' in body) userSide = body.user_side
+    // an exhibition with a side starts with the user calling the offense (career games: the AI)
+    if (body.exhibition && body.user_side) live.callers = { offense: 'user', defense: 'ai' }
     await route.fulfill({ json: { live_id: 'mock-1' } })
   })
 

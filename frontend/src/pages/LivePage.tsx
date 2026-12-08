@@ -119,25 +119,44 @@ export default function LivePage() {
         </Button>
       </div>
       {user && (
-        <details className="cc-live-callers">
-          <summary>Who calls the plays</summary>
-          <div className="cc-live-callers-body">
-            <Toggle
-              label="I call the offense"
-              checked={view.callers.offense === 'user'}
-              onChange={(on) => director.setCallers({ ...view.callers, offense: on ? 'user' : 'ai' })}
-            />
-            <Toggle
-              label="I call the defense"
-              checked={view.callers.defense === 'user'}
-              onChange={(on) => director.setCallers({ ...view.callers, defense: on ? 'user' : 'ai' })}
-            />
-            <Toggle label="Ask me on 4th down" description="When the AI calls the offense." checked={view.ask.fourth} onChange={(fourth) => director.setAsk({ ...view.ask, fourth })} />
-            <Toggle label="Ask me on tries" description="Kick or go for two." checked={view.ask.try} onChange={(on) => director.setAsk({ ...view.ask, try: on })} />
+        <div className="cc-live-callers">
+          <div className="cc-live-you-call" role="group" aria-label="You call">
+            <span className="cc-live-you-call-label">You call</span>
+            {(['offense', 'defense'] as const).map((unit) => {
+              const on = view.callers[unit] === 'user'
+              return (
+                <button
+                  key={unit}
+                  type="button"
+                  className="cc-live-caller"
+                  aria-pressed={on}
+                  data-on={on || undefined}
+                  onClick={() => director.setCallers({ ...view.callers, [unit]: on ? 'ai' : 'user' })}
+                >
+                  <span className="cc-live-caller-name">{unit === 'offense' ? 'Offense' : 'Defense'}</span>
+                  <span className="cc-live-caller-who">{on ? 'You' : unit === 'offense' ? 'OC' : 'DC'}</span>
+                </button>
+              )
+            })}
           </div>
-        </details>
+          <details className="cc-live-ask">
+            <summary>When the AI calls: ask me…</summary>
+            <div className="cc-live-callers-body">
+              <Toggle label="Ask me on 4th down" description="When the AI calls the offense." checked={view.ask.fourth} onChange={(fourth) => director.setAsk({ ...view.ask, fourth })} />
+              <Toggle label="Ask me on tries" description="Kick or go for two." checked={view.ask.try} onChange={(on) => director.setAsk({ ...view.ask, try: on })} />
+            </div>
+          </details>
+        </div>
       )}
-      <LiveTabs home={home} away={away} log={view.log} drives={view.drives} manage={!!user && !!mine && (home.key === mine || away.key === mine)} />
+      <LiveTabs
+        home={home}
+        away={away}
+        log={view.log}
+        drives={view.drives}
+        manage={!!user && !!mine && (home.key === mine || away.key === mine)}
+        plan={user ? view.plan : null}
+        onPlan={(key, value) => director.setPlan(key, value)}
+      />
       <PlayCallSheet decision={view.decision} onAnswer={(calls) => director.answer(calls)} />
     </div>
   )
