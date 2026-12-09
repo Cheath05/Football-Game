@@ -33,11 +33,27 @@ class BallDef(DefModel):
     hand_height: float = Field(gt=0)
 
 
+class SepYardsDef(DefModel):
+    base: float = Field(ge=0)
+    per: float = Field(gt=0)
+    max: float = Field(gt=0)
+
+
+class WorkDef(DefModel):
+    settle: float = Field(ge=0)
+    shuffle: float = Field(ge=0)
+    beat: float = Field(gt=0)
+    run: float = Field(gt=0)
+    back: float = Field(ge=0)
+
+
 class PassDef(DefModel):
     drops: dict[str, Pair]
     under_center: float = Field(ge=0)
     boot_width: float
     sit: float = Field(ge=0)
+    sep_yards: SepYardsDef
+    work: WorkDef
 
 
 class RunDef(DefModel):
@@ -55,6 +71,20 @@ class KickDef(DefModel):
     hold_depth: float
     punt_at: float
     kick_at: float
+    plant: float = Field(gt=0)
+    set: float = Field(ge=0)
+    drop: float = Field(gt=0)
+    kicker_safety: Pair
+    punter_safety: Pair
+    cushion: float = Field(gt=0)
+    shadow: float = Field(gt=0)
+    cut: Pair
+
+
+class DownDef(DefModel):
+    missed: float = Field(gt=0)
+    tackler: float = Field(gt=0)
+    sacker: float = Field(gt=0)
 
 
 class ChoreoDef(DefModel):
@@ -63,6 +93,7 @@ class ChoreoDef(DefModel):
     pass_: PassDef = Field(alias="pass")
     run: RunDef
     kick: KickDef
+    down: DownDef
     after: float = Field(ge=0)
 
 

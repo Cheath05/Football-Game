@@ -30,6 +30,15 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.4"
+  date: "2026-12-09"
+  title: Plays look like what happened
+  changes:
+    - "When the quarterback looks at a receiver, the picture shows him as open (or covered) as he really was, so you can see why the ball went where it did."
+    - "Receivers keep working after their routes: settling in gaps against zone, breaking back against man, coming back to a scrambling quarterback, and blocking after someone else's catch."
+    - "On kickoffs and punts the kicker and a cover man hang back as safeties and chase the returner; sometimes the kicker makes the tackle."
+    - "After a broken tackle the runner cuts away from defenders into open space, and the man who missed goes to the ground."
+
 - version: "1.3"
   date: "2026-12-09"
   title: Game day, a simpler season summary, potential and the projected playoff

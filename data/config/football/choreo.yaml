@@ -33,6 +33,16 @@ pass:
   under_center: 0.3   # extra seconds to drop from under center
   boot_width: 8.0     # a bootleg's roll-out
   sit: 0.4            # a receiver settles this long before a hitch or curl is thrown
+  # a read's separation (the engine's units, about 1 being open) drawn as yards between the
+  # receiver and his covering man: base + per x separation, at most max
+  sep_yards: {base: 0.4, per: 1.6, max: 7.0}
+  # after his route's last step a receiver keeps working until the ball's out
+  work:
+    settle: 0.5       # against zone: yards he settles back toward the ball in his window...
+    shuffle: 0.8      # ...and shuffles this far either way in it
+    beat: 0.45        # seconds a shuffle (and a covering man's step) takes
+    run: 0.7          # against man: seconds he runs on past his break...
+    back: 3.0         # ...then yards he breaks back toward the ball
 
 run:
   mesh: [0.9, 1.0]    # handoff time from the gun, from under center
@@ -48,5 +58,20 @@ kick:
   hold_depth: 7.0     # the holder's depth
   punt_at: 2.0        # the punt leaves his foot
   kick_at: 1.3        # a field goal leaves the kicker's foot
+  plant: 0.12         # his plant foot lands this long before the foot meets the ball
+  set: 0.15           # the holder has the ball down this long after the snap reaches him
+  drop: 0.25          # the punter drops it this long before his foot meets it
+  # the kicking team's safeties hang back this far past the kick (kickoffs: the kicker and one
+  # more; punts: the punter and the personal protector) and mirror the ball
+  kicker_safety: [14.0, 26.0]
+  punter_safety: [6.0, 14.0]
+  cushion: 8.0        # a safety keeps this far in front of the returner while he mirrors him
+  shadow: 0.4         # ...re-taking his leverage this often (seconds)
+  cut: [3.0, 7.0]     # a returner's cut away from the man coming at him
+
+down:                 # seconds on the ground (the viewer's Anim.down)
+  missed: 0.9         # a man who missed a tackle
+  tackler: 0.8        # the tackler, after he brings the carrier down (the carrier stays down)
+  sacker: 0.7         # the man who made the sack
 
 after: 0.6            # the picture runs on this long after the whistle
