@@ -253,3 +253,25 @@ def test_continue_stops_on_the_users_game_day(career: Engine) -> None:
         assert second in step.user_game_ids
         assert {r.status for r in conn.execute(select(game.c.status).where(
             game.c.date == later))} == {"final"}
+
+
+def test_a_bye_week_runs_to_its_end(generated_world: Path, tmp_path: Path) -> None:
+    """Seed 26 gives Ohio State a bye right after its first game (weeks 1, 3, 4...): after Sim,
+    Continue plays the rest of his day and the bye week through to its end, no game day; the next
+    Continue stops on week 3's game day with nothing played."""
+    from cfbcoach.career.postseason import read_state
+
+    engine = open_copy(generated_world, tmp_path / "saves")
+    sim = FakeSim()
+    with engine.connect() as conn:
+        start_career(conn, mode="classic", team=USER, coach="Coach", seed=26, sim=sim)
+        conn.commit()
+        advance(conn, "week", sim=sim)
+        assert advance(conn, "user_game", sim=sim).weeks_played[-1] == 1
+        step = advance(conn, "week", sim=sim)
+        assert step.weeks_played == (1, 2) and step.user_game_ids == ()
+        assert not read_state(conn, 2026).extra.get("game_day")
+        step = advance(conn, "week", sim=sim)
+        assert step.weeks_played == () and read_career(conn).week == 3
+        assert read_state(conn, 2026).extra.get("game_day")
+    engine.dispose()

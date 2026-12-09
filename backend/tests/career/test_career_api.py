@@ -98,7 +98,14 @@ def test_a_career_from_start_to_week_two(api: TestClient) -> None:
 
     assert api.get("/api/dashboard").json()["game_day"] is False  # played: the rest of the day
     step = api.post("/api/career/advance", json={"to": "week"}).json()
-    waiting = step["game_day"]  # Continue: the day's other games, then on to the next game day
+    # Continue: the day's other games, then on to the next game day. The career's seed is drawn
+    # at random and sets the schedule: when a bye comes next (about 1 seed in 40), Continue stops
+    # at the bye week's end first, and the next Continue stops on the game day.
+    if step["game_day"] is None:
+        assert not step["user_games"] and len(step["weeks_played"]) == 2  # his week, the bye
+        step = api.post("/api/career/advance", json={"to": "week"}).json()
+        assert step["weeks_played"] == []  # straight to the game day: nothing played
+    waiting = step["game_day"]
     assert waiting and waiting["status"] == "scheduled" and not step["user_games"]
     stop = api.get("/api/dashboard").json()
     assert stop["game_day"] is True and stop["next_game"]["game_id"] == waiting["game_id"]
