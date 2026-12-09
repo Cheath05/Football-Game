@@ -19,7 +19,8 @@ from typing import Any
 
 from sqlalchemy import Connection, select
 
-from cfbcoach.career.meta import CareerError
+from cfbcoach.career.meta import CareerError, read_career
+from cfbcoach.career.potential import class_of, potentials
 from cfbcoach.career.sim import Simulator
 from cfbcoach.defs.management import load_management
 from cfbcoach.domain.positions import POSITION_KEYS
@@ -128,8 +129,11 @@ def depth_view(conn: Connection, team_id: int) -> dict[str, Any]:
     ids = sorted({i for v in stored.values() for i in v})
     people = {int(r.id): r for r in conn.execute(
         select(player.c.id, player.c.first_name, player.c.last_name, player.c.position,
-               player.c.overall, player.c.jersey, player.c.team_id)
+               player.c.overall, player.c.jersey, player.c.team_id, player.c.enrolled_season,
+               player.c.last_season)
         .where(player.c.id.in_(ids)))}
+    meta = read_career(conn)
+    seen = potentials(conn, meta, ids)  # every row shows his class and potential
     hurt = {int(r.player_id): r for r in conn.execute(
         select(player_state.c.player_id, player_state.c.injury, player_state.c.injury_weeks,
                player_state.c.season_ending)
@@ -151,7 +155,9 @@ def depth_view(conn: Connection, team_id: int) -> dict[str, Any]:
                 "out_of_position": not eligible(position, p.position),
                 "injury": None if h is None else h.injury,
                 "injury_weeks": 0 if h is None else int(h.injury_weeks),
-                "season_ending": False if h is None else bool(h.season_ending)})
+                "season_ending": False if h is None else bool(h.season_ending),
+                **class_of(int(p.enrolled_season), int(p.last_season), meta.season),
+                "potential": seen.get(i)})
         positions.append({"position": position, "slots": list(slots[position]),
                           "size": sizes[position], "players": rows})
     return {"stored": bool(stored), "positions": positions}

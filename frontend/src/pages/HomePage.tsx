@@ -10,6 +10,7 @@ import ContinueButton from '../components/ContinueButton'
 import WatchButton from '../components/WatchButton'
 import { useContinue } from '../lib/advance'
 import GameCard from '../components/GameCard'
+import GameDayCard from '../components/GameDayCard'
 import HonourRow from '../components/HonourRow'
 import QueryProblem from '../components/QueryProblem'
 import StandingsTable from '../components/StandingsTable'
@@ -44,9 +45,11 @@ export default function HomePage() {
   }
   const mine = d.career.team
   const top25 = allTop25 ? d.top25 : d.top25.slice(0, TOP)
+  const gameDay = !!d.game_day && !!d.next_game
   return (
     <div className="cc-home">
       <TeamHeader d={d} />
+      {gameDay && d.next_game && <GameDayCard game={d.next_game} mine={mine} />}
       <div className="cc-home-continue">
         <ContinueButton hero detail={nextStep(d)} />
       </div>
@@ -55,13 +58,15 @@ export default function HomePage() {
       {d.career.phase !== 'offseason' && <PracticeCard />}
       <HeismanWatch mine={mine} />
       <div className="cc-home-games">
-        <section className="cc-stat-section" aria-labelledby="home-next">
-          <h3 className="cc-stat-title" id="home-next">
-            Next game
-          </h3>
-          {d.next_game ? <GameCard game={d.next_game} mine={mine} /> : <p className="cc-stat-empty">No more games this season.</p>}
-          {d.next_game && (d.career.phase === 'regular' || d.career.phase === 'postseason') && (d.next_game.week === d.career.week ? <WatchOrSim gameId={d.next_game.game_id} /> : <SimToGameWeek />)}
-        </section>
+        {!gameDay && (
+          <section className="cc-stat-section" aria-labelledby="home-next">
+            <h3 className="cc-stat-title" id="home-next">
+              Next game
+            </h3>
+            {d.next_game ? <GameCard game={d.next_game} mine={mine} /> : <p className="cc-stat-empty">No more games this season.</p>}
+            {d.next_game && (d.career.phase === 'regular' || d.career.phase === 'postseason') && (d.next_game.week === d.career.week ? <WatchOrSim gameId={d.next_game.game_id} /> : <SimToGameWeek />)}
+          </section>
+        )}
         <section className="cc-stat-section" aria-labelledby="home-last">
           <h3 className="cc-stat-title" id="home-last">
             Last game
@@ -118,6 +123,7 @@ export default function HomePage() {
 /** What Continue does next, under its label: "Week 1 · vs Montana State". */
 function nextStep(d: DashboardOut): string | null {
   const { phase, week } = d.career
+  if (d.game_day && d.next_game) return 'Sims your game, then the rest of the day'
   if (phase === 'preseason') return 'Start the season'
   if (phase === 'offseason') return `To the ${d.career.season + 1} preseason`
   if (phase === 'postseason') return d.next_game ? `${d.next_game.name ?? 'Postseason'} next` : 'The postseason'
@@ -198,14 +204,14 @@ function WatchOrSim({ gameId }: { gameId: number }) {
   )
 }
 
-/** The user's next game is in a later week (a bye first): the weeks before it are simmed first, as
- * only the coming week's game can be watched live. */
+/** The user's next game is in a later week (a bye first): Continue goes on to its game day (only the
+ * coming week's game can be watched live). */
 function SimToGameWeek() {
   const { run, pending } = useContinue()
   return (
     <div className="cc-game-buttons">
       <Button size="md" variant="default" loading={pending} onClick={() => run('week')}>
-        Sim to game week
+        Continue to game day
       </Button>
     </div>
   )

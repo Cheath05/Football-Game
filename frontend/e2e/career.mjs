@@ -151,6 +151,8 @@ async function standIn(page, requests) {
       // M9: Home's coach card (the hot seat) and its Heisman watch (empty before any games).
       if (p === '/coach' && method === 'GET') return json(route, { ...F.coach, name: state.career.coach })
       if (p === '/awards/watch') return json(route, F['awards-watch'])
+      // The projected playoff under Rankings → CFP: none before the committee's first ranking.
+      if (p === '/cfp-projection') return json(route, { season: 2026, selected: false, week: null, cfp: null, champions: [] })
       return json(route, { detail: `the stand-in has no ${method} ${p}` }, 404)
     },
   )
@@ -272,6 +274,12 @@ async function walk(size, context, phone) {
   await sheet.locator('.cc-gc').first().waitFor()
   const played = await sheet.locator('.cc-gc').count()
   check(played >= 1, `${where('sim to my next game')}: the summary shows ${played} games of yours`)
+  // The headlines: a closed section, its one line in its header; opened, the stories.
+  const headlines = sheet.getByRole('button', { name: /^Headlines/ })
+  check(await headlines.isVisible(), `${where('sim to my next game')}: no headlines section in the summary`)
+  check((await headlines.getAttribute('aria-expanded')) === 'false', `${where('sim to my next game')}: the headlines are open to start with`)
+  await headlines.click()
+  await sheet.locator('.cc-headlines li').first().waitFor()
   check((await sheet.locator('.cc-headlines li').count()) >= 1, `${where('sim to my next game')}: no headlines in the summary`)
   await at('sim to my next game: summary')
   await shoot('summary-2')
@@ -279,6 +287,24 @@ async function walk(size, context, phone) {
   await sheet.waitFor({ state: 'hidden' })
   // Every page's data is fetched again: Home shows the game just played.
   await page.locator('section[aria-labelledby="home-last"] .cc-gc[data-link]').waitFor()
+  if (real) {
+    // Sim played his game alone: Continue plays the rest of its day, then stops on his next game day
+    // (before any of its games) with the game-day card, unless a week without a game of his comes first.
+    await hero.getByRole('button', { name: /^Continue/ }).click()
+    sheet = page.getByRole('dialog')
+    await sheet.getByRole('button', { name: 'Done' }).waitFor()
+    await sheet.getByRole('button', { name: 'Done' }).click()
+    await sheet.waitFor({ state: 'hidden' })
+    const card = page.locator('.cc-gameday')
+    const dash = await (await fetch(new URL('/api/dashboard', base))).json()
+    check(dash.game_day === (await card.isVisible()), `${where('game day')}: the game-day card ${dash.game_day ? 'is missing' : 'shows off game day'}`)
+    if (dash.game_day) {
+      check(await card.getByRole('button', { name: 'Watch' }).isVisible() && await card.getByRole('button', { name: 'Sim' }).isVisible(), `${where('game day')}: no Watch and Sim`)
+      check(dash.next_game.status === 'scheduled', `${where('game day')}: the game is already played`)
+      await at('game day')
+      await shoot('gameday')
+    }
+  }
 
   // Schedule: the season week by week; the game played opens its whole report.
   await go('Schedule', (url) => url.pathname === '/schedule')

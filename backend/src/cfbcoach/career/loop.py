@@ -118,9 +118,14 @@ def career_calendar(meta: CareerMeta) -> SeasonCalendar:
 def advance(conn: Connection, to: AdvanceTo, *, sim: Simulator | None = None,
             on_week: Callable[[int], None] | None = None) -> AdvanceResult:
     """Play the career forward:
-    - ``week``: the next week's game days (Sunday to Saturday) and the steps before them;
-    - ``next_event``: up to and including the next game day;
-    - ``user_game``: up to and including the user's next game;
+    - ``week`` (Continue): to the next stop. The user's game day is one: it stops on that day
+      before any of its games are played, for him to watch or sim his game (the Home's game-day
+      card). Continue from there plays the day, his game too if he hasn't. A week without a game
+      of his stops at its end (its game days, Sunday to Saturday, and the steps before them);
+    - ``next_event``: up to and including the next game day (stopping before it, as ``week``
+      does, when it's the user's);
+    - ``user_game``: to the user's next game, and only that game played (Sim): the rest of its
+      day is played by the next advance;
     - ``regular_season_end``: through the regular season's last week;
     - ``postseason_end`` and ``season_end``: through the CFP final, the season's end;
     - ``next_season``: to the season's end, then over to the next season's preseason.
@@ -198,16 +203,33 @@ def advance(conn: Connection, to: AdvanceTo, *, sim: Simulator | None = None,
             break
         if to == "week" and week_ends is not None and day > week_ends:
             break
-        recruiting_hooks.before_event(conn, meta, day, desk.headlines)  # M7: recruiting weeks
         mine: list[int] = []
         stop = False
+        only: int | None = None
         if kind == "games":
-            mine = play_day(conn, meta, day, simulator, teams, calendar, desk, state)
+            waiting = _user_game_on(conn, meta, teams, day)
+            if waiting is not None and to in ("week", "next_event") \
+                    and state.extra.get("game_day") != day.isoformat():
+                # The user's game day: stop on it, before its games (Watch or Sim on Home).
+                state.extra["game_day"] = day.isoformat()
+                write_state(conn, state)
+                meta = meta.model_copy(update={
+                    "game_date": max(date.fromisoformat(meta.game_date), day).isoformat(),
+                    "week": calendar.week_number(day)})
+                write_career(conn, meta)
+                conn.commit()
+                break
+            if waiting is not None and to == "user_game":
+                only = waiting
+        recruiting_hooks.before_event(conn, meta, day, desk.headlines)  # M7: recruiting weeks
+        if kind == "games":
+            mine = play_day(conn, meta, day, simulator, teams, calendar, desk, state, only=only)
             user_games.extend(mine)
             if calendar.week_number(day) not in weeks:
                 weeks.append(calendar.week_number(day))
-            if week_ends is None:
+            if week_ends is None and not _user_week(conn, meta, teams, calendar, day):
                 week_ends = day + timedelta(days=(5 - day.weekday()) % 7)
+            stop = only is not None
         elif kind == "fcs":
             fcs_selection(conn, meta, teams, state, calendar, desk)
         elif kind == "titles":
@@ -247,6 +269,8 @@ def next_event(conn: Connection, meta: CareerMeta, teams: Teams, state: Postseas
         game.c.season == meta.season, game.c.status == "scheduled")).scalar()
     if first is not None:
         options.append((date.fromisoformat(first), _ORDER["games"], "games"))
+    if state.extra.get("user_played"):  # the user's game played on its own: the rest of its day
+        options.append((date.fromisoformat(state.extra["user_played"]), _ORDER["games"], "games"))
     if state.fcs is None:
         options.append((fcs_selection_date(calendar), _ORDER["fcs"], "fcs"))
     if not state.titles:
@@ -284,12 +308,40 @@ def _moved_on(conn: Connection, meta: CareerMeta, teams: Teams, state: Postseaso
         "record": record_of(season_results(conn, meta.season, teams), meta.team)})
 
 
+def _user_game_on(conn: Connection, meta: CareerMeta, teams: Teams, day: date) -> int | None:
+    """The user's game still to play on ``day``, while he coaches a team."""
+    user = teams.by_key[meta.team].id
+    found = conn.execute(select(game.c.id).where(
+        game.c.season == meta.season, game.c.date == day.isoformat(),
+        game.c.status == "scheduled", (game.c.home_id == user) | (game.c.away_id == user))
+        .limit(1)).scalar()
+    return int(found) if found is not None and employed(conn) else None
+
+
+def _user_week(conn: Connection, meta: CareerMeta, teams: Teams, calendar: SeasonCalendar,
+               day: date) -> bool:
+    """Whether the user's team plays in ``day``'s week (Sunday to Saturday)."""
+    user = teams.by_key[meta.team].id
+    ends = day + timedelta(days=(5 - day.weekday()) % 7)
+    starts = ends - timedelta(days=6)
+    return conn.execute(select(game.c.id).where(
+        game.c.season == meta.season, game.c.date >= starts.isoformat(),
+        game.c.date <= ends.isoformat(),
+        (game.c.home_id == user) | (game.c.away_id == user)).limit(1)).first() is not None
+
+
 def play_day(conn: Connection, meta: CareerMeta, day: date, sim: Simulator, teams: Teams,
-             calendar: SeasonCalendar, desk: NewsDesk, state: PostseasonState) -> list[int]:
-    """Play, store and report one game day. Returns the user's game ids."""
+             calendar: SeasonCalendar, desk: NewsDesk, state: PostseasonState, *,
+             only: int | None = None) -> list[int]:
+    """Play, store and report one game day. Returns the user's game ids. With ``only`` (the
+    user's game, Sim on his game day), that game alone, stored as a watched game is
+    (career/live.py's ``finish``); the rest of the day, its polls and its money come with the
+    next advance (``state.extra["user_played"]``)."""
     rows = conn.execute(select(game).where(and_(
         game.c.season == meta.season, game.c.date == day.isoformat(),
         game.c.status == "scheduled")).order_by(game.c.key)).all()
+    if only is not None:
+        rows = [r for r in rows if r.id == only]
     week = calendar.week_number(day)
     user = teams.by_key[meta.team]
     user_plays = any(user.id in (r.home_id, r.away_id) for r in rows)
@@ -356,6 +408,26 @@ def play_day(conn: Connection, meta: CareerMeta, day: date, sim: Simulator, team
                       f"{(away if winner is home else home).school} "
                       f"{min(played.home, played.away)}.")
 
+    stamp = day.isoformat()
+    if only is not None:
+        # The week's injury clocks drop when its first full game day is played, after this game:
+        # its new injuries are stored a week longer until then (as a watched game's are).
+        pending = state.tick_week is None or week > state.tick_week
+        record_injuries(conn, [dict(i, weeks=int(i["weeks"]) + 1)
+                               if pending and int(i["weeks"]) > 0 else i for i in new_injuries])
+        season_ending = set(mark_season_ending(conn, meta.season))
+        update_morale(conn, won_by, user.id, season=meta.season)
+        record = record_of(season_results(conn, meta.season, teams), meta.team)
+        _user_news(desk, stamp, user, meta.team, user_games, going_in, record, season_ending)
+        state.extra["user_played"] = stamp
+        state.extra.pop("game_day", None)
+        return user_ids
+    state.extra.pop("game_day", None)
+    state.extra.pop("user_played", None)
+    # The whole day's games, the user's too when it was played on its own before.
+    day_rows = conn.execute(select(game).where(
+        game.c.season == meta.season, game.c.date == stamp)).all()
+    kinds |= {r.kind for r in day_rows}
     if mark_ticked(state, week):
         tick_injuries(conn)
     record_injuries(conn, new_injuries)
@@ -366,7 +438,7 @@ def play_day(conn: Connection, meta: CareerMeta, day: date, sim: Simulator, team
     for res in results:
         for side in (res.home, res.away):
             records.setdefault(teams.by_key[side].id, [0, 0])[0 if res.winner == side else 1] += 1
-    post_tickets(conn, meta.season, day, [r for r in rows if r.kind != "bowl"],
+    post_tickets(conn, meta.season, day, [r for r in day_rows if r.kind != "bowl"],
                  {t: (w, l_) for t, (w, l_) in records.items()})
     rankings = []
     if kinds & {"regular", "title"}:
@@ -376,18 +448,8 @@ def play_day(conn: Connection, meta: CareerMeta, day: date, sim: Simulator, team
     if kinds & {"cfp", "fcs_playoff"}:
         progress_brackets(conn, meta, teams, state, calendar)
 
-    stamp = day.isoformat()
     record = record_of(results, meta.team)
-    for done, played in user_games:
-        headline, body = result_story(done, meta.team, going_in, record)
-        desk.post(stamp, "result", user, headline, body)
-        side = "home" if done.home.key == meta.team else "away"
-        for injury in played.injuries:
-            if injury["team"] == side and int(injury["weeks"]) > 0:
-                headline, body = injury_story(user, injury)
-                if int(injury["player"]["id"]) in season_ending:
-                    body += " The injury ends his season."
-                desk.post(stamp, "injury", user, headline, body)
+    _user_news(desk, stamp, user, meta.team, user_games, going_in, record, season_ending)
     for headline in upset_stories(finished_games, going_in):
         desk.post(stamp, "upset", None, headline, headline + ".")
     if rankings:
@@ -398,6 +460,22 @@ def play_day(conn: Connection, meta: CareerMeta, day: date, sim: Simulator, team
             desk.post(poll_day, "ranking", user, move,
                       f"{move}, after week {week}. {user.school} is {record}.")
     return user_ids
+
+
+def _user_news(desk: NewsDesk, stamp: str, user: Any, mine: str,
+               user_games: Sequence[tuple[FinishedGame, Played]], going_in: dict[str, int],
+               record: str, season_ending: set[int]) -> None:
+    """The user's games' results and his players' injuries, in the news."""
+    for done, played in user_games:
+        headline, body = result_story(done, mine, going_in, record)
+        desk.post(stamp, "result", user, headline, body)
+        side = "home" if done.home.key == mine else "away"
+        for injury in played.injuries:
+            if injury["team"] == side and int(injury["weeks"]) > 0:
+                headline, body = injury_story(user, injury)
+                if int(injury["player"]["id"]) in season_ending:
+                    body += " The injury ends his season."
+                desk.post(stamp, "injury", user, headline, body)
 
 
 def _engine_game(row: Any, teams: Teams) -> bool:

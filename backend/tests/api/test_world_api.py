@@ -302,11 +302,11 @@ def test_a_team_and_its_roster(client: TestClient, world: Path) -> None:
     assert roster[0] == {
         "id": 1, "first_name": "Gunner", "last_name": "Stockton", "position": "QB",
         "ea_position": "QB", "jersey": 14, "class_year": 3, "class_label": "Jr",
-        "redshirted": True, "overall": 90, "height_in": 73, "weight_lb": 214,
-        "home_town": "Tiger", "home_state": "GA", "source": "ea",
-        # Career state: none in the base world.
+        "seasons_left": 3, "redshirted": True, "overall": 90, "height_in": 73,
+        "weight_lb": 214, "home_town": "Tiger", "home_state": "GA", "source": "ea",
+        # Career state, and the staff's view of his potential: none in the base world.
         "morale": None, "injury": None, "injury_weeks": 0, "season_ending": False,
-        "scheme_fit": None}
+        "scheme_fit": None, "potential": None}
     # Class by year in the program: enrolled 2026 is a freshman, 2022 a fifth-year, 2021 too.
     assert [(p["id"], p["class_year"], p["class_label"]) for p in roster] == [
         (1, 3, "Jr"), (2, 1, "Fr"), (3, 2, "So"), (4, 4, "Sr"), (5, 5, "5th"), (6, 2, "So"),
@@ -315,7 +315,8 @@ def test_a_team_and_its_roster(client: TestClient, world: Path) -> None:
     assert (roster[8]["source"], roster[8]["ea_position"], roster[8]["jersey"]) == (
         "generated", None, None)
     for p in roster:
-        assert "potential" not in p and "dev_trait" not in p and "ea_overall" not in p
+        assert p["potential"] is None  # the staff's view: none in the base world
+        assert "dev_trait" not in p and "ea_overall" not in p
     counts = data["position_counts"]
     assert list(counts) == list(POSITION_KEYS)
     assert {k: v for k, v in counts.items() if v} == {
@@ -355,9 +356,11 @@ def test_a_player_and_his_ratings(client: TestClient, world: Path) -> None:
         "last_season": 2028, "seasons_left": 3, "height_in": 73, "weight_lb": 214,
         "home_town": "Tiger", "home_state": "GA", "overall": 90, "source": "ea",
         "morale": None, "injury": None, "injury_weeks": 0, "season_ending": False,
-        "scheme_fit": None}
-    # Hidden until scouting arrives, and EA's own overall and ids stay out of it.
-    for hidden in ("potential", "dev_trait", "ea_overall", "ea_id", "key", "status"):
+        "scheme_fit": None, "potential": None}
+    # The true potential and trait stay hidden (the staff's view is null in the base world), and
+    # EA's own overall and ids stay out of it.
+    assert data["potential"] is None
+    for hidden in ("dev_trait", "ea_overall", "ea_id", "key", "status"):
         assert hidden not in data
     groups = data["attributes"]
     assert [(g["group"], g["label"]) for g in groups] == list(GROUPS)

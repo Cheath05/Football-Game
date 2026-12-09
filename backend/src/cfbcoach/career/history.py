@@ -8,11 +8,11 @@ so far, so a bracket shows its later rounds before their teams are known.
 from collections.abc import Mapping
 from typing import Any
 
-from sqlalchemy import Connection, select
+from sqlalchemy import Connection, or_, select
 
 from cfbcoach.career.postseason import cfp_bracket, fcs_bracket, fcs_postseason, read_state
 from cfbcoach.career.queries import NotFound, View
-from cfbcoach.career.teams import TeamRow
+from cfbcoach.career.teams import TeamRow, Teams
 from cfbcoach.defs.postseason import load_postseason
 from cfbcoach.persistence.schema import champion, conference, game, membership, team_season
 from cfbcoach.postseason.bracket import Bracket
@@ -96,13 +96,17 @@ def _bracket(view: View, bracket: Bracket, prefix: str, names: Mapping[str, str]
     return {"rounds": rounds, "champion": bracket.champion}
 
 
-def _seasons(conn: Connection, team_id: int) -> list[dict[str, Any]]:
-    """A team's finished seasons, newest first, with the conference it played in."""
-    conference_of = {int(season_year): name for season_year, name in conn.execute(
-        select(membership.c.season, conference.c.short_name)
+def _seasons(conn: Connection, team_id: int, teams: Teams) -> list[dict[str, Any]]:
+    """A team's finished seasons, newest first, with the conference it played in and its title
+    game, if it played one."""
+    conference_of = {int(season_year): (short, name) for season_year, short, name in conn.execute(
+        select(membership.c.season, conference.c.short_name, conference.c.name)
         .join(conference, conference.c.id == membership.c.conference_id)
         .where(membership.c.team_id == team_id))}
-    return [{"season": r.season, "conference": conference_of.get(int(r.season)),
+    title_games = _title_games(conn, team_id, teams)
+    return [{"season": r.season, "conference": conference_of.get(int(r.season), (None, None))[0],
+             "conference_name": conference_of.get(int(r.season), (None, None))[1],
+             "title_game": title_games.get(int(r.season)),
              "w": r.wins, "l": r.losses, "conf_w": r.conf_wins, "conf_l": r.conf_losses,
              "ap_rank": r.ap_rank, "cfp_rank": r.cfp_rank,
              "conference_champion": bool(r.conference_champion), "bowl": r.bowl,
@@ -111,18 +115,55 @@ def _seasons(conn: Connection, team_id: int) -> list[dict[str, Any]]:
                                   .order_by(team_season.c.season.desc()))]
 
 
+def _title_games(conn: Connection, team_id: int, teams: Teams) -> dict[int, dict[str, Any]]:
+    """The team's conference title games by season, once played: the opponent, the result and
+    the score (the team's first)."""
+    out: dict[int, dict[str, Any]] = {}
+    for r in conn.execute(select(game.c.id, game.c.season, game.c.name, game.c.home_id,
+                                 game.c.away_id, game.c.home_score, game.c.away_score)
+                          .where(game.c.kind == "title", game.c.status == "final",
+                                 or_(game.c.home_id == team_id, game.c.away_id == team_id))):
+        home = r.home_id == team_id
+        mine, theirs = (r.home_score, r.away_score) if home else (r.away_score, r.home_score)
+        other = teams.by_id[r.away_id if home else r.home_id]
+        out[int(r.season)] = {"game_id": int(r.id), "name": r.name, "opponent": other.brief(),
+                              "result": "W" if mine > theirs else "L",
+                              "score": f"{mine}-{theirs}"}
+    return out
+
+
+def _summary(seasons: list[dict[str, Any]], national: int) -> dict[str, Any]:
+    """The program's totals over the career's finished seasons."""
+    return {"seasons": len(seasons), "wins": sum(s["w"] for s in seasons),
+            "losses": sum(s["l"] for s in seasons),
+            "conference_titles": sum(1 for s in seasons if s["conference_champion"]),
+            "title_games": sum(1 for s in seasons if s["title_game"] is not None),
+            "bowl_wins": sum(1 for s in seasons if s["bowl_result"] == "W"),
+            "playoffs": sum(1 for s in seasons if s["cfp_seed"] is not None),
+            "national_titles": national}
+
+
 def history(conn: Connection) -> dict[str, Any]:
     view = View(conn)
     by_season: dict[int, dict[str, Any]] = {}
+    names = {str(k): str(n) for k, n in conn.execute(select(conference.c.key, conference.c.name))}
     for season, kind, tid in conn.execute(select(champion.c.season, champion.c.kind,
                                                  champion.c.team_id)
-                                          .where(champion.c.kind.in_(["national", "fcs"]))):
+                                          .order_by(champion.c.season, champion.c.kind)):
         entry = by_season.setdefault(int(season), {"season": int(season), "national": None,
-                                                   "fcs": None})
-        entry[kind] = view.teams.by_id[tid].brief()
+                                                   "fcs": None, "conferences": []})
+        brief = view.teams.by_id[tid].brief()
+        if kind in ("national", "fcs"):
+            entry[kind] = brief
+        else:
+            entry["conferences"].append({"conference": kind, "name": names.get(kind, kind),
+                                         "team": brief})
     user = view.team(view.meta.team)
+    seasons = _seasons(conn, user.id, view.teams)
+    national = sum(1 for e in by_season.values()
+                   if e["national"] is not None and e["national"]["key"] == user.key)
     return {"champions": [by_season[s] for s in sorted(by_season, reverse=True)],
-            "team": user.brief(), "seasons": _seasons(conn, user.id)}
+            "team": user.brief(), "seasons": seasons, "summary": _summary(seasons, national)}
 
 
 def team_seasons(conn: Connection, key: str) -> dict[str, Any]:
@@ -131,4 +172,4 @@ def team_seasons(conn: Connection, key: str) -> dict[str, Any]:
     if found is None:
         raise NotFound(f"no team {key!r}")
     return {"team": view.ranked(found, view.ap_ranks(), view.records()),
-            "seasons": _seasons(conn, found.id)}
+            "seasons": _seasons(conn, found.id, view.teams)}

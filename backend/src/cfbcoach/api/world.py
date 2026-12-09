@@ -2,8 +2,8 @@
 team with its roster, and a player with his ratings.
 
 Reads the loaded career's database, or with none loaded the base world (read only), so the world
-can be browsed before a career starts. A player's potential and development trait stay hidden:
-scouting reveals them later.
+can be browsed before a career starts. A player's potential and development trait stay hidden;
+in a career the pages get the staff's view of them (career/potential.py).
 """
 
 import json
@@ -18,6 +18,8 @@ from sqlalchemy.exc import DBAPIError
 from cfbcoach.api.routes import Session
 from cfbcoach.api.session import NoWorld
 from cfbcoach.career.fit import player_fit
+from cfbcoach.career.meta import read_career
+from cfbcoach.career.potential import potentials
 from cfbcoach.defs.loader import load_game, load_world
 from cfbcoach.defs.management import load_management
 from cfbcoach.domain.attributes import ATTRIBUTES, GROUPS
@@ -104,6 +106,17 @@ class ConferenceRef(BaseModel):
     name: str
 
 
+class PotentialOut(BaseModel):
+    """The user's view of a player's potential (his projected peak overall): for his own players
+    the staff's estimate (``value``, ``low``-``high`` its ±) and the development trait; for
+    everyone else's a scouted range (``value`` its middle). career/potential.py."""
+    value: int
+    low: int
+    high: int
+    trait: str | None  # normal, impact, star or elite: his own players only
+    own: bool
+
+
 class RosterPlayerOut(BaseModel):
     id: int
     first_name: str
@@ -113,6 +126,7 @@ class RosterPlayerOut(BaseModel):
     jersey: int | None
     class_year: int  # year in the program, 1 = first season
     class_label: str  # Fr, So, Jr, Sr or 5th
+    seasons_left: int  # of eligibility, counting this one (5-in-5)
     redshirted: bool  # had a redshirt year before the 5-in-5 rule
     overall: int
     height_in: int
@@ -126,6 +140,7 @@ class RosterPlayerOut(BaseModel):
     injury_weeks: int = 0  # games still to miss
     season_ending: bool = False
     scheme_fit: int | None = None  # 0-100 in his team's playbook (career/fit.py)
+    potential: PotentialOut | None = None
 
 
 class SchemeFitOut(BaseModel):
@@ -203,6 +218,7 @@ class PlayerOut(BaseModel):
     injury_weeks: int = 0
     season_ending: bool = False
     scheme_fit: SchemeFitOut | None = None
+    potential: PotentialOut | None = None
 
 
 # --- Endpoints ------------------------------------------------------------------------------
@@ -272,6 +288,7 @@ def team_detail(key: str, session: Session) -> TeamOut:
         states = _states(conn, [p.id for p in players])
         schemes = _schemes(conn, row.id)
         attrs = _attributes(conn, [p.id for p in players]) if schemes else {}
+        seen = _potentials(conn, [p.id for p in players])
     roster = sorted(players, key=lambda p: (_POSITION_ORDER.get(p.position, len(POSITION_KEYS)),
                                             -p.overall, p.last_name, p.first_name, p.id))
     counts = dict.fromkeys(POSITION_KEYS, 0)
@@ -291,6 +308,7 @@ def team_detail(key: str, session: Session) -> TeamOut:
             overall=p.overall, height_in=p.height_in, weight_lb=p.weight_lb,
             home_town=p.home_town, home_state=p.home_state, source=p.source,
             scheme_fit=_fit(p, attrs.get(p.id), schemes, brief=True),
+            seasons_left=max(0, p.last_season - year + 1), potential=seen.get(p.id),
             **states.get(p.id, {}), **_class(p.enrolled_season, year)) for p in roster],
         position_counts=counts,
     )
@@ -298,8 +316,8 @@ def team_detail(key: str, session: Session) -> TeamOut:
 
 @router.get("/players/{player_id}")
 def player_detail(player_id: int, session: Session) -> PlayerOut:
-    """A player: who he is, his eligibility and his ratings. Not his potential or development
-    trait, which stay hidden."""
+    """A player: who he is, his eligibility and his ratings. His true potential and development
+    trait stay hidden: in a career, what the user's staff can tell of them."""
     with session.read_world() as conn:
         p = conn.execute(select(player).where(player.c.id == player_id)).first()
         if p is None:
@@ -312,6 +330,7 @@ def player_detail(player_id: int, session: Session) -> PlayerOut:
             select(player_attr).where(player_attr.c.player_id == player_id)).first()
         state = _states(conn, [player_id]).get(player_id, {})
         schemes = None if p.team_id is None else _schemes(conn, p.team_id)
+        seen = _potentials(conn, [player_id]).get(player_id)
     values: dict[str, Any] = {} if attrs is None else dict(attrs._mapping)
     fit = _fit(p, values, schemes, brief=False)
     groups = [
@@ -333,7 +352,7 @@ def player_detail(player_id: int, session: Session) -> PlayerOut:
         height_in=p.height_in, weight_lb=p.weight_lb, home_town=p.home_town,
         home_state=p.home_state, overall=p.overall, source=p.source, attributes=groups,
         scheme_fit=None if fit is None else SchemeFitOut.model_validate(fit),
-        **state, **_class(p.enrolled_season, year),
+        potential=seen, **state, **_class(p.enrolled_season, year),
     )
 
 
@@ -353,6 +372,17 @@ def _states(conn: Connection, ids: list[int]) -> dict[int, dict[str, Any]]:
                                 "injury_weeks": int(r.injury_weeks),
                                 "season_ending": bool(r.season_ending)} for r in rows}
     return {i: known.get(i, {"morale": start}) for i in ids}
+
+
+def _potentials(conn: Connection, ids: list[int]) -> dict[int, PotentialOut]:
+    """In a career, what the user's staff can tell of these players' potential."""
+    try:
+        if not _in_career(conn):
+            return {}
+        meta = read_career(conn)
+        return {i: PotentialOut.model_validate(v) for i, v in potentials(conn, meta, ids).items()}
+    except DBAPIError:  # a world without the career's tables
+        return {}
 
 
 def _in_career(conn: Connection) -> bool:

@@ -7,6 +7,7 @@ import type { DepthPlayer, DepthPosition, RosterPlayer } from '../api/types'
 import { useDevice } from '../lib/device'
 import { injuryTag, injuryText } from '../lib/management'
 import { ratingColor } from '../lib/players'
+import { classLine, potentialFigure, potentialText, traitWord } from '../lib/potential'
 import { positionInfo, type Unit } from '../lib/positions'
 import QueryProblem from './QueryProblem'
 
@@ -212,7 +213,7 @@ function Row({ player: p, label, starter, picked, onTap, drag }: { player: Depth
       data-hurt={p.injury ? true : undefined}
       data-player={p.id}
       aria-pressed={picked}
-      aria-label={`${label}: ${name}, ${p.position}, overall ${p.overall}${p.out_of_position ? ', out of position' : ''}${hurt ? `, ${hurt}` : ''}`}
+      aria-label={`${label}: ${name}, ${p.position}${p.class_label ? `, ${p.class_label}` : ''}, overall ${p.overall}${p.potential ? `, ${potentialText(p.potential)}` : ''}${p.out_of_position ? ', out of position' : ''}${hurt ? `, ${hurt}` : ''}`}
       onClick={onTap}
       {...drag}
     >
@@ -222,12 +223,28 @@ function Row({ player: p, label, starter, picked, onTap, drag }: { player: Depth
         <span className="cc-roster-sub">
           {p.jersey !== null && `#${p.jersey} · `}
           {p.position}
+          {p.class_label && <span className="cc-depth-class"> · {classLine(p.class_label, p.seasons_left)}</span>}
+          {traitWord(p.potential) && p.potential?.trait !== 'normal' && (
+            <>
+              {' · '}
+              <span className="cc-trait" data-trait={p.potential?.trait}>
+                {traitWord(p.potential)}
+              </span>
+            </>
+          )}
           {p.out_of_position && <span className="cc-flag"> Out of position</span>}
           {p.injury && <span className="cc-injury"> {injuryTag(p.injury_weeks, p.season_ending)}</span>}
         </span>
       </span>
-      <span className="cc-num cc-depth-ovr" style={{ color: ratingColor(p.overall) }}>
-        {p.overall}
+      <span className="cc-depth-nums">
+        <span className="cc-num cc-depth-ovr" style={{ color: ratingColor(p.overall) }}>
+          {p.overall}
+        </span>
+        {p.potential && (
+          <span className="cc-depth-pot" title={potentialText(p.potential)}>
+            <span className="cc-depth-pot-label">POT</span> <span style={{ color: ratingColor(p.potential.value) }}>{potentialFigure(p.potential)}</span>
+          </span>
+        )}
       </span>
     </button>
   )
@@ -271,7 +288,8 @@ function BringIn({ teamKey, target, position, chart, onClose, onChoose }: {
                       {p.first_name} {p.last_name}
                     </span>
                     <span className="cc-roster-sub">
-                      {p.class_label}
+                      {classLine(p.class_label, p.seasons_left)}
+                      {p.potential && ` · POT ${potentialFigure(p.potential)}`}
                       {natural && p.position !== natural && <span className="cc-flag"> Out of position</span>}
                       {p.injury && <span className="cc-injury"> {injuryTag(p.injury_weeks, p.season_ending)}</span>}
                     </span>

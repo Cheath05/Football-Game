@@ -197,3 +197,22 @@ def test_level_scores_are_refused() -> None:
         GameResult("a", "b", 17, 17)
     with pytest.raises(ValueError, match="itself"):
         GameResult("a", "a", 17, 10)
+
+
+def test_before_conference_play_overall_records_order_the_table() -> None:
+    """No conference game yet: the best overall record is on top, whatever the ratings say."""
+    results = [beat("c", "x1", 1, conference=False), beat("c", "x2", 2, conference=False),
+               beat("b", "x3", 1, conference=False), beat("x4", "b", 2, conference=False),
+               beat("x5", "a", 1, conference=False), beat("x6", "a", 2, conference=False)]
+    ratings = {"a": 3.0, "b": 2.0, "c": 1.0}
+    assert order(["a", "b", "c"], results, ratings=ratings) == ["c", "b", "a"]
+
+
+def test_level_teams_the_conference_steps_cant_split_go_by_overall_record() -> None:
+    """Both 1-1, they never met and share no opponent: the better overall record is higher."""
+    results = [beat("a", "c", 1), beat("d", "a", 2), beat("b", "e", 1), beat("f", "b", 2),
+               beat("b", "x1", 3, conference=False), beat("b", "x2", 4, conference=False),
+               beat("x3", "a", 3, conference=False)]
+    rows = {r.team: r for r in conference_standings(["a", "b", "c", "d", "e", "f"], results)}
+    assert rows["b"].position < rows["a"].position
+    assert rows["b"].tiebreak == "overall record"

@@ -392,6 +392,7 @@ def test_a_long_injury_ends_the_season(career: Engine) -> None:
     with career.connect() as conn:
         qb = depth.read_depth(conn, _id(career))["QB"][0]
         advance(conn, "user_game", sim=FakeSim(injuries={USER: (qb, 20)}))
+        advance(conn, "week", sim=FakeSim())  # the rest of the day: the week's clocks drop
         row = conn.execute(select(player_state).where(player_state.c.player_id == qb)).one()
         stories: list[str] = list(conn.execute(select(news.c.body).where(news.c.kind == "injury"))
                        .scalars())

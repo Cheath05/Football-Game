@@ -147,7 +147,10 @@ def test_history_and_team_seasons(season: Engine) -> None:
             .scalar()
     assert rows == 266
     assert past["champions"] == [{"season": 2026, "national": past["champions"][0]["national"],
-                                  "fcs": past["champions"][0]["fcs"]}]
+                                  "fcs": past["champions"][0]["fcs"],
+                                  "conferences": past["champions"][0]["conferences"]}]
+    assert len(past["champions"][0]["conferences"]) >= 10  # every conference's champion
+    assert past["summary"]["seasons"] == 1
     assert past["champions"][0]["national"]["key"] == national
     seasons = mine["seasons"]
     assert len(seasons) == 1 and seasons[0]["season"] == 2026

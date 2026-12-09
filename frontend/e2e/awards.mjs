@@ -8,7 +8,11 @@
 // - NFL Draft: the year, round 1's 32 picks and the last round's, the school's picks and history;
 // - Records: the FBS's lists, single-game and career, and the program's;
 // - Hall of Fame: the user's coach's case.
-// Last, on the computer, the next season's first week is played and Home shows the Heisman watch.
+// - History (the play-test): the program's totals with its conference titles, the season's
+//   conference champion, and the seasons table's title-game column.
+// Then, on the computer, the next season's first week is played and Home shows the Heisman watch;
+// and once the committee's first ranking is out, Rankings → CFP shows the projected playoff (field and
+// bracket, as the API has them) on both.
 // On the phone nothing is wider than the screen and every tap target is at least 44 px.
 // Usage: node e2e/awards.mjs [base url] [screenshot dir] --real
 import os from 'node:os'
@@ -94,11 +98,22 @@ const awards = await api('/awards')
 const draft = await api('/draft')
 const fbs = await api('/records?scope=fbs')
 
-async function history(page, size) {
+async function history(page, size, phone) {
   await page.goto(new URL('/history', base).href)
   const links = page.getByRole('navigation', { name: 'Honours' }).getByRole('link')
   await links.first().waitFor()
   check((await links.count()) === 4, `${size}, history: ${await links.count()} honours links`)
+  const h = await api('/history')
+  const tiles = page.getByRole('list', { name: 'Your program' }).getByRole('listitem')
+  check((await tiles.count()) === 6, `${size}, history: ${await tiles.count()} program tiles`)
+  const titles = (await tiles.filter({ hasText: 'Conference titles' }).locator('.cc-program-value').textContent())?.trim()
+  check(titles === String(h.summary.conference_titles), `${size}, history: ${titles} conference titles shown, the API has ${h.summary.conference_titles}`)
+  check((await page.locator('.cc-conf-champ').count()) === h.seasons.filter((x) => x.conference_champion).length, `${size}, history: trophies don't match the titles`)
+  check(await page.getByRole('columnheader', { name: 'TITLE GAME' }).first().isVisible(), `${size}, history: no title-game column`)
+  check((await page.locator('.cc-history-season summary .cc-history-champ').count()) >= 3 * h.champions.length, `${size}, history: a season without its conference champion`)
+  if (phone) await fits(page, 'history')
+  await shoot(page, `${size}-history`, !phone)
+  console.log(`${size}: history ${h.summary.seasons} season(s), ${h.summary.conference_titles} conference title(s)`)
   await page.getByRole('link', { name: /^Awards/ }).click()
   await page.waitForURL('**/awards')
 }
@@ -171,13 +186,35 @@ async function hallPage(page, size, phone) {
 
 async function watch(page) {
   // The next season's first game week, then its games: Home shows the Heisman watch.
-  for (let i = 0; i < 2; i++) await post('/career/advance', { to: 'week' })
+  for (let i = 0; i < 5 && (await api('/awards/watch')).players.length === 0; i++) await post('/career/advance', { to: 'week' })
   await page.goto(new URL('/', base).href)
   const list = page.getByRole('list', { name: 'Heisman watch' }).locator('li')
   await list.first().waitFor({ timeout: 30_000 })
   check((await list.count()) === 5, `desktop, home: ${await list.count()} on the Heisman watch`)
   await page.locator('#home-heisman').scrollIntoViewIfNeeded()
   await shoot(page, 'desktop-home-watch')
+}
+
+async function projection(page, size, phone) {
+  const p = await api('/cfp-projection')
+  await page.goto(new URL('/rankings?poll=cfp', base).href)
+  const section = page.getByTestId('cfp-projection')
+  await section.waitFor()
+  // The field folds away on a phone (open on a computer): open it.
+  const fold = page.locator('.cc-proj-fold')
+  check((await fold.evaluate((el) => el.open)) === !phone, `${size}, projection: the field is ${phone ? 'open' : 'folded'}`)
+  if (phone) await tap(fold.locator('summary'))
+  const field = page.getByRole('list', { name: 'Projected field' }).locator('li')
+  check((await field.count()) === p.cfp.teams, `${size}, projection: ${await field.count()} in the field, the API has ${p.cfp.teams}`)
+  const first = (await field.first().locator('.cc-proj-school').textContent())?.trim()
+  check(first === p.cfp.field[0].team.school, `${size}, projection: the 1 seed is ${first}`)
+  check((await page.locator('.cc-proj-bye').count()) === p.cfp.field.filter((e) => e.bye).length, `${size}, projection: byes`)
+  const games = page.getByRole('region', { name: 'Projected playoff bracket' }).locator('.cc-bracket-game')
+  check((await games.count()) === p.cfp.rounds.reduce((n, r) => n + r.games.length, 0), `${size}, projection: ${await games.count()} bracket games`)
+  if (phone) await fits(page, 'projection')
+  await section.scrollIntoViewIfNeeded()
+  await shoot(page, `${size}-cfp-projection`, !phone)
+  console.log(`${size}: projected ${p.cfp.teams}-team playoff (${p.cfp.format}) from week ${p.week}, ${p.cfp.field[0].team.school} the 1 seed`)
 }
 
 const runs = [
@@ -205,6 +242,29 @@ for (const [size, options, phone] of runs) {
   } finally {
     await browser.close()
   }
+}
+
+// The committee's first ranking of the season: then the projected playoff, on both.
+try {
+  for (let i = 0; i < 20 && !(await api('/cfp-projection')).cfp; i++) {
+    if ((await api('/cfp-projection')).selected) break
+    await post('/career/advance', { to: 'week' })
+  }
+  if ((await api('/cfp-projection')).cfp) {
+    for (const [size, options, phone] of runs) {
+      const { browser, page } = await open(size, options)
+      try {
+        await projection(page, size, phone)
+      } catch (e) {
+        errors.push(`${size}, projection: ${e.message.split('\n')[0]}`)
+        await shoot(page, `${size}-projection-failed`).catch(() => undefined)
+      } finally {
+        await browser.close()
+      }
+    }
+  } else errors.push('no committee ranking after 20 weeks: no projected playoff to check')
+} catch (e) {
+  errors.push(`projection: ${e.message.split('\n')[0]}`)
 }
 
 console.log(errors.length ? `ERRORS:\n${errors.join('\n')}` : `honours OK on a computer and a phone (the real backend), no browser errors; screenshots: ${shots.join(' ')}`)

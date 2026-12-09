@@ -70,7 +70,7 @@ def test_a_career_from_start_to_week_two(api: TestClient) -> None:
     assert line["status"] == "final" and USER in (line["home"]["key"], line["away"]["key"])
     assert line["home"]["score"] is not None and set(line["home"]) == BRIEF | {"rank", "record",
                                                                                 "score"}
-    assert step["headlines"]
+    assert step["headlines"] and step["season_over"] is None
     assert api.get("/api/saves").json()["slots"][0]["has_autosave"]
 
     dash = api.get("/api/dashboard").json()
@@ -95,6 +95,15 @@ def test_a_career_from_start_to_week_two(api: TestClient) -> None:
     upcoming = dash["next_game"]["game_id"]
     assert api.get(f"/api/games/{upcoming}").status_code == 409  # not played yet
     assert api.get("/api/games/999999").status_code == 404
+
+    assert api.get("/api/dashboard").json()["game_day"] is False  # played: the rest of the day
+    step = api.post("/api/career/advance", json={"to": "week"}).json()
+    waiting = step["game_day"]  # Continue: the day's other games, then on to the next game day
+    assert waiting and waiting["status"] == "scheduled" and not step["user_games"]
+    stop = api.get("/api/dashboard").json()
+    assert stop["game_day"] is True and stop["next_game"]["game_id"] == waiting["game_id"]
+    step = api.post("/api/career/advance", json={"to": "user_game"}).json()  # Sim on game day
+    assert [g["game_id"] for g in step["user_games"]] == [waiting["game_id"]]
 
 
 def test_settings(api: TestClient) -> None:
@@ -168,6 +177,16 @@ def test_postseason_history_and_the_next_season(api: TestClient) -> None:
     assert api.post("/api/career/advance", json={"to": "next_event"}).json()["weeks_played"] == []
     step = api.post("/api/career/advance", json={"to": "season_end"}).json()
     assert step["phase"] == "offseason" and step["week"] is None
+    assert step["season_over"] == 2026 and step["game_day"] is None
+    summary = api.get("/api/season-summary").json()
+    assert summary["over"] and summary["season"] == 2026 and 2 <= len(summary["lines"]) <= 3
+    assert summary["team"]["key"] == USER and summary["conference"]["place"] >= 1
+    assert len(summary["conference"]["top"]) == 3 and summary["conference"]["champion"]
+    assert len(summary["national"]["top10"]) == 10 and len(summary["national"]["cfp"]) == 12
+    assert summary["national"]["final"]["status"] == "final"
+    assert len(summary["champions"]["teams"]) == 10
+    assert all(s for s in (summary["conference"]["summary"], summary["national"]["summary"],
+                           summary["champions"]["summary"]))
     post = api.get("/api/postseason").json()
     assert post["cfp"]["teams"] == 12 and len(post["bowls"]) == 36
     assert post["champions"]["national"]["key"] == post["cfp"]["champion"]

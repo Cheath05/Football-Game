@@ -41,9 +41,10 @@ export const HELP_TOPICS: HelpTopic[] = [
         'The arrow beside Continue sims further: to your next game, to the end of the regular season, or to the end of the season. In the postseason it can also stop at the next game day or the end of the postseason.',
         'After the season the button becomes Next season: the offseason runs (the draft, players leaving, recruits arriving, the portal) and a new season starts.',
         'Continue stops by itself when something needs you, such as a job offer or being let go.',
+        'When a season ends, a short summary pops up: your record and finish in two or three lines, then three sections you can open if you want more: your conference (its champion, the top of the table and its news), the national picture (the playoff and the final top 10) and every conference champion.',
       ],
       'Home is your dashboard: your next game, with Watch (see it live and coach it) or Sim (play it instantly); your last result; your ranking and conference standings; the AP Top 25; the news; the week’s practice focus; the Heisman watch; and your hot seat.',
-      'Schedule, Scoreboard, Standings and Rankings (the AP poll, the Coaches poll and, late in the season, the playoff committee’s) show the rest of the country. Open any game for its box score; your own games keep every drive and play too.',
+      'Schedule, Scoreboard, Standings and Rankings (the AP poll, the Coaches poll and, late in the season, the playoff committee’s) show the rest of the country. Standings always run from the best record to the worst: by overall record until conference play starts, then by conference record, with the conference’s tiebreakers splitting teams that are level (the sorted column is highlighted). Open any game for its box score; your own games keep every drive and play too.',
     ],
   },
   {
@@ -256,6 +257,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         'Settings can keep either format every season.',
         'Bowls: 36 bowl games for good teams outside the playoff. Playing in one, and winning it, helps your reputation.',
       ],
+      'During the season, Rankings → CFP shows the projected bracket under the committee’s rankings: who would be in if the season ended today, with the current conference leaders as champions. Once selection day picks the real field, it links to the Postseason page.',
       'Postseason (in the menu) draws the bracket and lists the bowls and every champion. The FCS has its own playoff too.',
     ],
   },
@@ -285,7 +287,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         'Records: single-game, season and career records, for the whole FBS and for your school, kept from the start of your career.',
         'Hall of Fame: great players and retired coaches are inducted each offseason. You can get in too.',
       ],
-      'They are all under History in the menu, with every finished season and every champion.',
+      'They are all under History in the menu, with every finished season and every champion. History starts with your program’s totals (conference titles first), marks each season you won your conference with a trophy, and shows your title game results; a team’s page shows the same for its seasons.',
     ],
   },
   {

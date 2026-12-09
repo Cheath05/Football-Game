@@ -1,6 +1,6 @@
 import { Card, Skeleton, Stack, Text, Title } from '@mantine/core'
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 
 import { useCareer, useTeam, useTeamSeasons } from '../api/hooks'
 import type { RosterPlayer, TeamDetail } from '../api/types'
@@ -15,10 +15,12 @@ import { usePageHeader } from '../lib/pageHeader'
 import { injuryTag, injuryText, moraleColor, moraleWord } from '../lib/management'
 import { count, height, hometown, ratingColor, weight } from '../lib/players'
 import { POSITIONS, UNITS, positionInfo, type Unit } from '../lib/positions'
+import { potentialFigure, potentialKey, potentialText, traitWord } from '../lib/potential'
 import { bannerColors } from '../lib/teamColors'
 
 export type Filter = Unit | 'all'
 export type RosterView = 'players' | 'depth'
+type RosterSort = 'position' | 'overall' | 'potential'
 
 // A team: a banner in its colours (who, where it plays), its ratings and, for an FBS team, its
 // roster by position. FCS teams have no stored roster: a lineup is made up when they play an FBS
@@ -145,6 +147,13 @@ function Roster({ team, filter, onFilter, view, onView }: { team: TeamDetail; fi
   const shown = groups.filter((g) => filter === 'all' || g.info.unit === filter)
   const missing = POSITIONS.filter((p) => (filter === 'all' || p.unit === filter) && !team.position_counts[p.key])
   const career = team.roster.some((p) => p.morale !== null && p.morale !== undefined) // a career's: fit, morale, injuries
+  const scouted = team.roster.some((p) => p.potential) // a career's: the staff's view of potential
+  const [sort, setSort] = useState<RosterSort>('position')
+  const sorted = useMemo(() => {
+    if (sort === 'position') return null
+    const value = (p: RosterPlayer) => (sort === 'overall' ? p.overall : potentialKey(p.potential))
+    return shown.flatMap((g) => g.players).sort((a, b) => value(b) - value(a) || b.overall - a.overall || a.last_name.localeCompare(b.last_name))
+  }, [shown, sort])
 
   return (
     <Stack component="section" gap="sm" aria-labelledby="roster-title">
@@ -176,11 +185,24 @@ function Roster({ team, filter, onFilter, view, onView }: { team: TeamDetail; fi
         value={filter}
         onChange={onFilter}
       />
+      {view !== 'depth' && scouted && (
+        <Segmented
+          label="Sort roster"
+          grow
+          options={[
+            { value: 'position' as RosterSort, label: 'Position' },
+            { value: 'overall' as RosterSort, label: 'Overall' },
+            { value: 'potential' as RosterSort, label: 'Potential' },
+          ]}
+          value={sort}
+          onChange={setSort}
+        />
+      )}
       {view === 'depth' ? (
         <DepthChart teamKey={team.key} filter={filter} />
       ) : (
         <>
-      <div className="cc-roster" data-career={career || undefined}>
+      <div className="cc-roster" data-career={career || undefined} data-scouted={scouted || undefined}>
         <div className="cc-roster-row cc-roster-cols" aria-hidden="true">
           <span>#</span>
           <span>Name</span>
@@ -199,15 +221,27 @@ function Roster({ team, filter, onFilter, view, onView }: { team: TeamDetail; fi
             </>
           )}
           <span className="cc-ovr">OVR</span>
+          {scouted && (
+            <span className="cc-pot" title="Potential: your staff's estimate of his peak overall (a scouted range for other teams' players)">
+              POT
+            </span>
+          )}
         </div>
-        {shown.map(({ info, players }) => (
+        {sorted && (
+          <div role="group" aria-label={`Sorted by ${sort}`}>
+            {sorted.map((p) => (
+              <RosterRow key={p.id} player={p} career={career} scouted={scouted} />
+            ))}
+          </div>
+        )}
+        {!sorted && shown.map(({ info, players }) => (
           <div key={info.key} role="group" aria-label={info.plural}>
             <div className="cc-roster-group">
               <span>{info.plural}</span>
               <span className="cc-roster-group-count">{players.length}</span>
             </div>
             {players.map((p) => (
-              <RosterRow key={p.id} player={p} career={career} />
+              <RosterRow key={p.id} player={p} career={career} scouted={scouted} />
             ))}
           </div>
         ))}
@@ -244,7 +278,7 @@ function Position({ player: p }: { player: RosterPlayer }) {
   )
 }
 
-function RosterRow({ player: p, career }: { player: RosterPlayer; career: boolean }) {
+function RosterRow({ player: p, career, scouted }: { player: RosterPlayer; career: boolean; scouted: boolean }) {
   const name = `${p.first_name} ${p.last_name}`
   const town = hometown(p.home_town, p.home_state)
   const hurt = injuryText(p.injury, p.injury_weeks, p.season_ending)
@@ -258,6 +292,7 @@ function RosterRow({ player: p, career }: { player: RosterPlayer; career: boolea
           RS
         </span>
       )}
+      {p.seasons_left !== undefined && <span className="cc-dim"> · {p.seasons_left} left</span>}
     </>
   )
   return (
@@ -265,7 +300,7 @@ function RosterRow({ player: p, career }: { player: RosterPlayer; career: boolea
       to="/players/$id"
       params={{ id: String(p.id) }}
       className="cc-roster-row"
-      aria-label={`${name}, ${[p.position, eaPosition(p)].filter(Boolean).join(' ')}, ${p.class_label}, overall ${p.overall}${hurt ? `, ${hurt}` : ''}`}
+      aria-label={`${name}, ${[p.position, eaPosition(p)].filter(Boolean).join(' ')}, ${p.class_label}, overall ${p.overall}${p.potential ? `, ${potentialText(p.potential)}` : ''}${hurt ? `, ${hurt}` : ''}`}
     >
       <span className="cc-jersey">{p.jersey ?? '–'}</span>
       <span className="cc-roster-name">
@@ -280,6 +315,14 @@ function RosterRow({ player: p, career }: { player: RosterPlayer; career: boolea
         </span>
         <span className="cc-roster-sub cc-narrow">
           <Position player={p} /> · {classText}
+          {traitWord(p.potential) && p.potential?.trait !== 'normal' && (
+            <>
+              {' · '}
+              <span className="cc-trait" data-trait={p.potential?.trait}>
+                {traitWord(p.potential)}
+              </span>
+            </>
+          )}
           {career && fit !== null && ` · Fit ${fit}`}
           {career && morale !== null && (
             <>
@@ -310,6 +353,11 @@ function RosterRow({ player: p, career }: { player: RosterPlayer; career: boolea
       <span className="cc-ovr cc-num" style={{ color: ratingColor(p.overall) }}>
         {p.overall}
       </span>
+      {scouted && (
+        <span className="cc-pot cc-num" data-range={(p.potential && !p.potential.own) || undefined} style={{ color: p.potential ? ratingColor(p.potential.value) : undefined }} title={p.potential ? potentialText(p.potential) : undefined}>
+          {p.potential ? potentialFigure(p.potential) : '–'}
+        </span>
+      )}
     </Link>
   )
 }

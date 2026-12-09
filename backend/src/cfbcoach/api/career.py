@@ -17,6 +17,7 @@ from sqlalchemy import Connection, select
 
 from cfbcoach.api.routes import CareerOut, Session
 from cfbcoach.api.session import CareerSession as SessionType
+from cfbcoach.api.world import PotentialOut
 from cfbcoach.career import depth, history, practice, queries, scheme, staff
 from cfbcoach.career.coach import require_job
 from cfbcoach.career.loop import advance
@@ -117,6 +118,8 @@ class AdvanceOut(BaseModel):
     weeks_played: list[int]
     user_games: list[GameLine]
     headlines: list[str]  # newest last
+    game_day: GameLine | None = None  # stopped on the user's game day: his game, to play
+    season_over: int | None = None  # a season that ended on the way: GET /season-summary
 
 
 class Ranks(BaseModel):
@@ -145,6 +148,7 @@ class StandingsRow(BaseModel):
 class StandingsTable(BaseModel):
     conference: str
     name: str
+    ordered_by: Literal["conference", "overall"]  # overall before conference play starts
     rows: list[StandingsRow]
 
 
@@ -182,6 +186,7 @@ class DashboardOut(BaseModel):
     standings: StandingsTable
     news: list[NewsItem]
     coach: CoachBrief
+    game_day: bool  # Continue stopped on the user's game day: watch or sim his game
 
 
 class ScheduleOut(BaseModel):
@@ -308,11 +313,33 @@ class SeasonChampions(BaseModel):
     season: int
     national: TeamBrief | None
     fcs: TeamBrief | None
+    conferences: list[ConferenceChampion]  # every conference's champion that season
+
+
+class TitleGame(BaseModel):
+    game_id: int
+    name: str | None  # "SEC Championship"
+    opponent: TeamBrief
+    result: Literal["W", "L"]
+    score: str  # the team's first: "31-24"
+
+
+class ProgramSummary(BaseModel):
+    seasons: int
+    wins: int
+    losses: int
+    conference_titles: int
+    title_games: int  # conference title games played
+    bowl_wins: int
+    playoffs: int
+    national_titles: int
 
 
 class TeamSeason(BaseModel):
     season: int
     conference: str | None  # its short name that season
+    conference_name: str | None  # its full name ("Southeastern Conference")
+    title_game: TitleGame | None  # its conference title game, once played
     w: int
     l: int  # noqa: E741 (the contract's name)
     conf_w: int
@@ -330,6 +357,7 @@ class HistoryOut(BaseModel):
     champions: list[SeasonChampions]  # newest first
     team: TeamBrief  # the user's
     seasons: list[TeamSeason]  # the user's finished seasons, newest first
+    summary: ProgramSummary  # the user's program over them
 
 
 class TeamSeasonsOut(BaseModel):
@@ -377,15 +405,25 @@ def career_openings(session: Session) -> OpeningsOut:
 def advance_career(body: AdvanceIn, session: Session) -> AdvanceOut:
     """Play forward, autosaving after every week. 409 without a career."""
     with session.simulating(), session.engine.connect() as conn, _answers():
+        before = read_career(conn)
+        conn.rollback()
         result = advance(conn, body.to, sim=session.sim,
                          on_week=lambda _week: session.autosave())
         if not result.weeks_played:
             session.autosave()
         lines = queries.game_lines(conn, result.user_game_ids)
+        waiting = queries.game_day_game(conn)
+        game_day = queries.game_lines(conn, [waiting]) if waiting is not None else []
+        after = read_career(conn)
+        conn.rollback()
+    ended = before.phase != "offseason" and (after.phase == "offseason"
+                                             or after.season > before.season)
     return AdvanceOut(date=result.date, phase=result.phase, week=result.week,
                       weeks_played=list(result.weeks_played),
                       user_games=[GameLine.model_validate(line) for line in lines],
-                      headlines=list(result.headlines))
+                      headlines=list(result.headlines),
+                      game_day=GameLine.model_validate(game_day[0]) if game_day else None,
+                      season_over=before.season if ended else None)
 
 
 @router.get("/dashboard")
@@ -440,6 +478,63 @@ def postseason(session: Session, season: int | None = None) -> PostseasonOut:
         return PostseasonOut.model_validate(history.postseason(conn, season))
 
 
+class SeasonSummaryRow(BaseModel):
+    seed: int
+    team: RankedTeam
+
+
+class SummaryNews(BaseModel):
+    date: str
+    kind: str
+    headline: str
+
+
+class SummaryConference(BaseModel):
+    name: str
+    summary: str  # the section's one line
+    champion: TeamBrief | None
+    place: int | None  # the user's
+    top: list[StandingsRow]
+    news: list[SummaryNews]
+
+
+class SummaryNational(BaseModel):
+    summary: str
+    champion: TeamBrief | None
+    cfp: list[SeasonSummaryRow] | None  # the field, by seed
+    final: GameLine | None  # the CFP final
+    top10: list[RankedTeam]  # the final AP poll
+
+
+class SummaryChampion(BaseModel):
+    conference: str
+    team: TeamBrief
+
+
+class SummaryChampions(BaseModel):
+    summary: str
+    teams: list[SummaryChampion]
+
+
+class SeasonSummaryOut(BaseModel):
+    season: int
+    over: bool  # the season's end has been reached
+    team: RankedTeam
+    lines: list[str]  # the user's season in two or three lines
+    conference: SummaryConference
+    national: SummaryNational
+    champions: SummaryChampions
+
+
+@router.get("/season-summary")
+def season_summary(session: Session, season: int | None = None) -> SeasonSummaryOut:
+    """A season in brief: the pop-up when it ends."""
+    from cfbcoach.career.summary import season_summary as summary
+
+    with session.read() as conn, _answers():
+        return SeasonSummaryOut.model_validate(summary(conn, season))
+
+
 @router.get("/history")
 def career_history(session: Session) -> HistoryOut:
     """Past champions and the user's finished seasons."""
@@ -489,6 +584,10 @@ class DepthPlayer(BaseModel):
     injury: str | None
     injury_weeks: int
     season_ending: bool
+    class_year: int  # year in the program, 1 = first season
+    class_label: str  # Fr, So, Jr, Sr or 5th
+    seasons_left: int  # of eligibility, counting this one (5-in-5)
+    potential: PotentialOut | None  # the staff's estimate (career/potential.py)
 
 
 class DepthPosition(BaseModel):

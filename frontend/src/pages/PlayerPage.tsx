@@ -10,12 +10,13 @@ import { usePageHeader } from '../lib/pageHeader'
 import { injuryText, moraleColor, moraleWord, playerFitWord } from '../lib/management'
 import { className, height, hometown, ratingColor, weight } from '../lib/players'
 import { groupsFor, isKeyGroup } from '../lib/positions'
+import { traitWord } from '../lib/potential'
 import { alpha } from '../lib/teamColors'
 import { NotFoundPage } from './NotFoundPage'
 
 // A player: who he is, how long he can play, his overall and every rating, the groups that matter
-// most at his position first. His potential and development trait stay hidden until scouting
-// arrives.
+// most at his position first. In a career, his potential as the user's staff see it: an estimate
+// and his development trait for the user's own players, a scouted range for anyone else's.
 export default function PlayerPage() {
   const { id } = useParams({ from: '/players/$id' })
   const playerId = Number(id)
@@ -114,9 +115,31 @@ function CareerState({ player: p }: { player: PlayerDetail }) {
   const morale = p.morale ?? null
   const fit = p.scheme_fit ?? null
   const hurt = injuryText(p.injury, p.injury_weeks, p.season_ending)
-  if (morale === null && fit === null && !hurt) return null
+  const pot = p.potential ?? null
+  if (morale === null && fit === null && !hurt && !pot) return null
   return (
     <section className="cc-career-state" aria-label="This season">
+      {pot && (
+        <div className="cc-career-tile" data-testid="player-potential">
+          <div className="cc-label">{pot.own ? 'Potential (staff estimate)' : 'Potential (scouted)'}</div>
+          <div className="cc-career-value" style={{ color: ratingColor(pot.value) }}>
+            {pot.own ? (
+              <>
+                <span className="cc-num">{pot.value}</span> <span className="cc-potential-range">({pot.low}-{pot.high})</span>
+              </>
+            ) : (
+              <span className="cc-num">
+                {pot.low}-{pot.high}
+              </span>
+            )}
+          </div>
+          <div className="cc-career-sub">
+            {pot.own
+              ? `${traitWord(pot)} development. His projected peak overall${pot.value > p.overall ? `, ${pot.value - p.overall} above today` : ''}; the estimate sharpens the longer he is in your program.`
+              : 'His projected peak overall as your staff scout it from outside his program.'}
+          </div>
+        </div>
+      )}
       {hurt && (
         <div className="cc-career-tile" data-hurt>
           <div className="cc-label">Injury</div>

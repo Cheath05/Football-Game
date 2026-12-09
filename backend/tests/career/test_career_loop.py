@@ -138,16 +138,22 @@ def test_injuries_count_down(generated_world: Path, tmp_path: Path) -> None:
                                .where(player_state.c.player_id == hurt)).first()
             return None if row is None else (row.injury, row.injury_weeks)
 
+        def week() -> None:
+            """Sim the user's game on its own, then Continue: the rest of its day and on to the
+            next game day."""
+            advance(conn, "user_game", sim=sim)
+            advance(conn, "week", sim=sim)
+
+        advance(conn, "week", sim=sim)  # the rest of the day: the week's injury clocks drop
         assert clock() == ("ankle sprain", 2)
         headlines: list[str] = list(conn.execute(select(news.c.headline)).scalars())
         assert any("out 2 weeks" in h for h in headlines)
-        loads = len(sim.unavailable)
-        advance(conn, "week", sim=sim)
-        assert hurt in sim.unavailable[loads] and clock() == ("ankle sprain", 1)
-        advance(conn, "week", sim=sim)
-        assert hurt in sim.unavailable[loads + 1] and clock() == (None, 0)  # healed
-        advance(conn, "week", sim=sim)
-        assert hurt not in sim.unavailable[loads + 2]
+        week()
+        assert hurt in sim.unavailable[-1] and clock() == ("ankle sprain", 1)
+        week()
+        assert hurt in sim.unavailable[-1] and clock() == (None, 0)  # healed
+        week()
+        assert hurt not in sim.unavailable[-1]
         assert read_career(conn).week == hurt_week + 4
     engine.dispose()
 
@@ -188,9 +194,8 @@ def test_the_real_engine_is_deterministic(generated_world: Path, tmp_path: Path)
         with engine.connect() as conn:
             start_career(conn, mode="classic", team=USER, coach="Coach", seed=SEED)
             conn.commit()
-            advance(conn, "week")
-            advance(conn, "week")
-            advance(conn, "week")
+            for _ in range(4):  # to week 0, its games, to week 1's game day, then that day on
+                advance(conn, "week")
             stats = conn.execute(select(team_game_stat.c.game_id, team_game_stat.c.team_id,
                                         team_game_stat.c.stats)
                                  .order_by(team_game_stat.c.game_id,
@@ -200,3 +205,51 @@ def test_the_real_engine_is_deterministic(generated_world: Path, tmp_path: Path)
     assert seen[0] == seen[1]
     played = [r for r in seen[0][0] if r[3] == "final"]
     assert len(played) > 150 and seen[0][1]
+
+
+def test_continue_stops_on_the_users_game_day(career: Engine) -> None:
+    """Continue stops on the user's game day before any of its games; Sim plays his game alone;
+    the next Continue plays the rest of that day and moves on to his next game day."""
+    from cfbcoach.career.postseason import read_state
+
+    sim = FakeSim()
+    with career.connect() as conn:
+        user_id = conn.execute(select(team.c.id).where(team.c.key == USER)).scalar()
+        mine = (game.c.home_id == user_id) | (game.c.away_id == user_id)
+
+        def stopped() -> tuple[str, int] | None:
+            day = read_state(conn, 2026).extra.get("game_day")
+            if not day:
+                return None
+            row = conn.execute(select(game.c.id, game.c.date).where(
+                mine, game.c.status == "scheduled").order_by(game.c.date)).first()
+            assert row is not None and row.date == day
+            return day, int(row.id)
+
+        def to_game_day() -> tuple[str, int]:
+            for _ in range(6):
+                advance(conn, "week", sim=sim)
+                if (found := stopped()) is not None:
+                    return found
+            raise AssertionError("never stopped on a game day")
+
+        day, first = to_game_day()
+        that_day = select(game.c.id, game.c.status).where(game.c.date == day)
+        assert {r.status for r in conn.execute(that_day)} == {"scheduled"}  # nothing played
+        meta = read_career(conn)
+        assert meta.game_date == day
+        step = advance(conn, "user_game", sim=sim)  # Sim: his game alone
+        statuses = {r.id: r.status for r in conn.execute(that_day)}
+        assert step.user_game_ids == (first,) and statuses.pop(first) == "final"
+        assert statuses and set(statuses.values()) == {"scheduled"}  # the rest wait
+        step = advance(conn, "week", sim=sim)  # Continue: the rest, then to the next game day
+        assert {r.status for r in conn.execute(that_day)} == {"final"}
+        assert step.user_game_ids == ()
+        found = stopped()  # the rest of the day, then on to his next game day: stopped there
+        assert found is not None
+        later, second = found
+        assert later > day and second != first
+        step = advance(conn, "week", sim=sim)  # Continue at the stop: the whole day, his game too
+        assert second in step.user_game_ids
+        assert {r.status for r in conn.execute(select(game.c.status).where(
+            game.c.date == later))} == {"final"}

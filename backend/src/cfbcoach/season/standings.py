@@ -7,9 +7,13 @@ conferences do when seeding. A step that splits a tie without settling it starts
 again for the teams still level; a tie down to two uses the two-team steps.
 
 Two teams: head-to-head; record against common conference opponents; record against the
-highest-placed common opponent, working down the standings; the combined conference winning
-percentage of their conference opponents; a rating passed in (the conferences use a
-computer-ranking composite here); then a seeded draw.
+highest-placed common opponent, working down the standings; the overall winning percentage (so
+the better record is higher when the conference's own steps can't split them); the combined
+conference winning percentage of their conference opponents; a rating passed in (the
+conferences use a computer-ranking composite here); then a seeded draw.
+
+Before the conference's first game (no conference games among the teams yet) the table is
+ordered by overall winning percentage instead, then the same steps.
 
 Three or more: as above, except that head-to-head counts only when every tied team played every
 other one (the combined record in those games).
@@ -75,9 +79,26 @@ class _Conference:
             self.opponents[g.away].append(g.home)
         self.ratings = ratings
         self.draw_seed = draw_seed
+        self.overall_wins: dict[str, int] = defaultdict(int)
+        self.overall_losses: dict[str, int] = defaultdict(int)
+        for r in results:
+            for t in (r.home, r.away):
+                if t in members:
+                    if r.winner == t:
+                        self.overall_wins[t] += 1
+                    else:
+                        self.overall_losses[t] += 1
+
+    @property
+    def by_overall(self) -> bool:
+        """No conference game played yet: the table goes by overall records."""
+        return not self.games
 
     def pct(self, team: str) -> float:
         return _pct(self.wins[team], self.losses[team])
+
+    def overall_pct(self, team: str) -> float:
+        return _pct(self.overall_wins[team], self.overall_losses[team])
 
     def played(self, a: str, b: str) -> bool:
         return self.beat[a, b] + self.beat[b, a] > 0
@@ -123,6 +144,9 @@ class _Conference:
                 return values
         return None
 
+    def overall(self, group: list[str]) -> dict[str, float] | None:
+        return {t: self.overall_pct(t) for t in group}
+
     def opponents_pct(self, group: list[str]) -> dict[str, float] | None:
         values: dict[str, float] = {}
         for t in group:
@@ -146,6 +170,7 @@ class _Conference:
             ("head-to-head", self.head_to_head),
             ("common opponents", self.against_common),
             ("highest-placed common opponent", self.against_highest_placed),
+            ("overall record", self.overall),
             ("opponents' record", self.opponents_pct),
             ("rating", self.rating),
             ("draw", self.draw),
@@ -171,7 +196,7 @@ class _Conference:
         """``teams`` in standings order, each with the tiebreak that placed it, if one did."""
         levels: dict[float, list[str]] = defaultdict(list)
         for t in teams:
-            levels[self.pct(t)].append(t)
+            levels[self.overall_pct(t) if self.by_overall else self.pct(t)].append(t)
         ordered: list[tuple[str, str | None]] = []
         for level in sorted(levels, reverse=True):
             remaining = sorted(levels[level])

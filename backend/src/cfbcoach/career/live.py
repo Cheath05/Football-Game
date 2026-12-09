@@ -6,7 +6,8 @@ The loop's game day (career/loop.py, ``play_day``) runs the week's practice befo
 game and loads the teams after it. Watching does the same, in a transaction it rolls back, so a
 game left unfinished changes nothing; the practice is run again, the same way, when the game is
 stored. The rest of the day's games are left for ``advance``, which plays only games still
-scheduled, so the user's isn't played twice. A new injury is stored one week longer when the
+scheduled, so the user's isn't played twice (the day is marked to be played, even with no game
+left on it, for its polls, money and brackets). A new injury is stored one week longer when the
 week's injury clocks haven't dropped yet: the loop drops them when it plays the week's first
 game day, after this game.
 """
@@ -22,7 +23,7 @@ from cfbcoach.career.loop import career_calendar, record_of
 from cfbcoach.career.meta import read_career, write_career
 from cfbcoach.career.news import FinishedGame, NewsDesk, injury_story, ranks_of, result_story
 from cfbcoach.career.polls import latest_before, season_results
-from cfbcoach.career.postseason import read_state
+from cfbcoach.career.postseason import read_state, write_state
 from cfbcoach.career.practice import (
     focus_of,
     practice_week,
@@ -152,6 +153,9 @@ def finish(conn: Connection, s: LiveStart, report: dict[str, Any]) -> None:
         injuries = [dict(i, weeks=int(i["weeks"]) + 1) if pending and int(i["weeks"]) > 0
                     else i for i in played.injuries]
         record_injuries(conn, injuries)
+        state.extra["user_played"] = s.day  # the rest of the day comes with the next advance
+        state.extra.pop("game_day", None)
+        write_state(conn, state)
         season_ending = set(mark_season_ending(conn, meta.season))
         update_morale(conn, {t.id: won for t, won in ((home, played.home > played.away),
                                                       (away, played.away > played.home))

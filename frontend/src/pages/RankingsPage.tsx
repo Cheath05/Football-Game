@@ -3,6 +3,7 @@ import { useNavigate, useSearch } from '@tanstack/react-router'
 
 import { useCareer, useRankings } from '../api/hooks'
 import type { PollKind, RankingRow } from '../api/types'
+import CfpProjection from '../components/CfpProjection'
 import QueryProblem from '../components/QueryProblem'
 import Segmented from '../components/Segmented'
 import TeamCell from '../components/TeamCell'
@@ -65,6 +66,7 @@ export default function RankingsPage() {
               ))}
             </Text>
           )}
+          {poll === 'cfp' && <CfpProjection mine={mine} />}
         </>
       )}
     </Stack>

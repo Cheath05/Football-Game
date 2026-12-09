@@ -1,6 +1,7 @@
 """The honours' routes (docs/SEASON.md, "M9"): awards and All-Americans, the Heisman watch, the NFL
-Draft, records and the Hall of Fame. Thin: the work is in ``cfbcoach.history``. Every route needs a
-loaded career (409 otherwise)."""
+Draft, records and the Hall of Fame; and the projected playoff under the CFP rankings. Thin: the
+work is in ``cfbcoach.history`` and ``cfbcoach.career.projection``. Every route needs a loaded
+career (409 otherwise)."""
 
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -9,8 +10,9 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from cfbcoach.api.career import TeamBrief
+from cfbcoach.api.career import CfpEntrant, CfpOut, ConferenceChampion, TeamBrief
 from cfbcoach.api.routes import Session
+from cfbcoach.career.projection import projection
 from cfbcoach.history import views
 from cfbcoach.history.hooks import ready
 
@@ -259,3 +261,29 @@ def get_hall(session: Session) -> HallOut:
         ready(conn)
     with session.read() as conn:
         return HallOut.model_validate(views.hall(conn))
+
+
+# --- The projected playoff (Rankings → CFP) -------------------------------------------------------
+
+
+class ProjectedEntrant(CfpEntrant):
+    champion_of: str | None  # the conference whose automatic bid it takes, as its leader today
+
+
+class ProjectedCfp(CfpOut):
+    field: list[ProjectedEntrant]  # type: ignore[assignment]
+
+
+class CfpProjectionOut(BaseModel):
+    season: int
+    selected: bool  # the real field is chosen: see the Postseason page instead
+    week: int | None  # the committee ranking it comes from
+    cfp: ProjectedCfp | None  # null before the committee's first ranking (or once selected)
+    champions: list[ConferenceChampion]  # the FBS conferences' leaders today
+
+
+@router.get("/cfp-projection")
+def cfp_projection(session: Session) -> CfpProjectionOut:
+    """The playoff as it would be if the season ended today."""
+    with session.read() as conn:
+        return CfpProjectionOut.model_validate(projection(conn))

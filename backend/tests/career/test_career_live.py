@@ -165,7 +165,9 @@ def test_watched_is_the_game_advance_plays(generated_world: Path, tmp_path: Path
                 live = LiveGame("t", started.setup, user_side=started.user_side, on_end=store)
                 end = live.finish()[-1]
                 assert end["game_id"] == gid
-            advance(conn, "week", sim=sim)
+            advance(conn, "week", sim=sim)  # watched: the rest of the day, to the next game day
+            while conn.execute(select(game.c.status).where(game.c.id == gid)).scalar() != "final":
+                advance(conn, "week", sim=sim)  # not watched: stopped on game day, then played
             meta = read_career(conn)
             gid = _users_last(conn, meta)
             row = conn.execute(select(game).where(game.c.id == gid)).first()

@@ -178,7 +178,24 @@ def dashboard(conn: Connection) -> dict[str, Any]:
         "news": [{"date": n.date, "kind": n.kind, "headline": n.headline, "body": n.body}
                  for n in items],
         "coach": _coach_brief(conn, meta, view.teams),
+        "game_day": bool(upcoming) and game_day_game(conn) == upcoming[0].id,
     }
+
+
+def game_day_game(conn: Connection) -> int | None:
+    """The user's game when Continue stopped on its day, still to play (watch it or sim it)."""
+    from cfbcoach.career.postseason import read_state
+
+    meta = read_career(conn)
+    day = read_state(conn, meta.season).extra.get("game_day")
+    if not day:
+        return None
+    teams = load_teams_info(conn, meta.season)
+    user = teams.by_key[meta.team].id
+    found = conn.execute(select(game.c.id).where(
+        game.c.season == meta.season, game.c.date == day, game.c.status == "scheduled",
+        or_(game.c.home_id == user, game.c.away_id == user))).scalar()
+    return None if found is None else int(found)
 
 
 def _coach_brief(conn: Connection, meta: Any, teams: Any) -> dict[str, Any]:
@@ -216,7 +233,8 @@ def scoreboard(conn: Connection, season: int | None = None,
         by_week[int(r.week)].append(r)
     if not by_week:
         raise NotFound(f"no games in {view.season}")
-    played = [w for w, games in by_week.items() if all(g.status == "final" for g in games)]
+    # The latest week with a result (a game day's games can be played apart: the user's first).
+    played = [w for w, games in by_week.items() if any(g.status == "final" for g in games)]
     chosen = week if week is not None else (max(played) if played else min(by_week))
     if chosen not in by_week:
         raise NotFound(f"no games in week {chosen} of {view.season}")
@@ -285,8 +303,14 @@ def _tables(view: View, keys: Sequence[str], records: Mapping[str, Record],
         rows = conference_standings(members, view.results, divisions=divisions, ratings=power,
                                     draw_seed=derive_seed(view.meta.seed, "standings",
                                                           view.season, key))
+        group = set(members)
+        started = any(r.conference and r.home in group and r.away in group
+                      for r in view.results)
         tables.append({
             "conference": key, "name": _short_name(view, key),
+            # Conference records rank the table once its conference games start (season/
+            # standings.py); before that, overall records.
+            "ordered_by": "conference" if started else "overall",
             "rows": [{"team": view.ranked(view.teams.by_key[r.team], ranks, records),
                       "conf_w": r.conference_wins, "conf_l": r.conference_losses,
                       "w": r.wins, "l": r.losses, "pf": r.points_for, "pa": r.points_against,

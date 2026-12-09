@@ -30,6 +30,17 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.3"
+  date: "2026-12-09"
+  title: Game day, a simpler season summary, potential and the projected playoff
+  changes:
+    - "Continue now stops on the morning of your game: Home shows a game-day card with Watch, Sim and your play-call settings. Pressing Continue again sims your game with the rest of the day."
+    - "The end-of-season pop-up is short: your season in two or three lines, then sections to open for your conference, the national picture and every conference champion. The weekly summary folds its headlines the same way."
+    - "Standings always run from the best record to the worst, and show which column they're sorted by."
+    - "The depth chart shows each player's class, the seasons he has left and his potential (POT), the overall your staff thinks he can grow into. The roster can sort by potential, and the player page shows it too."
+    - "History shows your conference titles and title games, with a program summary at the top."
+    - "Rankings → CFP shows the projected playoff bracket during the season."
+
 - version: "1.2"
   date: "2026-12-09"
   title: "Live games: Field view"

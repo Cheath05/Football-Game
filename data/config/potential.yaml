@@ -1,0 +1,18 @@
+# What the user's staff can tell of a player's potential (his projected peak overall), which
+# stays hidden in the database (career/potential.py).
+own:
+  # His own players: the staff's estimate, off by a normal error with this sd in a player's
+  # first year in the program under a position coach of average development (60)...
+  error_sd: 2.0
+  # ...times this for each further year he has been in the program (it narrows with time)...
+  per_year: 0.7
+  # ...and smaller by this much for each development point above 60 (larger below it).
+  per_development: 0.015
+  min_sd: 0.3
+  # The ± shown with the estimate: this many sds, rounded up, at least 1.
+  margin_sds: 1.0
+  vacant_development: 50 # a group without a position coach
+other:
+  # Other teams' players: a range about a noisy centre, like a recruit's scouted range.
+  error_sd: 3.0
+  half_width: 4.0

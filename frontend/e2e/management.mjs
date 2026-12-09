@@ -8,7 +8,9 @@
 // - Home: change the practice focus (and its effects show);
 // - Staff: the fourteen jobs and the budget; the free agents for a role (on the computer, fire the
 //   quarterbacks coach and hire a free agent into the job);
-// - the roster's fit and morale, and a player's season.
+// - the roster's fit and morale, and a player's season;
+// - potential and class (the play-test): on every depth-chart row (as the API has them), the roster's
+//   POT column and its sorting by potential, and the player page's Potential tile.
 // Each change is checked against the API. On the phone nothing is wider than the screen and every
 // tap target is at least 44 px. Saves screenshots.
 // Usage: node e2e/management.mjs [base url] [screenshot dir] --real
@@ -163,6 +165,15 @@ async function depth(page, size, phone) {
     check((await tes.nth(1).locator('.cc-flag').count()) === 1, where('the player brought in at tight end is not flagged'))
     console.log(`${size}: ${(await page.getByRole('status').filter({ hasText: 'Out of position' }).textContent())?.replace('Out of position', '').trim()}`)
   }
+  // Every row shows his class and POT (the staff's estimate for the user's own players).
+  const rows = page.locator('.cc-depth-pos .cc-depth-list > li > .cc-depth-row')
+  const n = await rows.count()
+  check((await page.locator('.cc-depth-pos .cc-depth-pot').count()) === n, where(`${await page.locator('.cc-depth-pos .cc-depth-pot').count()} of ${n} rows show POT`))
+  check((await page.locator('.cc-depth-pos .cc-depth-class').count()) === n, where('a row without his class'))
+  const qb = (await api('/depth-chart')).positions.find((p) => p.position === 'QB').players[0]
+  const shownPot = (await page.locator(`.cc-depth-row[data-player="${qb.id}"] .cc-depth-pot`).first().textContent())?.replace(/\s+/g, ' ').trim()
+  check(shownPot === `POT ${qb.potential.value}`, where(`the first QB shows "${shownPot}", the API ${qb.potential.value}`))
+  check((await page.locator(`.cc-depth-row[data-player="${qb.id}"] .cc-depth-class`).first().textContent())?.includes(`${qb.class_label} · ${qb.seasons_left} left`), where('the first QB\'s class'))
   if (phone) await fits(page, 'depth chart')
   await shoot(page, `${size}-depth`, !phone)
   console.log(`${size}: depth chart auto-filled; quarterbacks ${a} and ${b} swapped${phone ? '' : '; running backs swapped by dragging'}`)
@@ -236,11 +247,20 @@ async function roster(page, size, phone) {
   await page.locator('a.cc-roster-row').first().waitFor()
   if (phone) check((await page.locator('.cc-roster-sub', { hasText: 'morale' }).count()) > 0, where('no morale under the names'))
   else check(await page.locator('.cc-roster-cols', { hasText: 'Fit' }).isVisible(), where('no Fit column'))
+  // Potential: a POT figure on every row, and sorting by it.
+  const players = page.locator('a.cc-roster-row')
+  check((await page.locator('a.cc-roster-row .cc-pot').count()) === (await players.count()), where('a row without POT'))
+  await page.getByRole('radiogroup', { name: 'Sort roster' }).getByRole('radio', { name: 'Potential' }).click()
+  await page.getByRole('group', { name: 'Sorted by potential' }).waitFor()
+  const pots = (await page.locator('a.cc-roster-row .cc-pot').allTextContents()).map((t) => Number(t.trim()))
+  check(pots.length > 50 && pots.every((v, i) => i === 0 || v <= pots[i - 1]), where(`not sorted by potential: ${pots.slice(0, 8).join(', ')}`))
   if (phone) await fits(page, 'roster')
+  await shoot(page, `${size}-roster-potential`)
   await page.locator('a.cc-roster-row').first().click()
   await page.locator('.cc-career-state').waitFor()
   const tiles = (await page.locator('.cc-career-tile .cc-label').allTextContents()).map((t) => t.trim())
   check(tiles.includes('Morale') && tiles.includes('Scheme fit'), where(`the player's season shows ${tiles.join(', ')}`))
+  check(tiles.includes('Potential (staff estimate)'), where('no Potential tile on his page'))
   if (phone) await fits(page, 'player')
   await shoot(page, `${size}-player`)
 }

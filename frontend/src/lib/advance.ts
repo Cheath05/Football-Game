@@ -65,7 +65,9 @@ export function useContinue() {
         const result = await advance.mutateAsync(to)
         const after = before ? await roster(team) : null
         const rollover = before && after ? { left: before.filter((p) => !after.some((q) => q.id === p.id)), joined: after.filter((p) => !before.some((q) => q.id === p.id)) } : null
-        show({ result, error: null, rollover })
+        // Straight to the game day with nothing played on the way: Home's game-day card says it all.
+        const quiet = result.game_day && !result.weeks_played.length && !result.user_games.length && !result.headlines.length && !rollover && !result.season_over
+        if (!quiet) show({ result, error: null, rollover })
       } catch (error) {
         show({ result: null, error: errorText(error), rollover: null })
       }
