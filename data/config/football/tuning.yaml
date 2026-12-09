@@ -24,7 +24,7 @@ pass:
     rpo: [0.9, 0.3]
     hail: [3.4, 0.5]
   separation:
-    base: {short: 1.7, mid: 0.65, deep: 0.75}
+    base: {short: 1.7, mid: 0.52, deep: 0.55}
     per_10: 0.45          # route skill (by the depth: route_s, route_m, route_d) over coverage
     sd: 1.22
     press_per_10: 0.5     # a pressed receiver's release over the corner's press (logit of beating it)
@@ -40,12 +40,26 @@ pass:
     perceive_per_10: -0.15
     threshold: {short: 0.7, mid: 1.3, deep: 1.0}
     aggression: 0.35      # the deep_shots slider moves deep thresholds by up to this (and back)
-    sticks: 0.3           # on 3rd and 4th down a read short of the sticks needs this much more
+    sticks: 0.6           # on 3rd and 4th down a read short of the sticks needs this much more
     sticks_deep: 0.5      # ...and a deep read, on 3rd (and 4th) and this many or fewer:
     sticks_deep_to: 6
     checkdown: 0.3        # after the last read, the best read if he sees it at least this open
     hold: 0.7             # seconds he waits after the last read before running or throwing it away
     crowd: 0.4            # added to a visiting quarterback's misread in a loud stadium
+    # Before he throws an open read he weighs it against the rest of the concept: what each is
+    # worth for the down and distance as he sees it (the completion chance times the yards, plus
+    # `sticks` when it would move the chains, less `pick` times the interception chance). An
+    # open read worth `margin` more gets the ball instead (under pressure, too: his outlet).
+    value:
+      scan: 2.0           # logit that he weighs the others at all, at decide 75...
+      scan_per_10: 0.8    # ...per 10 of decide
+      outlet: 1.0         # logit that, with the rush on him, he finds an open outlet (decide 75)
+      glance: 0.25        # seconds to come off one read to another
+      sticks: [1.0, 2.0, 9.0, 14.0]   # yards a conversion is worth on 1st, 2nd, 3rd and 4th down
+      late: 6.0           # ...at least, on any down, for an offense hurrying late
+      pick: 30.0          # yards an interception costs
+      shot: 0.35          # the deep_shots slider weighs deep yards up to this much more (or less)
+      margin: 0.5         # yards of value the other read must beat it by
   rush:
     rate: 0.165           # a rusher's rate of getting home, even with his blocker
     per_10: 0.45          # (log rate) his pass_rush over the blocker's pass_block
@@ -70,7 +84,7 @@ pass:
     spread: 0.75          # quality varies by up to this either way
     on_run: -0.2          # throwing on the run (on_run replaces the accuracy)
   catch:
-    base: {short: -0.62, mid: -0.9, deep: -1.9}    # logit at separation 0 and quality 0
+    base: {short: -0.62, mid: -0.95, deep: -2.25}  # logit at separation 0 and quality 0
     sep: 0.75
     quality: 0.6
     hands_per_10: 0.25
@@ -78,7 +92,7 @@ pass:
     screen: 2.1
     drop_hands: 0.25
   interception:
-    base: -3.25
+    base: -3.1
     sep: -0.75
     quality: -0.45
     ball_per_10: 0.3      # the defender's ball skills above 70
@@ -90,19 +104,20 @@ pass:
   breakup: 0.55           # an incompletion with the defender within a yard is his breakup this often
   air_spread: 1.5         # air yards vary about the route's by up to this
   yac:
-    base: {short: 0.3, mid: 0.0, deep: 1.0}   # yards run before the first tackle try
+    base: {short: 0.3, mid: 0.0, deep: 0.3}   # yards run before the first tackle try
     sep: 0.4              # per unit of separation
     spread: 1.5
     screen: 4.2
     screen_stuff: -1.6    # logit of the defense blowing up a screen at the line
     chain:                # tackling a receiver after the catch (as `tackle` below, for catches)
-      break: {base: -2.2, per_10: 0.25, level: [0.0, -0.1, 0.0]}
-      gap: {mean: [5.0, 7.0, 8.0], spread: [2.0, 3.0, 4.0]}
+      reach: {level: [4.0, 4.0, 4.0], per_10: 0.3, after: 0.4}
+      break: {base: -2.3, per_10: 0.25, level: [0.0, -0.1, 0.0], after: -0.4}
+      gap: {mean: [4.0, 6.0, 8.0], spread: [2.0, 3.0, 4.0]}
       fall: {mean: 1.0, spread: 0.8, per_10: 0.2}
       open_field: {caught: 0.6, per_10: -0.35, extra: 12.0, spread: 8.0}
     # Breaking loose after the catch: logit of it at separation 0 (more when open, and when
     # quicker than the man nearest), then this many more yards (a touchdown if they reach it).
-    breakaway: {logit: -3.7, sep: 0.35, per_10: 0.3, extra: 16.0, spread: 8.0}
+    breakaway: {logit: -3.3, sep: 0.35, per_10: 0.3, extra: 16.0, spread: 8.0}
   sack_yards: {mean: 6.8, sd: 2.6}
   scramble: {mean: 3.5, per_10: 1.2, sd: 3.0}
   spike_seconds: 2.0
@@ -114,7 +129,7 @@ run:
   stuff: {base: -1.6, per: 0.95}        # logit of a stop at or behind the line, less this x advantage
   stuff_loss: 3.5         # a stuff loses up to this many yards
   vision_per_10: 0.2      # vision above 75 avoids stuffs (log)
-  gain: {base: 2.22, per: 1.4, sd: 2.1} # yards before contact
+  gain: {base: 2.1, per: 1.4, sd: 1.8} # yards before contact
   cutback: {chance: 0.3, per_10: 0.35, bonus: 2.5}
   option: {right: 0.62, per_10: 0.08, win: 1.0, lose: -0.6}  # read: chance right (decide), numbers it makes
   rpo: {commit: 0.45, right: 0.65, per_10: 0.08, open: 0.9, closed: -0.5}
@@ -122,10 +137,15 @@ run:
   out_of_bounds: {sweep: 0.25, outside_zone: 0.14, option: 0.22, other: 0.04}
 
 tackle:
-  break: {base: -1.45, per_10: 0.35, level: [0.22, 0.5, 0.65]}
-  gap: {mean: [5.0, 9.5, 17.0], spread: [2.0, 3.0, 6.0]}   # yards to the next level after a break
+  # Getting there: logit by level that the defender gets a clean shot at him, by his pursuit over
+  # the carrier's speed; `after` a broken tackle the next man has a step on him (more likely).
+  reach: {level: [2.2, 1.4, 1.0], per_10: 0.3, after: 0.4}
+  # Breaking it: logit by level, by the carrier's evasion over the tackler's tackling; `after` a
+  # broken tackle he has lost a step, so the next is harder to break (misses don't cluster).
+  break: {base: -1.9, per_10: 0.35, level: [0.0, 0.1, 0.2], after: -0.4}
+  gap: {mean: [5.0, 10.5, 17.0], spread: [2.0, 3.0, 6.0]}   # yards to the next level after a break
   fall: {mean: 1.2, spread: 0.9, per_10: 0.25}             # falling forward: power over hit
-  open_field: {caught: 0.55, per_10: -0.4, extra: 14.0, spread: 10.0}
+  open_field: {caught: 0.55, per_10: -0.4, extra: 12.0, spread: 10.0}
   assist: 0.35
   fumble: {rate: 0.0125, security_per_10: -0.35, hit_per_10: 0.25, sack: 0.075}
   recover: 0.5            # the defense recovers a fumble this often

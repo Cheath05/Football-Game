@@ -3,7 +3,8 @@
 Spots are yards from the kicking team's own goal line; what the receiving team gets is
 ``result.spot``, from its own goal line. Distances come from the kicker's leg (and the punter's
 aim), returns from the returner's return skill against the coverage unit's tackling and pursuit,
-with now and then a breakaway.
+with now and then a breakaway. A return that gets past the coverage meets the last man back, the
+kicker or punter, who makes the tackle as often as not.
 """
 
 import math
@@ -80,6 +81,9 @@ def _return(g: "Game", k: Kick, kicking: Roster, receiving: Roster, returner: Ma
     k.ret = end_i - _round(catch)
     unit = kicking.coverage
     k.tackler = unit[int(rnd() * len(unit))]
+    sf = cfg.safety  # type: ignore[attr-defined]
+    if k.ret >= sf.past and rnd() < sf.share:  # past the coverage: the last man back gets him
+        k.tackler = k.kicker
     if fumbles(rng, g.fb.tuning.tackle, returner, k.tackler):
         k.fumble = True
         k.recovered = rnd() < 0.5

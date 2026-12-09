@@ -322,6 +322,11 @@ class Breakaway(DefModel):
     td: Share  # a breakaway goes all the way this often
 
 
+class Safety(DefModel):
+    past: int = Field(ge=0)  # a return of this many yards or more got past the coverage...
+    share: Share  # ...and the kicker (or punter), the last man back, makes the tackle this often
+
+
 class KickoffDef(DefModel):
     model_config = ConfigDict(extra="forbid", frozen=True, populate_by_name=True)
 
@@ -331,6 +336,7 @@ class KickoffDef(DefModel):
     out_of_bounds: Share
     return_: Ret = Field(alias="return")
     breakaway: Breakaway
+    safety: Safety
     duration: float
 
 
@@ -348,6 +354,7 @@ class PuntDef(DefModel):
     downed: Share
     return_: Ret = Field(alias="return")
     breakaway: Breakaway
+    safety: Safety
     block: Share
     muff: Share
     pooch_from: int
@@ -625,7 +632,10 @@ REQUIRED_TUNING: tuple[str, ...] = (
     "pass.separation.pa_run_game", "pass.read.perceive", "pass.read.perceive_per_10",
     "pass.read.threshold", "pass.read.aggression", "pass.read.sticks", "pass.read.sticks_deep",
     "pass.read.sticks_deep_to",
-    "pass.read.checkdown",
+    "pass.read.checkdown", "pass.read.value.scan", "pass.read.value.scan_per_10",
+    "pass.read.value.outlet",
+    "pass.read.value.glance", "pass.read.value.sticks", "pass.read.value.late",
+    "pass.read.value.pick", "pass.read.value.shot", "pass.read.value.margin",
     "pass.read.hold", "pass.read.crowd", "pass.rush.rate", "pass.rush.per_10", "pass.rush.double",
     "pass.rush.free", "pass.rush.min_time", "pass.rush.pickup", "pass.rush.crowd",
     "pass.pressure.sack",
@@ -639,12 +649,13 @@ REQUIRED_TUNING: tuple[str, ...] = (
     "pass.interception.decide_per_10", "pass.interception.deep", "pass.interception.forced",
     "pass.interception.return", "pass.interception.pick_six", "pass.breakup", "pass.air_spread",
     "pass.yac.base", "pass.yac.sep", "pass.yac.spread", "pass.yac.screen", "pass.yac.screen_stuff",
-    "pass.yac.chain.break", "pass.yac.chain.gap", "pass.yac.chain.fall", "pass.yac.breakaway",
-    "pass.yac.chain.open_field",
+    "pass.yac.chain.reach", "pass.yac.chain.break", "pass.yac.chain.gap", "pass.yac.chain.fall",
+    "pass.yac.breakaway", "pass.yac.chain.open_field",
     "pass.sack_yards", "pass.scramble", "pass.spike_seconds", "pass.kneel_seconds",
     "run.line_per_10", "run.numbers", "run.stuff", "run.stuff_loss", "run.vision_per_10",
     "run.gain", "run.cutback", "run.option", "run.rpo", "run.qb_numbers", "run.out_of_bounds",
-    "tackle.break", "tackle.gap", "tackle.fall", "tackle.open_field", "tackle.assist",
+    "tackle.reach", "tackle.break", "tackle.gap", "tackle.fall", "tackle.open_field",
+    "tackle.assist",
     "tackle.fumble", "tackle.recover", "tackle.scoop", "clock.duration", "clock.out_of_bounds",
     "clock.hurry_oob",
     "clock.protect_oob", "home.false_start", "home.travel", "home.third_down",

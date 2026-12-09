@@ -26,7 +26,7 @@ from cfbcoach.engine.coordinator import CLOCK_HURRY, CLOCK_PROTECT
 from cfbcoach.engine.lineup import Man
 from cfbcoach.engine.matchup import edge
 from cfbcoach.engine.state import Result, Snap
-from cfbcoach.engine.tackling import fumbles, recovery, run_down
+from cfbcoach.engine.tackling import TACKLED, Encounter, fumbles, recovery, run_down
 
 if TYPE_CHECKING:  # game.py imports this module
     from cfbcoach.engine.game import Game
@@ -38,6 +38,17 @@ def _sigmoid(x: float) -> float:
 
 def _logit(p: float) -> float:
     return math.log(p / (1.0 - p))
+
+
+class RunResult(Result):
+    """A run's ``Result`` with the carrier's encounters with the defense, in order (where each
+    came, who, how it went: ``tackling.py``), for the choreographer. Recording draws nothing."""
+
+    __slots__ = ("encounters",)
+
+    def __init__(self) -> None:
+        super().__init__("run")
+        self.encounters: list[Encounter] = []
 
 
 def role_slot(role_slot_map: dict[int, int], roles: tuple[int, ...]) -> int:
@@ -63,7 +74,7 @@ def resolve_run(g: "Game", s: Snap, bonus: float = 0.0) -> Result:
     play, call, om, dm = s.play, s.call, s.off_men, s.def_men
     assert play is not None and call is not None and s.formation is not None
     front = call.front
-    res = Result("run")
+    res = RunResult()
     qb = om[QB]
     carrier = om[play.carrier]
     numbers = 6.0 + s.formation.inline - call.box + bonus
@@ -121,6 +132,7 @@ def resolve_run(g: "Game", s: Snap, bonus: float = 0.0) -> Result:
         broken = 0
         res.tfl = yards <= -0.5
         res.contact = yards
+        res.encounters.append((yards, dm[slots[0]] if tackler is None else tackler, TACKLED))
     else:
         gain = t.gain
         ybc = gain.base + gain.per * adv + gain.sd * normal(rng)
@@ -130,7 +142,8 @@ def resolve_run(g: "Game", s: Snap, bonus: float = 0.0) -> Result:
                 ybc += c.bonus * rnd()
         res.contact = max(0.0, ybc)
         yards, tackler, assist, broken = run_down(
-            rng, tk, carrier, dm, (slots, call.l2, call.l3), 0, max(0.0, ybc), room)
+            rng, tk, carrier, dm, (slots, call.l2, call.l3), 0, max(0.0, ybc), room,
+            log=res.encounters)
     oob = getattr(t.out_of_bounds, play.scheme, t.out_of_bounds.other)
     finish_run(g, s, res, carrier, yards, tackler, assist, broken, oob, slots)
     return res

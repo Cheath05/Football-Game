@@ -10,6 +10,9 @@ kickoff:
   return: {mean: 19.5, per_10: 1.8, sd: 6.5}           # from where it was caught
   # Breaking free: the returner gets `extra` more yards, or with chance `td` goes all the way.
   breakaway: {chance: 0.045, per_10: 0.012, extra: 22, sd: 14, td: 0.3}
+  # The kicker hangs back as the safety: a return this long has got past the coverage, and he
+  # (the last man back) makes the tackle this often.
+  safety: {past: 35, share: 0.5}
   duration: 6              # seconds of game clock a returned kick takes
 
 onside:
@@ -23,6 +26,7 @@ punt:
   downed: 0.12             # downed or out of bounds with nobody touching it
   return: {mean: 8.0, per_10: 1.6, sd: 6.0}
   breakaway: {chance: 0.04, per_10: 0.015, extra: 24, sd: 14, td: 0.3}
+  safety: {past: 20, share: 0.4}   # the punter, the last man back (as the kickoff's)
   block: 0.005
   muff: 0.008              # a return man muffs it; the kicking team recovers half of them
   pooch_from: 57           # from beyond the opponent's 43 the punter aims short of the goal line...

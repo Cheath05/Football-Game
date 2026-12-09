@@ -29,7 +29,7 @@ from cfbcoach.engine.lineup import Man
 from cfbcoach.engine.matchup import cap, edge
 from cfbcoach.engine.resolve_run import finish_run
 from cfbcoach.engine.state import Result, Snap
-from cfbcoach.engine.tackling import fumbles, recovery, run_down
+from cfbcoach.engine.tackling import BEATEN, TACKLED, Encounter, fumbles, recovery, run_down
 
 if TYPE_CHECKING:  # game.py imports this module
     from cfbcoach.engine.game import Game
@@ -42,6 +42,22 @@ _CORNERS = frozenset({8, 9, 10, 11})  # NB DB C1 C2: the ones who press
 
 def _sigmoid(x: float) -> float:
     return 1.0 / (1.0 + math.exp(-x))
+
+
+class PassResult(Result):
+    """A pass's ``Result`` (a sack and a scramble are passes too) with what the choreographer
+    draws the reads from: each read's separation as the engine computed it (``seps``, in the
+    play's read order) and when the quarterback got to it (``t_reads``; a read he never got to
+    has the time he would have). Recording them draws nothing."""
+
+    __slots__ = ("covers", "encounters", "seps", "t_reads")
+
+    def __init__(self) -> None:
+        super().__init__("pass")
+        self.seps: tuple[float, ...] = ()
+        self.t_reads: tuple[float, ...] = ()
+        self.covers: tuple[int, ...] = ()  # each read's covering defender (his slot), or -1
+        self.encounters: list[Encounter] = []  # a catch's or a scramble's (tackling.py)
 
 
 def _round(y: float) -> int:
@@ -106,7 +122,7 @@ def resolve_pass(g: "Game", s: Snap, bonus: float = 0.0) -> Result:
     play, call, om, dm = s.play, s.call, s.off_men, s.def_men
     assert play is not None and call is not None and s.formation is not None
     qb = om[QB]
-    res = Result("pass")
+    res = PassResult()
     res.passer = qb
     reads = play.reads
     room = s.room
@@ -145,9 +161,11 @@ def resolve_pass(g: "Game", s: Snap, bonus: float = 0.0) -> Result:
     family = fb.family_mod[s.formation.family]
     seps: list[float] = []
     defenders: list[Man | None] = []
+    covers: list[int] = []
     for r in reads:
         receiver = om[r.spot]
         slot = call.cover[(r.spot - 6) * 6 + r.zone]
+        covers.append(slot)
         if slot < 0:
             sep = sep_cfg.open + sep_sd * normal(rng)
             defender = None
@@ -182,6 +200,9 @@ def resolve_pass(g: "Game", s: Snap, bonus: float = 0.0) -> Result:
     rd = tp.read
     first, step = g.drops[play.drop]
     t0 = first + family[1]
+    res.seps = tuple(seps)
+    res.covers = tuple(covers)
+    res.t_reads = tuple(t0 + i * step for i in range(len(reads)))
     width = rd.perceive + rd.perceive_per_10 * edge(qb.decide, 75.0)
     if s.loud:
         width += rd.crowd
@@ -189,6 +210,60 @@ def resolve_pass(g: "Game", s: Snap, bonus: float = 0.0) -> Result:
     deep_shots = g.plans[s.offense].deep_shots
     assert deep_shots is not None
     deep_adjust = rd.aggression * (deep_shots - 50) / 50.0
+    n = len(reads)
+    seen_l: list[float | None] = [None] * n
+
+    def look(j: int) -> float:
+        """Read ``j`` as the quarterback sees it (once: a second look sees the same)."""
+        v = seen_l[j]
+        if v is None:
+            v = seps[j] + width * (2.0 * rnd() - 1.0)
+            seen_l[j] = v
+        return v
+
+    # what a read is worth for the down and distance, as he sees it: the chance he completes
+    # it times the yards (and the sticks: a conversion on 3rd and 4th down, and late in a game
+    # he's chasing, is worth a lot more), less what an interception would cost
+    val = rd.value
+    catch, yac, pick = tp.catch, tp.yac, tp.interception
+    sticks = val.sticks[min(3, max(0, s.down - 1))]
+    if s.hurry == CLOCK_HURRY:
+        sticks = max(sticks, val.late)
+    shot = 1.0 + val.shot * (deep_shots - 50) / 50.0
+
+    def worth(j: int, seen: float) -> float:
+        r = reads[j]
+        d = r.depth
+        p = _sigmoid(catch.base[d] + catch.sep * seen)
+        gain = r.air + yac.base[d] + yac.sep * (seen if seen > 0.0 else 0.0)
+        v = gain * shot if d == 2 else gain
+        if gain >= s.distance:
+            v += sticks
+        x = pick.base + pick.sep * seen + (pick.deep if d == 2 else 0.0)
+        return float(p * v - _sigmoid(x) * val.pick)
+
+    scan = _sigmoid(val.scan + val.scan_per_10 * edge(qb.decide, 75.0))
+
+    # on 3rd and 4th down and late he'll go to whichever read moves the chains; otherwise only
+    # down to an easier throw (the progression's order is the play's design)
+    chains = s.down >= 3 or s.hurry == CLOCK_HURRY
+
+    def weigh(i: int) -> int:
+        """Read ``i`` against the others: the open one worth most beats it by the margin."""
+        si = look(i)
+        here, best = worth(i, si) + val.margin, i
+        easy = catch.base[reads[i].depth] + catch.sep * si
+        for j in range(n):
+            if j != i:
+                r = reads[j]
+                sj = look(j)
+                if sj >= rd.threshold[r.depth] - (deep_adjust if r.depth == 2 else 0.0) and (
+                        chains or catch.base[r.depth] + catch.sep * sj > easy):
+                    wj = worth(j, sj)
+                    if wj > here:
+                        here, best = wj, j
+        return best
+
     target = -1
     t_throw = 0.0
     pressured = False
@@ -198,7 +273,7 @@ def resolve_pass(g: "Game", s: Snap, bonus: float = 0.0) -> Result:
         if ti >= pressure_at:
             pressured = True
             break
-        seen = seps[i] + width * (2.0 * rnd() - 1.0)
+        seen = look(i)
         if seen > best_p:
             best_p, best_i = seen, i
         need = rd.threshold[r.depth] - (deep_adjust if r.depth == 2 else 0.0)
@@ -209,12 +284,26 @@ def resolve_pass(g: "Game", s: Snap, bonus: float = 0.0) -> Result:
                 need += rd.sticks_deep
         if seen >= need:
             target, t_throw = i, ti
+            # before he lets it go he weighs it against the rest of the concept (the better
+            # decision-maker does it more often): an easier open read worth more for the down and
+            # distance, the check-down that moves the chains, gets the ball instead
+            if n > 1 and ti + val.glance < pressure_at and rnd() < scan:
+                j = weigh(i)
+                if j != i:
+                    target, t_throw = j, ti + val.glance
             break
     else:
-        last = t0 + (len(reads) - 1) * step
-        if best_p >= rd.checkdown and last + 0.3 < pressure_at:
-            target, t_throw = best_i, last + 0.3
-        else:
+        # nothing looked open enough in time: the best of what he saw, if any of it is open
+        last = t0 + (n - 1) * step
+        if last + 0.3 < pressure_at:
+            here = -math.inf
+            for j in range(n):
+                sj = look(j)
+                if sj >= rd.checkdown:
+                    wj = worth(j, sj)
+                    if wj > here:
+                        here, target, t_throw = wj, j, last + 0.3
+        if target < 0:
             pressured = True
     forced = False
     if pressured:
@@ -238,6 +327,9 @@ def resolve_pass(g: "Game", s: Snap, bonus: float = 0.0) -> Result:
             res.target = om[reads[best_i].spot] if best_i >= 0 else None
             return res
         target = best_i if best_i >= 0 else 0
+        if n > 1 and rnd() < _sigmoid(val.outlet + val.scan_per_10 * edge(qb.decide, 75.0)):
+            # with the rush on him he looks for his outlet
+            target = weigh(target)
         forced = True
         t_throw = pressure_at
     hit = pressured or (pressure_at < t_throw + 0.35)
@@ -245,7 +337,7 @@ def resolve_pass(g: "Game", s: Snap, bonus: float = 0.0) -> Result:
     return _throw(g, s, res, target, seps[target], defenders[target], hit, forced)
 
 
-def _throw(g: "Game", s: Snap, res: Result, i: int, sep: float, defender: Man | None,
+def _throw(g: "Game", s: Snap, res: PassResult, i: int, sep: float, defender: Man | None,
            hit: bool, forced: bool) -> Result:
     fb = g.fb
     tp = fb.tuning.pass_
@@ -327,12 +419,13 @@ def _throw(g: "Game", s: Snap, res: Result, i: int, sep: float, defender: Man | 
             pool = call.l1 + call.l2
             tackler: Man | None = dm[pool[int(rnd() * len(pool))]]
             yards, assist, broken = gained, None, 0
+            res.encounters.append((gained, dm[pool[0]] if tackler is None else tackler, TACKLED))
         else:
             start = air + yac.screen + yac.spread * (2.0 * rnd() - 1.0)
             res.contact = start
             yards, tackler, assist, broken = run_down(
                 rng, tk, receiver, dm, (call.l1, call.l2, call.l3), 1, start, float(room),
-                chain=yac.chain)
+                chain=yac.chain, log=res.encounters)
     else:
         start = air + max(0.0, yac.base[depth] + yac.sep * max(0.0, sep)
                           + yac.spread * (2.0 * rnd() - 1.0))
@@ -345,11 +438,15 @@ def _throw(g: "Game", s: Snap, res: Result, i: int, sep: float, defender: Man | 
             yards = start + b.extra + b.spread * (2.0 * rnd() - 1.0)
             pool = call.l3
             tackler = None if yards >= room else dm[pool[int(rnd() * len(pool))]]
-            assist, broken = None, 1
+            assist, broken = None, 0  # nobody laid a hand on him: no tackle broken
+            if defender is not None:
+                res.encounters.append((start, defender, BEATEN))
+            if tackler is not None:
+                res.encounters.append((yards, tackler, TACKLED))
         else:
             yards, tackler, assist, broken = run_down(
                 rng, tk, receiver, dm, (call.l1, call.l2, call.l3), 1 if depth == 0 else 2,
-                start, float(room), first, chain=yac.chain)
+                start, float(room), first, chain=yac.chain, log=res.encounters)
     res.air = _round(air)
     oob = getattr(fb.tuning.clock.out_of_bounds, ("short_out", "short_in", "mid_out", "mid_in",
                                                   "deep_out", "deep_mid")[r.zone])
@@ -363,7 +460,7 @@ def _catch_clock(g: "Game", s: Snap, res: Result) -> None:
     res.duration = base + per * max(0, res.yards)
 
 
-def _interception(g: "Game", s: Snap, res: Result, receiver: Man, defender: Man,
+def _interception(g: "Game", s: Snap, res: PassResult, receiver: Man, defender: Man,
                   air: float) -> Result:
     it = g.fb.tuning.pass_.interception
     rng = g.rng
@@ -386,7 +483,7 @@ def _interception(g: "Game", s: Snap, res: Result, receiver: Man, defender: Man,
     return res
 
 
-def _sack(g: "Game", s: Snap, res: Result, qb: Man, rusher: Man, at: float) -> Result:
+def _sack(g: "Game", s: Snap, res: PassResult, qb: Man, rusher: Man, at: float) -> Result:
     fb = g.fb
     tp = fb.tuning.pass_
     rng = g.rng
@@ -414,7 +511,7 @@ def _sack(g: "Game", s: Snap, res: Result, qb: Man, rusher: Man, at: float) -> R
     return res
 
 
-def _scramble(g: "Game", s: Snap, res: Result, qb: Man) -> Result:
+def _scramble(g: "Game", s: Snap, res: PassResult, qb: Man) -> Result:
     fb = g.fb
     tp = fb.tuning.pass_
     rng = g.rng
@@ -426,7 +523,7 @@ def _scramble(g: "Game", s: Snap, res: Result, qb: Man) -> Result:
     res.contact = max(-2.0, gain)
     yards, tackler, assist, broken = run_down(rng, fb.tuning.tackle, qb, s.def_men,
                                               (call.l1, call.l2, call.l3), 1, max(-2.0, gain),
-                                              float(s.room))
+                                              float(s.room), log=res.encounters)
     oob = 0.35 * (fb.tuning.clock.hurry_oob if s.hurry == CLOCK_HURRY else
                   fb.tuning.clock.protect_oob if s.hurry == CLOCK_PROTECT else 1.0)
     finish_run(g, s, res, qb, yards, tackler, assist, broken, min(0.9, oob), list(call.l2))
