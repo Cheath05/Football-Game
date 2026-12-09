@@ -263,6 +263,8 @@ class AssistantDef(DefModel):
     suggestions: int = Field(ge=1)
     visit_top: int = Field(ge=0)
     official_top: int = Field(ge=0)
+    visit_interest: float = Field(ge=0, le=100)
+    visits_a_week: int = Field(ge=0)
 
 
 class RankingsDef(DefModel):

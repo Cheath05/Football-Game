@@ -374,18 +374,90 @@ def finances_view(conn: Connection, season: int, team_id: int) -> dict[str, Any]
             "net": revenue - costs, "budget_left": int(f.budget) - costs,
             "reserves": reserves(conn, team_id),
             "by_kind": [{"kind": k, "amount": by_kind[k]} for k in KINDS if k in by_kind],
-            "facilities": facilities_view(conn, team_id)}
+            "facilities": facilities_view(conn, team_id), "rules": finance_rules(season)}
 
 
 def facilities_view(conn: Connection, team_id: int) -> list[dict[str, Any]]:
     f = load_money().facilities
+    rows = list(conn.execute(select(facility).where(facility.c.team_id == team_id)))
+    levels = {r.kind: int(r.level) for r in rows}
     out = []
-    for r in conn.execute(select(facility).where(facility.c.team_id == team_id)):
+    for r in rows:
         nxt = None if r.level >= 10 else f.cost(r.kind, r.level + 1)
+        helps, more = facility_effects(conn, team_id, r.kind, levels)
         out.append({"kind": r.kind, "name": f.kinds[r.kind].name, "level": int(r.level),
                     "upgrading_to": r.upgrading_to, "ready": r.ready, "upgrade_cost": nxt,
-                    "months": f.kinds[r.kind].months})
+                    "months": f.kinds[r.kind].months,
+                    "upkeep": load_money().costs.facility_upkeep * int(r.level),
+                    "helps": helps, "next_level": more if r.level < 10 else []})
     return sorted(out, key=lambda x: FACILITIES.index(x["kind"]))
+
+
+def _dollars(cents: float) -> str:
+    d = abs(cents) / 100
+    text = f"${d / 1e6:.2f}M" if d >= 1e6 else f"${round(d / 1e3)}K" if d >= 1e3 else f"${d:.0f}"
+    return ("-" if cents < 0 else "") + text
+
+
+def facility_effects(conn: Connection, team_id: int, kind: str,
+                     levels: Mapping[str, int]) -> tuple[list[str], list[str]]:
+    """What a facility does for the program at its level, and what its next level adds, in the
+    game's own numbers: (helps, next level). Every facility counts toward the facilities score
+    recruits weigh (the mean of the five levels); the stadium fills seats on game days; the
+    training center and weight room (together) speed players' development."""
+    m = load_money()
+    level = levels.get(kind, 5)
+    mean = sum(levels.values()) / max(1, len(levels))
+    score = round(100 * (mean - 1) / 9)
+    step = 100 / 9 / max(1, len(levels))
+    helps: list[str] = []
+    more: list[str] = []
+    if kind == "stadium":
+        t = m.revenue.tickets
+        p = _programs(conn).get(team_id)
+        if p is not None:
+            price = t.price_base + t.price_per_prestige * p["prestige"]
+            per_level = p["capacity"] * t.stadium_level * price
+            fill = round(100 * t.stadium_level * (level - 5))
+            helps.append(f"Home crowds: {fill:+d}% of seats filled against an average stadium "
+                         f"({_dollars(per_level * (level - 5))} a home game)")
+            more.append(f"+{round(100 * t.stadium_level)}% of seats filled, about "
+                        f"{_dollars(per_level)} more a home game")
+    if kind in ("training", "weight_room"):
+        per = m.facilities.development_per_level
+        both = [levels.get(k, 5) for k in ("training", "weight_room")]
+        lift = round(100 * per * (sum(both) / 2 - 5))
+        helps.append(f"Player development: {lift:+d}% growth each offseason (with the "
+                     f"{'weight room' if kind == 'training' else 'training center'}, against "
+                     "level 5)")
+        more.append(f"+{100 * per / 2:g}% growth each offseason")
+    helps.append(f"Recruiting: part of your facilities score, {score}/100 (the average of all "
+                 "five facilities), one of the ten things recruits weigh")
+    more.append(f"+{step:.1f} on the facilities score recruits weigh")
+    if kind in ("academic", "recruiting"):
+        helps.append("Nothing else yet: its value is the facilities score")
+    return helps, more
+
+
+def finance_rules(season: int) -> dict[str, Any]:
+    """The numbers the Finances page's explanations quote (money.yaml)."""
+    from cfbcoach.defs.recruiting import load_recruiting
+
+    m = load_money()
+    rs = m.revenue_share
+    wm = load_recruiting().rules.prospects.what_matters
+    k = max(wm.count)  # what matters to him: the most factors he can name
+    total = wm.base * (10 - k) + sum(wm.boost[:k])
+    return {"cap": rs.cap(season),
+            "facilities_weight_top": wm.boost[0] / total, "facilities_weight": wm.base / total,
+            "underpaid": rs.underpaid,
+            "morale_per_week": rs.morale_per_week, "stars": rs.stars,
+            "portal_underpaid": m.portal.underpaid, "retention_money": m.portal.retention_money,
+            "retention_role": m.portal.retention_role,
+            "operations": m.costs.operations, "upkeep_per_level": m.costs.facility_upkeep,
+            "deficit_cover": m.revenue.deficit_cover, "cfp_per_round": m.revenue.cfp_per_round,
+            "bowl": m.revenue.bowl, "ai_upgrade_reserve": m.facilities.ai_upgrade_reserve,
+            "nil_regression": m.nil.regression}
 
 
 def ledger_view(conn: Connection, season: int, team_id: int) -> list[dict[str, Any]]:

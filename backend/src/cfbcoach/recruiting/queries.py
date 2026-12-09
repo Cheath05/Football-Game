@@ -101,6 +101,7 @@ def overview(conn: Connection) -> dict[str, Any]:
                     "visit_hours": a.coach_visit.hours, "max_calls": a.calls.max,
                     "max_texts": a.texts.max},
         "scouting": {"left": state.scouting_left, "cost": board.defs.rules.scouting.cost},
+        "rules": _rules(board),
         "offers": {"open": sum(1 for (_, t), o in board.offers.items()
                                if t == me.id and o.status == cycle.OFFERED),
                    "max": a.open_offers_max},
@@ -115,6 +116,23 @@ def overview(conn: Connection) -> dict[str, Any]:
                        for g, d, o in user_home_games(conn, meta.season, me.id, meta.game_date,
                                                       cal.signing_day.isoformat())],
     }
+
+
+def _rules(board: cycle.Board) -> dict[str, Any]:
+    """The numbers the page's help quotes (recruiting.yaml)."""
+    d = board.defs.rules
+    a, i, v, c = d.actions, d.interest, d.visits, d.decision
+    return {"hours_base": a.hours, "staff": round(board.user.staff_skill, 2),
+            "call_points": a.calls.points, "text_points": a.texts.points,
+            "visit_points": a.coach_visit.points, "visits_per_recruit": a.coach_visit.per_recruit,
+            "decay": i.decay, "offer_boost": i.offer_boost, "offer_weekly": i.offer_weekly,
+            "official_boost": v.official.boost, "official_min_interest": v.official.min_interest,
+            "unofficial_boost": v.unofficial.boost, "big_margin": v.results.big_margin,
+            "results": {"big_win": v.results.big_win, "win": v.results.win,
+                        "loss": v.results.loss, "big_loss": v.results.big_loss},
+            "commit_min": c.commit_min, "margin": c.margin, "flip_margin": c.flip_margin,
+            "interest_weight": c.interest_weight, "appeal_weight": c.appeal_weight,
+            "scouting_contact": d.scouting.contact}
 
 
 def _top_schools(board: cycle.Board, rid: int, teams: Teams, n: int = 3) -> list[dict[str, Any]]:

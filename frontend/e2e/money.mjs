@@ -102,6 +102,26 @@ async function finances(page, size, phone) {
       console.log(`${size}: ${can.name} upgrading to level ${after.upgrading_to}, ready ${after.ready}`)
     } else console.log(`${size}: no facility the reserves can upgrade`)
   }
+  // What each facility does (the API's `helps`), and the "How this works" help, opened.
+  for (const x of f.facilities) {
+    const list = page.getByRole('list', { name: `What the ${x.name.toLowerCase()} does` })
+    check((await list.locator('li').count()) >= x.helps.length && x.helps.length > 0, where(`the ${x.name} shows no effects`))
+    check((await list.innerText()).includes(x.helps[0]), where(`the ${x.name}'s effects don't match the API`))
+  }
+  const helps = page.locator('details.cc-explain')
+  check((await helps.count()) >= 4, where(`${await helps.count()} "How this works" folds`))
+  for (const [title, words] of [
+    ['How this works: budget and reserves', `${Math.round(f.rules.deficit_cover * 100)}%`],
+    ['How this works: money in and out', 'Money out.'],
+    ['How this works: the NIL collective', 'name, image and likeness'],
+    ['How this works: facilities', 'facilities score'],
+    ['How this works: the revenue share', 'Underpaid players'],
+  ]) {
+    const fold = page.locator('details.cc-explain', { hasText: title })
+    await fold.locator('summary').click()
+    check((await fold.innerText()).includes(words), where(`"${title}" doesn't say "${words}"`))
+  }
+  if (phone) await fits(page, 'finances help')
   if (phone) await fits(page, 'finances')
   await shoot(page, `${size}-finances`, !phone)
 
@@ -182,6 +202,25 @@ async function portal(page, size, phone) {
   console.log(`${size}: the window is ${risk.window.state}; ${all.entrants.length} entrants; ${mine} offers of yours`)
 }
 
+/** Last (a screenshot taller than the screen drops the phone's touch emulation): the facilities
+ * with their help open, and the budget and revenue-share help. */
+async function helpShot(page, size) {
+  await page.goto(new URL('/finances', base).href)
+  await page.locator('#fin-budget').waitFor()
+  for (const [id, title, name] of [
+    ['#fin-facilities', 'How this works: facilities', 'facilities-help'],
+    ['#fin-budget', 'How this works: budget and reserves', 'budget-help'],
+    ['#fin-share', 'How this works: the revenue share', 'share-help'],
+  ]) {
+    const section = page.locator(id).locator('xpath=ancestor::section[1]')
+    await section.locator('details.cc-explain', { hasText: title }).locator('summary').click()
+    await settle(page)
+    const file = path.join(out, `cfbcoach-money-${size}-${name}.png`)
+    await section.screenshot({ path: file, style: '.mantine-AppShell-header, .mantine-AppShell-footer { visibility: hidden; }' })
+    shots.push(file)
+  }
+}
+
 const runs = [
   ['desktop', { viewport: { width: 1400, height: 900 } }, false],
   ['phone', { ...devices['iPhone 13'], viewport: { width: 375, height: 812 } }, true],
@@ -189,7 +228,7 @@ const runs = [
 for (const [size, options, phone] of runs) {
   const { browser, page } = await open(size, options)
   try {
-    for (const step of [finances, portal]) {
+    for (const step of [finances, portal, helpShot]) {
       try {
         await step(page, size, phone)
       } catch (e) {

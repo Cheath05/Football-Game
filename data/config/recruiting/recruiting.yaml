@@ -167,6 +167,10 @@ assistant:
   suggestions: 25
   visit_top: 5                    # coach visits for this many top targets
   official_top: 8
+  # "Contact top targets" (one tap): in-home visits, at most visits_a_week, go to offered
+  # prospects with at least visit_interest who have the user first or second.
+  visit_interest: 45.0
+  visits_a_week: 2
 
 # 247-style team class points [247]: sum of (rating x 100 - base) x exp(-(n-1)^2 / (2 sigma^2))
 # over the class, best first (unrated signees add nothing). With these a top class of about 25

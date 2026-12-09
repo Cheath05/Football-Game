@@ -6,6 +6,7 @@ import { errorText } from '../api/client'
 import { useAssistant, useClassRankings, useProspects, useRecruitClass, useRecruiting, useRecruitingBoard, useRecruitMove, type RecruitMove } from '../api/hooks'
 import type { BoardRow, ProspectFilters, RecruitStatus, RecruitingOut } from '../api/types'
 import QueryProblem from '../components/QueryProblem'
+import RecruitingHelp from '../components/RecruitingHelp'
 import { InterestBar, ProspectLink, Stars, Stepper, VisitPicker } from '../components/RecruitBits'
 import Segmented from '../components/Segmented'
 import TeamCell from '../components/TeamCell'
@@ -91,6 +92,7 @@ function Week({ r }: { r: RecruitingOut }) {
         {needs.length ? `Needs: ${needs.map(([pos, n]) => `${pos} ${n}`).join(' · ')}` : 'No needs left: the class is full.'}
         {r.next_step && ` · Next week's recruiting ${shortDate(r.next_step)}`}
       </Text>
+      <RecruitingHelp r={r} />
     </section>
   )
 }
@@ -162,6 +164,16 @@ function Board({ r, onMove, busy }: { r: RecruitingOut; onMove: (m: RecruitMove)
           {rows.length} {rows.length === 1 ? 'prospect' : 'prospects'}
         </Text>
       </div>
+      {!r.auto && !closed && rows.length > 0 && (
+        <div className="cc-rec-top">
+          <Button variant="light" disabled={busy} onClick={() => onMove({ move: 'top' })}>
+            Contact top targets
+          </Button>
+          <Text size="sm" c="dimmed">
+            Replaces this week’s plan: the most calls and texts for your best chances (offered first, then where you lead), in-home visits for keen offered prospects, a text to each commit.
+          </Text>
+        </div>
+      )}
       {rows.length === 0 ? (
         <p className="cc-stat-empty">Nobody on your board yet: add prospects from the Prospects list or the assistant's suggestions.</p>
       ) : (

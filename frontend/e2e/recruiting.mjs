@@ -99,10 +99,26 @@ async function overview(page, size, phone) {
   for (const l of ['Hours', 'Offers', 'Board', 'Scouting', 'Commits', 'Class rank']) check(labels.includes(l), where(`no ${l} figure`))
   const before = (await api('/recruiting')).auto
   const toggle = page.getByRole('switch', { name: /Recruiting assistant/ })
+  const shows = async (on) => {
+    for (let i = 0; i < 150 && (await toggle.getAttribute('aria-checked')) !== String(on); i++) await page.waitForTimeout(100)
+  }
+  await shows(before)
   await answered(page, 'PUT', '/recruiting/assistant', () => toggle.click())
   check((await api('/recruiting')).auto === !before, where('the assistant switch did nothing'))
+  await shows(!before) // the page has the new state before the second tap
   await answered(page, 'PUT', '/recruiting/assistant', () => toggle.click())
   check((await api('/recruiting')).auto === before, where("the assistant didn't switch back"))
+  // The contacts help, opened: the week's hours and the contacts table with the game's numbers.
+  const help = week.locator('details.cc-explain')
+  await help.locator('summary').click()
+  const r = await api('/recruiting')
+  const text = await help.innerText()
+  check(text.includes(`${r.hours.budget} hours a week`), where(`the help doesn't give the ${r.hours.budget} hours`))
+  const cells = await help.getByRole('table', { name: 'Contacts' }).locator('tbody tr').allInnerTexts()
+  check(cells.length === 3 && cells[0].includes(String(r.rules.call_points)) && cells[2].startsWith('In-home visit'), where(`contacts table: ${cells.join(' | ')}`))
+  for (const words of ['Official visit', 'Commitment.', 'A good weekly routine']) check(text.toLowerCase().includes(words.toLowerCase()), where(`the help has no "${words}"`))
+  if (phone) await fits(page, 'recruiting help')
+  await help.locator('summary').click()
   if (phone) await fits(page, 'recruiting')
   await shoot(page, `${size}-overview`)
   console.log(`${size}: assistant switched on and off; ${(await week.locator('.cc-budget-value').allTextContents()).join(' · ')}`)
@@ -166,6 +182,13 @@ async function board(page, size, phone) {
   await answered(page, 'POST', '/recruiting/visits', () => dialog.getByRole('button', { name: phone || !r.home_games.length ? 'Unofficial visit' : 'Official visit', exact: true }).click())
   const visits = (await api(`/recruiting/prospects/${id}`)).visits
   check(visits.some((v) => v.status === 'scheduled'), where(`${name} has no visit scheduled`))
+  // Contact top targets: one tap replaces the week's plan, within the hours.
+  if (!r.auto && r.period !== 'closed') {
+    await answered(page, 'POST', '/recruiting/plan/top', () => page.getByRole('button', { name: 'Contact top targets' }).click())
+    const after = await api('/recruiting')
+    check(after.hours.planned > 0 && after.hours.planned <= after.hours.budget + 1e-6, where(`contact top targets planned ${after.hours.planned} of ${after.hours.budget} hours`))
+    console.log(`${size}: contact top targets: ${after.hours.planned} of ${after.hours.budget} hours planned`)
+  }
   if (phone) await fits(page, 'board')
   await shoot(page, `${size}-board`, !phone)
   console.log(`${size}: ${name}: calls ${calls} → ${planned}, offered, scouted, ${visits.at(-1)?.kind} visit ${visits.at(-1)?.date}`)
@@ -211,6 +234,18 @@ async function classes(page, size, phone) {
   console.log(`${size}: your class ${mine.recruits.length} (#${mine.rank ?? '–'}); ${ranked} classes ranked`)
 }
 
+/** Last (a screenshot taller than the screen drops the phone's touch emulation): the contacts help. */
+async function helpShot(page, size) {
+  await page.goto(new URL('/recruiting', base).href)
+  const week = page.getByRole('region', { name: 'This week' })
+  await week.waitFor()
+  await week.locator('details.cc-explain summary').click()
+  await settle(page)
+  const file = path.join(out, `cfbcoach-recruiting-${size}-contacts-help.png`)
+  await week.screenshot({ path: file, style: '.mantine-AppShell-header, .mantine-AppShell-footer { visibility: hidden; }' })
+  shots.push(file)
+}
+
 const runs = [
   ['desktop', { viewport: { width: 1400, height: 900 } }, false],
   ['phone', { ...devices['iPhone 13'], viewport: { width: 375, height: 812 } }, true],
@@ -218,7 +253,7 @@ const runs = [
 for (const [size, options, phone] of runs) {
   const { browser, page } = await open(size, options)
   try {
-    for (const step of [overview, prospects, board, prospect, classes]) {
+    for (const step of [overview, prospects, board, prospect, classes, helpShot]) {
       try {
         await step(page, size, phone)
       } catch (e) {

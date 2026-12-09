@@ -156,6 +156,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         '5. Spend your scouting points before offering to unrated or low-ranked prospects, so you don’t take a bust.',
         '6. Take prospects you can’t win off the board, and add new ones from the assistant’s suggestions.',
       ],
+      'Short on time? Contact top targets, on your board, plans the week for you: in-home visits (up to 2) for keen prospects you have offered and where you are first or second, then as many calls and texts as the hours allow, best chances first, and a text to each of your commits. It replaces the week’s plan; change anything afterwards. (It shows while the assistant is off; with the assistant on, the assistant plans the week.) The Recruiting page’s How this works fold has the same rules in a table.',
     ],
   },
   {

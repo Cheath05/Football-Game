@@ -30,6 +30,15 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.1"
+  date: "2026-12-09"
+  title: Finances and recruiting, explained
+  changes:
+    - "Finances: \"How this works\" sections explain where the money comes from and goes, the budget and reserves, the revenue share, the NIL collective and facilities."
+    - "Each facility card now says what it does in the game (for example the stadium's seats and money a home game, or how much faster players develop), its upkeep, and what the next level adds."
+    - "Recruiting: a \"How this works\" section explains the weekly hours, calls, texts and in-home visits, campus visits, and how a prospect decides, with a routine to follow."
+    - "Contact top targets: one tap plans the week's calls, texts and in-home visits on your board, best chances first."
+
 - version: "1.0"
   date: "2026-12-09"
   title: "CFB Coach 1.0: the full game"

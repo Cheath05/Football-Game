@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { errorText } from '../api/client'
 import { useFinances, useLedger, useRevenueShare, useSetRevenueShare, useUpgradeFacility } from '../api/hooks'
 import type { Facility, FinancesOut, RevenueShareOut } from '../api/types'
+import { BudgetHelp, FacilityHelp, MoneyHelp, NilHelp, ShareHelp } from '../components/FinanceHelp'
 import QueryProblem from '../components/QueryProblem'
 import { money } from '../lib/management'
 import { usePageHeader } from '../lib/pageHeader'
@@ -53,7 +54,7 @@ export default function FinancesPage() {
         <Breakdown f={f} />
       </div>
       <Facilities f={f} />
-      <RevenueShare />
+      <RevenueShare f={f} />
       <Ledger season={f.season} />
     </div>
   )
@@ -93,6 +94,7 @@ function Budget({ f }: { f: FinancesOut }) {
       <div className="cc-bar cc-budget-bar" role="img" aria-label={`${Math.round(spent * 100)}% of the budget spent`}>
         <span className="cc-bar-fill" style={{ width: `${spent * 100}%`, background: spent >= 1 ? '#fa5252' : 'var(--cc-accent)' }} />
       </div>
+      <BudgetHelp f={f} />
     </section>
   )
 }
@@ -118,6 +120,7 @@ function Collective({ f }: { f: FinancesOut }) {
           Paid to transfers when they commit; it grows with wins, titles and the playoff.
         </Text>
       </div>
+      <NilHelp rules={f.rules} />
     </section>
   )
 }
@@ -142,6 +145,7 @@ function Breakdown({ f }: { f: FinancesOut }) {
           ))}
         </ul>
       )}
+      <MoneyHelp rules={f.rules} />
     </section>
   )
 }
@@ -159,6 +163,7 @@ function Facilities({ f }: { f: FinancesOut }) {
           {errorText(upgrade.error)}
         </Alert>
       )}
+      <FacilityHelp rules={f.rules} />
       <ul className="cc-staff" aria-label="Facilities">
         {f.facilities.map((x) => {
           const why = x.upgrading_to ? `Level ${x.upgrading_to} ready ${x.ready ? shortDate(x.ready) : 'soon'}` : x.upgrade_cost === null ? 'At the top level' : x.upgrade_cost > f.reserves ? `Needs ${money(x.upgrade_cost - f.reserves)} more in reserves` : null
@@ -172,9 +177,21 @@ function Facilities({ f }: { f: FinancesOut }) {
                   ))}
                 </span>
                 <span className="cc-staff-sub">
-                  Level {x.level}
+                  Level {x.level} · upkeep {money(x.upkeep)} a year
                   {x.upgrade_cost !== null && !x.upgrading_to && ` · next level ${money(x.upgrade_cost)}, ${x.months} months`}
                 </span>
+                <ul className="cc-fac-helps" aria-label={`What the ${x.name.toLowerCase()} does`}>
+                  {x.helps.map((h) => (
+                    <li key={h}>
+                      <b>Helps:</b> {h}
+                    </li>
+                  ))}
+                  {x.next_level.length > 0 && (
+                    <li className="cc-dim">
+                      <b>Level {x.level + 1}:</b> {x.next_level.join('; ')}
+                    </li>
+                  )}
+                </ul>
               </div>
               <div className="cc-staff-act">
                 <Button variant="light" disabled={!!why || upgrade.isPending} onClick={() => setConfirm(x)} aria-label={`Upgrade the ${x.name.toLowerCase()}`}>
@@ -190,8 +207,14 @@ function Facilities({ f }: { f: FinancesOut }) {
         {confirm && (
           <div className="cc-confirm">
             <Text size="sm">
-              Level {confirm.level + 1} costs {money(confirm.upgrade_cost ?? 0)} from reserves ({money(f.reserves)}) and takes {confirm.months} months.
+              Level {confirm.level + 1} costs {money(confirm.upgrade_cost ?? 0)} from reserves ({money(f.reserves)}) and takes {confirm.months} months. Upkeep rises by{' '}
+              {money(f.rules.upkeep_per_level)} a year.
             </Text>
+            {confirm.next_level.length > 0 && (
+              <Text size="sm" c="dimmed">
+                It adds: {confirm.next_level.join('; ')}.
+              </Text>
+            )}
             <div className="cc-game-buttons">
               <Button loading={upgrade.isPending} onClick={() => upgrade.mutate(confirm.kind, { onSettled: () => setConfirm(null) })}>
                 Upgrade
@@ -209,7 +232,7 @@ function Facilities({ f }: { f: FinancesOut }) {
 
 /** The revenue-share split: each player's share against his worth, under the cap. In the preseason
  * the user can change it, or put it back to the automatic split. */
-function RevenueShare() {
+function RevenueShare({ f }: { f: FinancesOut }) {
   const share = useRevenueShare()
   const set = useSetRevenueShare()
   const [draft, setDraft] = useState<Record<number, number>>({}) // $K, by player
@@ -237,6 +260,7 @@ function RevenueShare() {
         </Alert>
       )}
       <ShareTotals s={s} total={total} used={used} />
+      <ShareHelp rules={f.rules} />
       {s.editable && (
         <div className="cc-game-buttons">
           <Button disabled={changed.length === 0 || total > s.cap} loading={set.isPending} onClick={save}>

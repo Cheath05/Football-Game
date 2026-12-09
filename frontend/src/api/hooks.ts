@@ -23,6 +23,7 @@ import type {
   Health,
   HistoryOut,
   PostseasonOut,
+  SeasonSummaryOut,
   TeamSeasonsOut,
   LiveStartOut,
   LiveStartRequest,
@@ -558,3 +559,7 @@ export const useChangelog = (enabled: boolean) =>
 // The playoff if the season ended today, under Rankings → CFP.
 export const useCfpProjection = (enabled = true) =>
   useQuery({ queryKey: ['cfp-projection'], queryFn: () => api.get<CfpProjectionOut>('/cfp-projection'), ...CAREER, enabled: useCareerLoaded() && enabled })
+
+// A season in brief (GET /api/season-summary): the pop-up when Continue ends a season.
+export const useSeasonSummary = (season: number | null) =>
+  useQuery({ queryKey: ['season-summary', season], queryFn: () => api.get<SeasonSummaryOut>(`/season-summary${query({ season: season ?? undefined })}`), ...CAREER, enabled: useCareerLoaded() && season !== null })

@@ -75,6 +75,10 @@ For each week:
 | `news` | id, date, season, kind, team_id, headline, body |
 
 Standings and records are computed from `game` rows when asked; they're cheap. M5 adds `team_season` at rollover.
+Every table runs best first (`season/standings.py`): conference winning percentage, then the conference's
+tiebreakers (head-to-head, common opponents, the highest-placed common opponent), then the overall record,
+opponents' record, the power rating and a seeded draw. Before a conference's first conference game, its table
+goes by the overall record (`StandingsTable.ordered_by`; the pages mark that column).
 
 ## API (all under `/api`; every route needs a loaded career, else 409 like `/api/career`, except `/career/new` and `/career/openings`, which read the base world)
 
@@ -84,7 +88,7 @@ Standings and records are computed from `game` rows when asked; they're cheap. M
 // POST /career/advance  {to: 'week' | 'user_game' | 'regular_season_end'} -> AdvanceOut
 // GET  /dashboard       -> DashboardOut
 // GET  /schedule?team=&season=   (defaults: the user's team, this season) -> ScheduleOut
-// GET  /scoreboard?season=&week= (defaults: the latest played week)       -> ScoreboardOut
+// GET  /scoreboard?season=&week= (defaults: the latest week with a result) -> ScoreboardOut
 // GET  /standings?season=&conference=  (default: every FBS conference)    -> StandingsOut
 // GET  /rankings?season=&week=&poll=ap|coaches|cfp  (default: the latest AP) -> RankingsOut
 // GET  /games/{id}      -> GameReport (ENGINE.md). The stored one for the user's games; otherwise rebuilt
@@ -99,7 +103,9 @@ interface RankedTeam extends TeamBrief { rank: number | null; record: string }  
 interface AdvanceOut { date: string; phase: string; week: number | null
                        weeks_played: number[]
                        user_games: GameLine[]           // the user's results in this advance
-                       headlines: string[] }            // what happened, newest last
+                       headlines: string[]              // what happened, newest last
+                       game_day: GameLine | null        // stopped on the user's game day: his game (below)
+                       season_over: number | null }     // a season that ended on the way
 
 interface GameLine { game_id: number; season: number; week: number; date: string; kind: string
                      name: string | null; neutral: boolean; conference_game: boolean; status: 'scheduled' | 'final'
@@ -114,6 +120,7 @@ interface DashboardOut {
   top25: RankedTeam[]            // the latest AP poll, all 25
   standings: StandingsTable      // the user's conference
   news: { date: string; kind: string; headline: string; body: string }[]   // newest first, 10
+  game_day: boolean              // Continue stopped on the user's game day: next_game is still to play
 }
 
 interface ScheduleOut { team: RankedTeam; season: number; games: GameLine[] }  // bye weeks have no line
@@ -124,7 +131,9 @@ interface ScoreboardOut { season: number; week: number
 
 interface StandingsRow { team: RankedTeam; conf_w: number; conf_l: number; w: number; l: number
                          pf: number; pa: number; streak: string }
-interface StandingsTable { conference: string; name: string; rows: StandingsRow[] }
+interface StandingsTable { conference: string; name: string
+                          ordered_by: 'conference' | 'overall'   // overall until its first conference game
+                          rows: StandingsRow[] }                 // best first
 interface StandingsOut { season: number; tables: StandingsTable[] }
 
 interface RankingsOut { season: number; week: number; poll: 'ap' | 'coaches' | 'cfp'
@@ -168,15 +177,45 @@ Notes:
 - **Phases:** `preseason` → `regular` (until the last regular-season week's games) → `postseason`
   (title games, Army–Navy, bowls, playoffs) → `offseason`.
 - **`week`:** the next event's calendar week, or null in the offseason.
+
+**Game day (Continue stops before the user's game).** `week` stops on the day of the user's next game
+before any game that day is played (title games, bowls and CFP games too), with `AdvanceOut.game_day`
+set to his game and `DashboardOut.game_day` true: Home shows the game-day card (the opponent, Watch, Sim
+and the play-call settings). From there:
+- **Watch** (`POST /api/live`) or **Sim** (`advance {to: 'user_game'}`) plays his game alone. Its new
+  injuries are stored a week longer while the week's injury clocks are still to drop (as a watched game's
+  are); the day's polls, ticket money and brackets wait for the rest of the day.
+- **Continue** (`week`) then plays the rest of the day (his game too, simmed, if he hasn't played it) and
+  goes on to his next game day. A week without a game of his (a bye, or a postseason he's out of) is played
+  through to its end, as before.
+- The "Sim to" targets (`regular_season_end`, `postseason_end`, `season_end`, `next_season`) play
+  everything, his games included, without stopping.
+- The loop keeps the stop in the season's postseason state (`extra.game_day`; `extra.user_played` for a day
+  whose user game was played on its own).
+
+`AdvanceOut.season_over` is the season that ended during the advance (the season-summary pop-up):
+
+```ts
+// GET /season-summary?season=  (default: this season) -> SeasonSummaryOut
+interface SeasonSummaryOut {
+  season: number; over: boolean; team: RankedTeam
+  lines: string[]          // the user's season in two or three lines: record and place, postseason results
+  conference: { name: string; summary: string; champion: TeamBrief | null; place: number | null
+                top: StandingsRow[]; news: { date: string; kind: string; headline: string }[] }  // top 3, 5 stories
+  national: { summary: string; champion: TeamBrief | null; cfp: { seed: number; team: RankedTeam }[] | null
+              final: GameLine | null; top10: RankedTeam[] }          // the final AP top 10
+  champions: { summary: string; teams: { conference: string; team: TeamBrief }[] }   // FBS conferences
+}
+```
 - **CFP format:** follows `settings.cfp_format`. `"auto"` uses the season's own (12 teams in 2026, 24 from 2027).
   `"12"` or `"24"` uses that format, with its title games.
 
 ```ts
 // POST /career/advance {to}
 type AdvanceTo =
-  | 'week'                // the next calendar week's game days (Sunday to Saturday), and the steps before them
-  | 'next_event'          // up to and including the next game day
-  | 'user_game'           // up to and including the user's next game (regular or postseason)
+  | 'week'                // Continue: to the next stop (below)
+  | 'next_event'          // up to and including the next game day (stopping before it if it's the user's)
+  | 'user_game'           // Sim: to the user's next game (regular or postseason), and that game alone played
   | 'regular_season_end'  // through the regular season's last week (Army–Navy and title games come after)
   | 'postseason_end'      // through the CFP final (the season's end)
   | 'season_end'          // the same
@@ -495,6 +534,11 @@ interface Plan { calls: number; texts: number; coach_visit: boolean }
 // DELETE /offers/{recruit_id}                        -> ProspectOut
 // POST /visits {recruit_id, kind: 'official' | 'unofficial', game_id?}   -> ProspectOut
 // POST /scout {recruit_id}                           -> { knowledge }
+// POST /plan/top                                     -> BoardOut
+//   "Contact top targets": every plan is replaced. In-home visits (assistant.visits_a_week) for
+//   offered prospects with at least assistant.visit_interest who have the user first or second;
+//   then the most calls and texts, best chances first (offered, standing <= 2, interest), until
+//   the hours run out; prospects committed to the user get one text.
 
 interface RecruitingOut {
   class_year: number; date: string; next_step: string | null
@@ -505,6 +549,15 @@ interface RecruitingOut {
   contact: { call_hours: number; text_hours: number; visit_hours: number   // each, from the week's hours
              max_calls: number; max_texts: number }                        // a prospect a week
   scouting: { left: number; cost: number }
+  rules: {                       // the numbers the page's help quotes (recruiting.yaml)
+    hours_base; staff: number    // hours a week before the staff, and the staff's multiplier
+    call_points; text_points; visit_points: number; visits_per_recruit: number
+    decay; offer_boost; offer_weekly: number
+    official_boost; official_min_interest; unofficial_boost: number; big_margin: number
+    results: { big_win; win; loss; big_loss: number }
+    commit_min; margin; flip_margin; interest_weight; appeal_weight: number
+    scouting_contact: number     // knowledge a week of calls adds
+  }
   offers: { open: number; max: number }
   board: { count: number; max: number }
   class: { commits: number; signed: number; cap: number; rank: number | null; points: number }
@@ -649,7 +702,16 @@ interface FinancesOut {
   reserves: number                          // every ledger entry so far
   by_kind: { kind: string; amount: number }[]
   facilities: { kind; name: string; level: number; upgrading_to: number | null
-                ready: string | null; upgrade_cost: number | null; months: number }[]
+                ready: string | null; upgrade_cost: number | null; months: number
+                upkeep: number           // a year, at this level
+                helps: string[]          // what it does, in the game's numbers (finance.facility_effects)
+                next_level: string[] }[] // what the next level adds; [] at level 10
+  rules: {                               // the numbers the page's help quotes (money.yaml)
+    cap: number                          // this season's revenue-share cap
+    facilities_weight_top; facilities_weight: number   // facilities' share of a recruit's choice
+    underpaid; morale_per_week; stars; portal_underpaid; retention_money; retention_role: number
+    operations; upkeep_per_level; deficit_cover; cfp_per_round; bowl: number
+    ai_upgrade_reserve; nil_regression: number }
 }
 // Ledger kinds. In: opening, tickets, tv, donors, support, cfp, bowl.
 // Out: staff, revenue_share, facilities, recruiting, operations, upgrade.
@@ -891,3 +953,74 @@ their interest, offers, visits and events. `cfbcoach sim-season
 --seasons N` (N > 1) writes `data/reports/health-<N>.md`: per season the scoring, FBS against FCS, the
 mean team rating and prestige by tier, the champion, transfers and recruits by prestige third, the
 programs in the red, the time and the save's size (`--keep PATH` leaves the finished save there).
+
+## Play-test fixes: potential and class, conference titles, the projected playoff
+
+### Potential and class (`career/potential.py`, `data/config/potential.yaml`)
+
+A player's true potential (his projected peak overall) and development trait stay hidden in the
+database. In a career the pages get what the user's staff can tell of them:
+
+- **His own players** (the team the user coaches; nobody while he is out of work): the staff's
+  estimate, the true potential plus a normal error whose sd is `own.error_sd` in a player's first
+  year in the program, times `own.per_year` for each further year, and smaller by
+  `own.per_development` for each development point his position coach has above 60 (a vacant job
+  counts as `vacant_development`). `low`-`high` is the estimate ± `margin_sds` sds (at least 1).
+  The development trait is shown.
+- **Everyone else's:** a range of ± `other.half_width` about a centre off by `other.error_sd`, as a
+  recruit's scouted range; no trait.
+- Never below his overall nor above 99. Draws come from a stream keyed by the career's seed, the
+  user's team, the player and the season: an estimate stands all season and is drawn afresh the
+  next. The base world (no career) shows none (`potential: null`).
+
+```
+Potential { value: int        # the estimate, or the range's middle (sort by it)
+            low: int; high: int
+            trait: "normal" | "impact" | "star" | "elite" | null   # his own players only
+            own: bool }
+```
+
+- `GET /api/teams/{key}`: each `RosterPlayerOut` gains `seasons_left` (of eligibility, counting
+  this one: 5-in-5) and `potential: Potential | null`.
+- `GET /api/players/{id}`: `potential: Potential | null`.
+- `GET /api/depth-chart` (and its PUT and auto): each `DepthPlayer` gains `class_year`,
+  `class_label` (Fr, So, Jr, Sr, 5th), `seasons_left` and `potential`.
+
+The pages: every depth-chart row shows the class and seasons left under the name and POT under
+the overall (an estimate for the user's players, a range for others'), with an Impact, Star or Elite
+trait tagged; the roster gets a POT column and sorting by position, overall or potential; the
+player page a Potential tile.
+
+### Conference titles in the history
+
+- `TeamSeason` (in `GET /api/history`'s `seasons` and `GET /api/teams/{key}/seasons`) gains
+  `conference_name` (the full name) and `title_game: {game_id, name, opponent: TeamBrief,
+  result: "W" | "L", score: "31-24" (the team's first)} | null`, once played.
+- `GET /api/history` gains `summary: {seasons, wins, losses, conference_titles, title_games,
+  bowl_wins, playoffs, national_titles}` (the user's program over the career), and each
+  `champions` row gains `conferences: [{conference, name, team}]`, every conference's champion.
+
+The pages: a champion's season carries a trophy and "SEC champions" and its row is marked; the
+title game has its own column; the tables' note counts the titles ("2 conference titles · 3 title
+games (2-1)"); History adds the program's totals and the user's conference champion on each
+season's row.
+
+### The projected playoff (`career/projection.py`)
+
+`GET /api/cfp-projection` (409 without a career):
+
+```
+CfpProjectionOut { season: int
+                   selected: bool        # selection day has chosen the real field: see /postseason
+                   week: int | null      # the committee ranking it comes from
+                   cfp: CfpOut | null    # null before the committee's first ranking, or once selected;
+                                         # each field entry also has champion_of: str | null
+                   champions: [{conference, name, team}] }   # the FBS conferences' leaders today
+```
+
+As selection day does it, with the real code: the committee's latest ranking, each FBS
+conference's current champion (`career/postseason.py`'s `conference_champions`: its title game's
+winner once played, else its standings leader), and `postseason/cfp.py`'s `build_playoff` in the
+season's format (12 teams in 2026, 24 from 2027, or the career's `cfp_format`). Shown under
+Rankings → CFP: the field by seed with each bid, then the bracket, which scrolls sideways in its
+own box. Once the field is chosen, a link to the Postseason page instead.

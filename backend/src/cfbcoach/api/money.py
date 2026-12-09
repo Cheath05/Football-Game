@@ -163,6 +163,29 @@ class Facility(BaseModel):
     ready: str | None
     upgrade_cost: int | None
     months: int
+    upkeep: int  # a year, at this level
+    helps: list[str]  # what it does for the program, in the game's numbers
+    next_level: list[str]  # what the next level adds
+
+
+class FinanceRules(BaseModel):
+    """The numbers the page's explanations quote (money.yaml)."""
+    cap: int
+    facilities_weight_top: float  # facilities' share of a recruit's choice when they matter most
+    facilities_weight: float  # ...and when they don't matter to him
+    underpaid: float
+    morale_per_week: float
+    stars: int
+    portal_underpaid: float
+    retention_money: float
+    retention_role: float
+    operations: float
+    upkeep_per_level: int
+    deficit_cover: float
+    cfp_per_round: int
+    bowl: int
+    ai_upgrade_reserve: float
+    nil_regression: float
 
 
 class FinancesOut(BaseModel):
@@ -179,6 +202,7 @@ class FinancesOut(BaseModel):
     reserves: int
     by_kind: list[LedgerKind]
     facilities: list[Facility]
+    rules: FinanceRules
 
 
 class LedgerEntry(BaseModel):

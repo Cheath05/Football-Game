@@ -345,6 +345,14 @@ def test_the_money_routes(api: TestClient) -> None:
     assert api.post("/api/revenue-share/auto").json()["total"] == split["total"]
     money = api.get("/api/finances").json()
     assert money["goal"] and len(money["facilities"]) == 5 and money["reserves"] > 0
+    # What each facility does, in the game's numbers: all five feed the recruits' facilities
+    # score; the stadium fills seats; training and the weight room speed development.
+    helps = {f["kind"]: " ".join(f["helps"]) for f in money["facilities"]}
+    assert all("facilities score" in h for h in helps.values())
+    assert "seats filled" in helps["stadium"] and "development" in helps["weight_room"]
+    assert all(f["upkeep"] == f["level"] * money["rules"]["upkeep_per_level"]
+               for f in money["facilities"])
+    assert money["rules"]["cap"] == split["cap"] and 0 < money["rules"]["deficit_cover"] <= 1
     cheapest = min(money["facilities"], key=lambda f: f["upgrade_cost"] or 10**15)
     up = api.post(f"/api/finances/facilities/{cheapest['kind']}/upgrade")
     assert up.status_code == 200, up.text

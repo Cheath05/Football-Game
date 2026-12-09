@@ -76,6 +76,37 @@ class Contact(BaseModel):
     max_texts: int
 
 
+class Results(BaseModel):
+    big_win: float
+    win: float
+    loss: float
+    big_loss: float
+
+
+class Rules(BaseModel):
+    """The numbers the page's help quotes (recruiting.yaml)."""
+    hours_base: float  # a week, before the staff
+    staff: float  # the staff's multiplier on hours and effect
+    call_points: float
+    text_points: float
+    visit_points: float
+    visits_per_recruit: int
+    decay: float  # interest lost a week without contact
+    offer_boost: float
+    offer_weekly: float
+    official_boost: float
+    official_min_interest: float
+    unofficial_boost: float
+    big_margin: int
+    results: Results
+    commit_min: float
+    margin: float
+    flip_margin: float
+    interest_weight: float
+    appeal_weight: float
+    scouting_contact: float
+
+
 class Scouting(BaseModel):
     left: int
     cost: int
@@ -116,6 +147,7 @@ class RecruitingOut(BaseModel):
     hours: Hours
     contact: Contact
     scouting: Scouting
+    rules: Rules
     offers: OfferCount
     board: Count
     class_: ClassLine = Field(alias="class")
@@ -357,6 +389,15 @@ def set_board(body: BoardIn, session: Session) -> BoardOut:
 def set_plan(body: PlanIn, session: Session) -> BoardOut:
     with session.write() as conn, _answers():
         actions.set_plan(conn, body.recruit_id, body.calls, body.texts, body.coach_visit)
+        return BoardOut.model_validate(queries.user_board(conn))
+
+
+@router.post("/plan/top")
+def plan_top(session: Session) -> BoardOut:
+    """Contact top targets: the week's hours spent on the board's best chances (every plan is
+    replaced)."""
+    with session.write() as conn, _answers():
+        actions.plan_top(conn)
         return BoardOut.model_validate(queries.user_board(conn))
 
 

@@ -62,3 +62,27 @@ def test_the_recruiting_routes(api: TestClient) -> None:
     assert ranks["class_year"] == 2027 and ranks["rows"]
     mine = api.get("/api/recruiting/class").json()
     assert mine["team"]["key"] == "ohio-state"
+
+
+def test_contact_top_targets_spends_the_week_on_the_best_chances(api: TestClient) -> None:
+    created = api.post("/api/career/new", json={"slot": 1, "mode": "classic",
+                                                "team": "ohio-state", "coach": "Pat Smith"})
+    assert created.status_code == 200, created.text
+    over = api.get("/api/recruiting").json()
+    rules = over["rules"]
+    assert rules["hours_base"] == 40 and rules["call_points"] > rules["text_points"] > 0
+    assert set(rules["results"]) == {"big_win", "win", "loss", "big_loss"}
+    rows = api.get("/api/recruiting/prospects", params={"limit": 30}).json()["rows"]
+    for r in rows:
+        assert api.post("/api/recruiting/board", json={"recruit_id": r["id"]}).status_code == 200
+    offered = [r["id"] for r in rows[:3]]
+    for rid in offered:
+        assert api.post("/api/recruiting/offers", json={"recruit_id": rid}).status_code == 200
+    board = api.post("/api/recruiting/plan/top").json()["rows"]
+    over = api.get("/api/recruiting").json()
+    assert 0 < over["hours"]["planned"] <= over["hours"]["budget"] + 1e-6
+    planned = {r["prospect"]["id"]: r["plan"] for r in board}
+    assert all(planned[rid]["calls"] == over["contact"]["max_calls"] for rid in offered)
+    assert sum(1 for p in planned.values() if p["calls"] or p["texts"]) >= 10
+    # More prospects than hours: some are left without contact this week.
+    assert any(not (p["calls"] or p["texts"] or p["coach_visit"]) for p in planned.values())

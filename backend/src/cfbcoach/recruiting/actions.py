@@ -185,3 +185,75 @@ def set_auto(conn: Connection, auto: bool) -> None:
     meta = read_career(conn)
     state = start(conn, meta)
     write_state(conn, state.model_copy(update={"auto": auto}))
+
+
+def _standing(board: cycle.Board, rid: int, me: int) -> int:
+    """Where the user stands with a prospect: 1 when no program has more of his interest."""
+    mine = board.rows.get((rid, me))
+    if mine is None:
+        return 99
+    return 1 + sum(1 for (r, t), y in board.rows.items()
+                   if r == rid and t != me and y.interest > mine.interest)
+
+
+def plan_top(conn: Connection) -> int:
+    """One tap: spend the week's hours on the board's best chances. Every plan is cleared, then:
+
+    - in-home visits (while they last) to offered prospects he's keen on (interest at least
+      ``assistant.visit_interest``) where the user leads or is second;
+    - the most calls and texts to the rest, best chances first: offered, then the schools he's
+      keenest on, then his interest in the user; until the hours run out;
+    - prospects committed to the user get one text a week, which keeps their interest from fading.
+
+    Returns how many prospects it planned for."""
+    _, _, board = _open(conn)
+    a = board.defs.rules.actions
+    rules = board.defs.rules.assistant
+    me = board.user_id
+    budget = cycle.user_budget(board)
+    rows = [x for x in board.by_team.get(me, {}).values()
+            if x.on_board and board.prospects[x.recruit_id].status not in cycle.FINAL]
+    for x in rows:
+        if x.calls or x.texts or x.coach_visit:
+            x.calls, x.texts, x.coach_visit, x.changed = 0, 0, False, True
+
+    def offered(x: cycle.Row) -> bool:
+        o = board.offers.get((x.recruit_id, me))
+        return o is not None and o.status in (cycle.OFFERED, cycle.ACCEPTED)
+
+    def ours(x: cycle.Row) -> bool:
+        r = board.prospects[x.recruit_id]
+        return r.status == COMMITTED and r.team_id == me
+
+    stand = {x.recruit_id: _standing(board, x.recruit_id, me) for x in rows}
+    left = budget
+    for x in rows:  # committed to the user: one text keeps him warm
+        if ours(x) and left >= a.texts.hours:
+            x.texts, x.changed = 1, True
+            left -= a.texts.hours
+    chase = sorted((x for x in rows if not ours(x)),
+                   key=lambda x: (not offered(x), stand[x.recruit_id] > 2, -x.interest,
+                                  board.prospects[x.recruit_id].rank))
+    visits = 0
+    for x in chase:
+        if (visits < rules.visits_a_week and offered(x) and stand[x.recruit_id] <= 2
+                and x.interest >= rules.visit_interest
+                and x.coach_visits < a.coach_visit.per_recruit
+                and left >= a.coach_visit.hours):
+            x.coach_visit, x.changed = True, True
+            left -= a.coach_visit.hours
+            visits += 1
+    full = a.calls.max * a.calls.hours + a.texts.max * a.texts.hours
+    for x in chase:
+        if left < a.calls.hours:
+            break
+        if left >= full:
+            x.calls, x.texts = a.calls.max, a.texts.max
+        else:
+            x.calls = min(a.calls.max, int((left + 1e-9) // a.calls.hours))
+            x.texts = min(a.texts.max, int((left - x.calls * a.calls.hours + 1e-9)
+                                           // a.texts.hours))
+        left -= x.calls * a.calls.hours + x.texts * a.texts.hours
+        x.changed = True
+    cycle.save_board(conn, board)
+    return sum(1 for x in rows if x.calls or x.texts or x.coach_visit)
