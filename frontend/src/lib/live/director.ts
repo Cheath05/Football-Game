@@ -14,7 +14,8 @@ import type {
   PlanKey,
   Side,
 } from '../../api/types'
-import { camera, drawBall, drawBurst, drawField, drawPlayers, drawPop, type BallLook, type Camera } from './draw'
+import { Bodies } from './bodies'
+import { camera, FIELD_WIDTH, drawBall, drawBurst, drawField, drawPlayers, drawPop, drawPuff, drawTee, type BallLook, type Camera } from './draw'
 import { type ClockBase, gameAfter, parseClock, playAfter } from './clock'
 import { burstAway, flight, impacts, poses, slowFactor, type AnimEvent, type Impact } from './fx'
 import { breakPlan, Huddles, moveToward } from './huddle'
@@ -92,6 +93,8 @@ const HOLD = 3.0 // a touchdown or a turnover, at any speed
 const SHAKE = 0.35 // a camera shake's length (seconds, wall time)
 const POP = 1.1 // a text pop's
 const BURST = 0.45 // a hit burst's
+const PUFF = 0.55 // a turf puff's
+const HITS = new Set(['tackle', 'broken_tackle', 'sack', 'big_hit', 'qb_hit'])
 
 /** A big moment on screen: when it fired (wall-clock seconds) and where. */
 interface Effect {
@@ -128,6 +131,7 @@ export class LiveDirector {
   private frame = 0
   private last = 0
   private camY = 25
+  private camX = FIELD_WIDTH / 2 // across the field (a zoomed-in phone follows the ball)
   private clock = 0 // wall-clock seconds the picture has run (not while paused)
   private moments: { event: AnimEvent; impact: Impact }[] = []
   private fired = 0 // how many of the snap's moments have gone off
@@ -149,6 +153,12 @@ export class LiveDirector {
   private breakOut = new Float64Array(44)
   private held = false // the pre-game sheet is up: no kickoff yet
   private inset = { bottom: 0, right: 0 } // the part of the canvas a panel covers (CSS px)
+  // The players' figures (bodies.ts): facing, stride, on the ground; and the turf thrown up by hits.
+  private bodies = new Bodies()
+  private frameDt = 0 // game seconds since the last frame
+  private hits: { t: number; who: number; force: number }[] = []
+  private hitsFired = 0
+  private puffs: { at: number; x: number; y: number; size: number }[] = []
   private readonly send: (message: LiveClientMessage) => void
 
   constructor(send: (message: LiveClientMessage) => void) {
@@ -378,6 +388,7 @@ export class LiveDirector {
   private tick = (now: number) => {
     const dt = Math.min(0.25, (now - this.last) / 1000) // a background tab doesn't jump ahead
     this.last = now
+    this.frameDt = this.view.paused ? 0 : dt * this.view.speed
     if (!this.view.paused) {
       this.clock += dt
       this.advance(dt)
@@ -446,6 +457,7 @@ export class LiveDirector {
     const slow = phase === 'play' && !reducedMotion() ? slowFactor(this.moments, this.phaseTime) : 1
     this.phaseTime += hold ? dt : dt * speed * slow
     if (phase === 'play') this.fire()
+    if (phase === 'play') this.stopForCheck()
     if (this.phaseTime < this.phaseLength) return
     if (phase === 'set') return this.startPlay()
     if (phase === 'play') return this.showResult()
@@ -546,13 +558,44 @@ export class LiveDirector {
     const anim = this.current?.anim ?? null
     this.moments = anim ? impacts(anim) : []
     this.fired = 0
+    this.hits = anim
+      ? anim.events
+          .filter((e) => HITS.has(e.kind) && (e.on ?? e.who ?? -1) >= 0 && (e.force ?? (e.kind === 'tackle' ? 0.4 : 0.7)) >= 0.5)
+          .map((e) => ({ t: e.t, who: e.on ?? e.who!, force: e.force ?? 0.7 }))
+      : []
+    this.hitsFired = 0
     this.enter('play', playLength(anim))
+  }
+
+  /** The browser checks' freeze-frames (stopsAt), if one is asked for and this snap has its moment. */
+  private stopForCheck() {
+    const item = this.current
+    const stops = stopsAt()
+    if (!item?.anim || !stops.length) return
+    for (const at of stops) {
+      if ((at.play && item.play.kind !== at.play) || (at.text && !item.play.text.includes(at.text))) continue
+      const moment = item.anim.events.find((e) => e.kind === at.event)
+      const when = moment ? moment.t + (at.after ?? 0) : Infinity
+      if (this.phaseTime < when) continue
+      this.phaseTime = Math.min(this.phaseTime, when + 0.05)
+      stops.splice(stops.indexOf(at), 1)
+      ;(globalThis as { __cfbcoachStopped?: string }).__cfbcoachStopped = at.name
+      this.setPaused(true)
+      return
+    }
   }
 
   /** The moments the play has reached go off: the burst, shake and pop (and a tap on the phone). */
   private fire() {
     const anim = this.current?.anim
     if (!anim) return
+    // hard hits throw up turf where they land (not for those who'd rather less motion)
+    while (this.hitsFired < this.hits.length && this.hits[this.hitsFired].t <= this.phaseTime) {
+      const hit = this.hits[this.hitsFired++]
+      if (reducedMotion()) continue
+      const pose = interpolate(anim, hit.t)
+      this.puffs.push({ at: this.clock, x: pose.positions[2 * hit.who], y: pose.positions[2 * hit.who + 1], size: 0.7 + 0.6 * hit.force })
+    }
     while (this.fired < this.moments.length && this.moments[this.fired].event.t <= this.phaseTime) {
       const { event, impact } = this.moments[this.fired++]
       const pose = interpolate(anim, event.t)
@@ -591,6 +634,10 @@ export class LiveDirector {
       this.current = item
       this.camY = item.anim.pre[1] ?? item.play.yardline
       this.setFrom = null
+      // a run stopped at the line, or a short-yardage run, piles bodies up around the ball
+      const p = item.play
+      const short = p.kind === 'run' && !p.tags.includes('td') && (Math.abs(p.yards) <= 2 || (p.distance !== null && p.distance <= 2 && p.yards <= p.distance + 1))
+      this.bodies.snap(item.anim, short)
       // the huddle breaks and they run to the formation (too far, or less motion: they're in it)
       const still = reducedMotion()
       const huddle = this.huddles.now(still)
@@ -679,6 +726,7 @@ export class LiveDirector {
     }
     // The camera follows the ball, easing so it never jerks.
     if (ball) this.camY += (ball[1] - this.camY) * 0.12
+    if (ball) this.camX += (ball[0] - this.camX) * 0.12
     const still = reducedMotion()
     this.effects = this.effects.filter((e) => this.clock - e.at < POP)
     let shake = 0
@@ -689,8 +737,9 @@ export class LiveDirector {
       }
     }
     // a panel over the field (Field view): the ball stays in the part it leaves
-    const cam: Camera = camera(width, height, this.camY + (shake ? Math.sin(this.clock * 71) * shake : 0), this.inset)
+    const cam: Camera = camera(width, height, this.camY + (shake ? Math.sin(this.clock * 71) * shake : 0), this.inset, this.camX)
     if (shake) ctx.translate(Math.cos(this.clock * 53) * shake * cam.scale * 0.6, 0)
+    this.puffs = this.puffs.filter((p) => this.clock - p.at < PUFF)
     drawField(ctx, cam, {
       offense: [offense.color_primary, offense.color_secondary],
       defense: [defense.color_primary, defense.color_secondary],
@@ -699,12 +748,21 @@ export class LiveDirector {
       los,
       firstDown,
     })
+    for (const p of this.puffs) drawPuff(ctx, cam, p.x, p.y, (this.clock - p.at) / PUFF, p.size)
+    // a kickoff's tee, until the ball comes down
+    const kick = item?.anim?.kick
+    if (kick && (kick.kind === 'kickoff' || kick.kind === 'onside') && t < kick.land) drawTee(ctx, cam, kick.from[0], kick.from[1])
+    if (positions) {
+      const phase = this.view.phase
+      const snapT = item?.anim && (phase === 'play' || phase === 'result') ? t : null
+      this.bodies.update(positions, snapT, this.frameDt, phase === 'result' ? this.phaseTime : null, still, phase === 'set')
+    }
     if (positions && item?.anim) {
       const jerseys = item.anim.ids.map((id) => this.view.roster[String(id)]?.jersey ?? null)
-      const extras = { poses: poses(item.anim, t), burst: still ? 0 : burstAway(item.anim, t), prev: prev?.positions ?? null }
+      const extras = { figures: this.bodies.figures, poses: poses(item.anim, t), burst: still ? 0 : burstAway(item.anim, t), prev: prev?.positions ?? null }
       drawPlayers(ctx, cam, positions, { offense: [offense.color_primary, offense.color_secondary], defense: [defense.color_primary, defense.color_secondary], jerseys }, carrier, extras)
     } else if (positions) {
-      drawPlayers(ctx, cam, positions, { offense: [offense.color_primary, offense.color_secondary], defense: [defense.color_primary, defense.color_secondary], jerseys: this.huddles.jerseys }, -1)
+      drawPlayers(ctx, cam, positions, { offense: [offense.color_primary, offense.color_secondary], defense: [defense.color_primary, defense.color_secondary], jerseys: this.huddles.jerseys }, -1, { figures: this.bodies.figures })
     }
     if (ball) drawBall(ctx, cam, ball[0], ball[1], ball[2], ballLook(item?.anim ?? null, t, ball, prev, cam))
     for (const e of this.effects) {
@@ -726,6 +784,16 @@ export class LiveDirector {
 }
 
 const round1 = (x: number) => Math.round(x * 10) / 10
+
+/** The browser checks' freeze-frames: `window.__cfbcoachStopAt = [{ name: 'sack', event: 'sack',
+ * play?: 'punt', text?: 'return', after?: 0.2 }, ...]` pauses the picture that long after the first
+ * such moment of a snap of that kind whose text has that in it. Each fires once, then is taken off
+ * the list, and `window.__cfbcoachStopped` names it. Unset, nothing happens. */
+interface StopAt { name: string; event: string; play?: string; text?: string; after?: number }
+function stopsAt(): StopAt[] {
+  const at = (globalThis as { __cfbcoachStopAt?: StopAt[] }).__cfbcoachStopAt
+  return Array.isArray(at) ? at : []
+}
 
 /** How many play-clock seconds a real second is: 1, or faster in the browser checks (they set
  * `window.__cfbcoachClockRate` so a 40-second play clock runs out in two). */
@@ -759,14 +827,26 @@ const prevScratch = new Float64Array(44)
  * tumbling if kicked. */
 function ballLook(anim: Anim | null, t: number, ball: [number, number, number], prev: Pose | null, cam: Camera): BallLook {
   if (!anim) return { mode: 'carried', heading: null, spin: 0 }
-  const mode = flight(anim, t)
+  let mode = flight(anim, t)
   let heading: number | null = null
   if (prev) {
     const dy = ball[1] - prev.ball[1]
     const dx = ball[0] - prev.ball[0]
     if (Math.hypot(dx, dy) > 0.05) heading = cam.vertical ? Math.atan2(-dy, dx) : Math.atan2(dx, dy)
   }
-  return { mode, heading, spin: t * (mode === 'spiral' ? 26 : 10) }
+  let grow: number | undefined
+  const k = anim.kick
+  if (k) {
+    // the long snap to the punter or holder spirals back
+    if (k.snap !== undefined && k.caught !== undefined && t >= k.snap && t < k.caught) mode = 'spiral'
+    if (t >= k.contact && !(k.blocked !== undefined && t >= k.blocked)) {
+      // a good punt spirals, a short one tumbles; kickoffs and field goals go end over end
+      if (k.kind === 'punt') mode = k.to[1] - k.from[1] >= 38 ? 'spiral' : 'tumble'
+      // a field goal or try carries away from the kicker's eye: smaller as it goes
+      if ((k.kind === 'fg' || k.kind === 'xp') && t <= k.land + 0.6) grow = 1.25 - 0.6 * Math.min(1, (t - k.contact) / Math.max(0.1, k.land - k.contact))
+    }
+  }
+  return { mode, heading, spin: t * (mode === 'spiral' ? 26 : 10), grow }
 }
 
 /** How hard a moment hits (0.6-1.3): the closing speed of the two players, or the carrier's speed. */

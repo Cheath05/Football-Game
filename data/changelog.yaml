@@ -30,6 +30,16 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.5"
+  date: "2026-12-09"
+  title: Players you can see, and kicks that look like kicks
+  changes:
+    - "Players are drawn as figures seen from above (shoulder pads in the jersey color, helmet, number), turned the way they run, with arms and legs moving."
+    - "Tacklers dive, players go down and get back up, short runs end in a pile, and hard hits kick up turf."
+    - "On a phone the field is zoomed in and follows the ball, so players are easier to read."
+    - "Kicks: the long snap, the holder kneeling, the punter's drop, the kicker's swing and the kickoff tee. The ball grows with its height and casts a shadow; good punts spiral and kicks turn end over end."
+    - "Settings' play-call chips wrap on small phones instead of shrinking, and picking Just watch before kickoff no longer asks you for the opening kickoff."
+
 - version: "1.4"
   date: "2026-12-09"
   title: Plays look like what happened

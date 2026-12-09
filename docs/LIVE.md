@@ -143,7 +143,7 @@ the career loop.
 |---|---|
 | `init` | `live_id`, `key`, `home`, `away` (ENGINE.md TeamLine without score/periods), `user_side`, `callers` (`{offense: 'ai'\|'user', defense: ...}` for the user's side), `ask` (`{fourth, try}`), `mode`, `roster` (`{id: {name, pos, jersey, side}}`), `state` |
 | `state` | `period`, `clock`, `home`, `away` (scores), `offense` (side), `down`, `distance`, `ball_on`, `yardline`, `timeouts` (`{home, away}`), `snap`; the clocks for the coming down (null before a kickoff or a try, in overtime, at the end): `seconds` (the game clock), `play_clock` (40 or 25), `clock_mode` (`running`, `ready`, `stopped`), `next_used` (when the AI offense would snap) |
-| `decision` | `Game.next_decision()`'s output plus `need: ('offense' \| 'defense' \| 'fourth' \| 'try' \| 'kickoff')[]`, the inputs the user owes. Sent after each play when the user calls something for the coming snap. `play_clock`: `Game.play_clock_plan()` (ENGINE.md), or null. |
+| `decision` | `Game.next_decision()`'s output plus `need: ('offense' \| 'defense' \| 'fourth' \| 'try' \| 'kickoff')[]`, the inputs the user owes. Sent after each play when the user calls something for the coming snap, and in answer to `caller` and `ask` (just `{need: []}` when those leave nothing owed, so the viewer drops the sheet it was showing). `play_clock`: `Game.play_clock_plan()` (ENGINE.md), or null. |
 | `play` | `snap`, `play` (ENGINE.md Play), `anim` (Anim, or null when not animated), `highlight` (bool), `state` (after the play), `used` (the play clock used before the snap, or null when the clock waited for it; not on timeouts and period ends) |
 | `drive` | an ENGINE.md Drive, when a drive ends |
 | `end` | `report` (GameReport, plus `commands`), `game_id` (career) or null |
@@ -187,8 +187,10 @@ the career loop.
 - **Field:**
   - A canvas, drawn vertically on the phone with the offense attacking up. On the computer it can sit
     sideways or stay vertical.
-  - The camera follows the ball. Players are dots in team colours with jersey numbers; the ball is drawn
-    with its height (a shadow).
+  - The camera follows the ball. On a phone (the screen's short side under 500 px, either way up) it's
+    zoomed in to 38 yards of the field's width, following the ball across the field too, so the players
+    are big enough to read; a larger screen shows the whole width. Players are small figures seen from
+    above (see "Players" below); the ball is drawn with its height (a shadow).
   - Yard lines and numbers, hashes, end zones in team colours, and a line of scrimmage and first-down line.
   - Goalposts on both end lines: 18 ft 6 in between the uprights, a crossbar and uprights drawn
     leaning away from the field with a shadow, so a kick reads as through or wide from above.
@@ -364,3 +366,44 @@ on the device (`lib/live/settings.ts`, also in Settings' "Watching games").
 - **Browser checks** (`e2e/live.mjs`): the pre-game sheet, a call made in Field view (with screenshots
   of the huddle with the panel open and of the snap), switching views mid-game, and a landscape phone
   (932×430).
+
+## Players
+
+Each player is a small figure seen from above (`lib/live/bodies.ts` moves them, `lib/live/draw.ts`
+draws them). It's all presentation: the same snaps give the same picture, and nothing goes to the
+server.
+
+- **The figure:** shoulder pads in the jersey colour (an oval, wider than deep), a helmet in the team's
+  other colour (or the outline colour when that's too close to the jersey) with a face-mask bar, and the
+  jersey number upright on the back of the pads. The ball carrier keeps his yellow ring. Each look is
+  drawn once into a cached sprite (per team, number, colours and size, at the screen's pixel ratio) and
+  stamped, so 22 figures cost 22 image draws a frame.
+- **Facing:** a player turns (smoothly, the short way round) toward where he's moving when he's running
+  (over 1.2 yd/s). Standing, he squares up to the nearest opponent within 1.4 yards: blockers and
+  rushers face each other when engaged. At the set, the offense faces downfield and the defense faces it.
+- **Running:** the stride wobbles the pads, and the arms and legs swing, by speed. Still, they don't.
+- **Going down** (`anim.down`: `[who, from, to]`): he's drawn lying flat (his body and legs, the helmet
+  at one end), falling the way he was hit (the hit's `dir`; otherwise the way he was going). He stays down
+  after the whistle, then gets up (0.45 s, then 0.5 s to stand). A tackler lunges at the man he's hitting
+  (`on`) just before the moment and dives through it. Without `down` (older pictures), a beaten defender
+  on a broken tackle goes down for a second.
+- **Piles:** a run stopped within 2 yards of the line, or a short-yardage run (2 to go or less) that
+  just makes it, ends with up to five more men near the ball on the ground.
+- **Turf:** a hard hit (`force` 0.5 or more; a sack or big hit without one) throws up a puff of turf where
+  it lands, for about half a second.
+- **With the big moments** (the burst, the shake, the pop and the slow motion above): a sack drops the
+  quarterback under the pop, and a broken tackle leaves the beaten man on the ground.
+- **Less motion** (prefers-reduced-motion): no stride, no swing, no lunge and no turf, and no turning
+  (they simply face their way); they still go down, and are up again at the whistle.
+- **Kicks** (`anim.kick`; the frames already carry the ball's flight and the run-up):
+  - The long snap spirals back to the punter or holder. The punter takes it with his hands out, steps
+    and drops it; the kicker draws his leg back as he plants and swings it through the ball, facing the
+    way it goes. The holder is down on one knee from the catch, his hands on the ball until it's kicked.
+  - A kickoff sits on an orange tee until the kicker, after his run-up, sends it off.
+  - In the air the ball's height shows in its size (bigger the higher it goes) and in its shadow, which
+    stays on the grass, smaller and fainter the higher it is. A punt of 38 yards or more spirals, a shorter
+    one tumbles; kickoffs, field goals and tries go end over end.
+  - A field goal or try carries away from the kicker: the ball gets smaller as it goes (from 1.25 to 0.65
+    of its size), rising over the crossbar between the leaning uprights or past them.
+- **Browser checks:** `window.__cfbcoachStopAt` (a list of `{name, event, play?, text?, after?}`) pauses
+  the picture just after a moment, for screenshots; unset, it does nothing.

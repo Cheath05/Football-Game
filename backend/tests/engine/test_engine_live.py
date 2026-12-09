@@ -284,3 +284,16 @@ def test_real_time_calls_carry_their_seconds(make_setup: MakeSetup) -> None:
     assert any(c["type"] == "clock" and c["delay"] for _, c in report["commands"])
     again = LiveGame("r", setup, replay=report["commands"]).finish()[-1]["report"]
     assert again == report
+
+
+def test_giving_up_the_calls_clears_the_sheet(make_setup: MakeSetup) -> None:
+    """Just watch, picked before kickoff: the decision owed (a kickoff choice, a call) goes away,
+    with an empty one, so the viewer drops its sheet; taking a call back brings it back."""
+    live = LiveGame("t", make_setup("ohio-state", "michigan", seed=3), user_side="home",
+                    callers={"offense": "user", "defense": "user"})
+    owed = live.handle({"type": "caller", "offense": "user", "defense": "user"})
+    assert owed and owed[0]["need"]
+    assert live.handle({"type": "caller", "offense": "ai", "defense": "ai"}) == [
+        {"type": "decision", "need": []}]
+    back = live.handle({"type": "caller", "offense": "user", "defense": "user"})
+    assert back[0]["need"] == owed[0]["need"]

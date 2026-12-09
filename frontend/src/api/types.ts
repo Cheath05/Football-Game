@@ -711,7 +711,39 @@ export interface Anim {
   roles: string[]
   pre: number[] // x0, y0 … x21, y21 at the snap
   frames: number[][] // [t, bx, by, bh, carrier, x0, y0, … x21, y21]
-  events: { t: number; kind: string; text?: string; who?: number }[] // who: the player it's about (0-21)
+  events: AnimEventData[]
+  down?: [number, number, number][] // [who, from, to]: on the ground
+  kick?: KickFlight // kicks only
+}
+
+/** A moment of a snap (LIVE.md, Choreography). Hits (`tackle`, `broken_tackle`, `sack`, `big_hit`,
+ * `qb_hit`) carry `on` (the man hit), `dir` (the hitter's heading, field x, y) and `force` (0-1). */
+export interface AnimEventData {
+  t: number
+  kind: string
+  text?: string
+  who?: number // the player it's about (0-21)
+  on?: number
+  dir?: [number, number]
+  force?: number
+}
+
+/** A kick's flight and the kicker's moves (LIVE.md, Choreography): snap seconds, and where the ball
+ * is at contact and when it comes down. */
+export interface KickFlight {
+  kind: 'kickoff' | 'onside' | 'punt' | 'fg' | 'xp'
+  snap?: number
+  caught?: number
+  hold?: number
+  drop?: number
+  plant: number
+  contact: number
+  land: number
+  blocked?: number
+  from: [number, number, number]
+  to: [number, number, number]
+  apex: [number, number]
+  gravity: number
 }
 
 /** A game's report as the live game ends it: with the user's logged commands, for watching again. */

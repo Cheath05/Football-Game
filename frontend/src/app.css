@@ -339,8 +339,9 @@ body {
 .cc-seg-option:hover { color: #e8edf3; }
 .cc-seg-option[data-active] { background: var(--cc-accent); color: var(--cc-ink); }
 .cc-seg-count { font-size: 0.75rem; font-weight: 600; opacity: 0.7; font-variant-numeric: tabular-nums; }
-.cc-seg[data-variant="chips"] { gap: 8px; padding: 0; background: none; border: 0; border-radius: 0; }
+.cc-seg[data-variant="chips"] { flex-wrap: wrap; gap: 8px; padding: 0; background: none; border: 0; border-radius: 0; }
 .cc-seg[data-variant="chips"] .cc-seg-option {
+  min-width: 44px; /* a row too wide for the phone wraps rather than squeezing a chip under a fingertip */
   padding: 0 14px;
   border: 1px solid var(--cc-border);
   background: var(--cc-surface);
@@ -1641,8 +1642,6 @@ a.cc-sched-row:focus-visible { outline: 2px solid var(--cc-accent); outline-offs
 /* The exhibition's way to watch. */
 .cc-watch-row { display: grid; gap: 6px; max-width: 440px; }
 .cc-watch-error { flex-basis: 100%; }
-.cc-call .cc-seg-option { min-width: 44px; }
-.cc-call .cc-seg[data-variant="chips"] { flex-wrap: wrap; }
 
 /* ---- The postseason and history (M5) ------------------------------------------------------- */
 .cc-text-link { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; color: var(--cc-accent-text); font-weight: 700; text-decoration: none; }

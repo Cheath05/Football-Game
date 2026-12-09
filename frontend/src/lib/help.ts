@@ -86,7 +86,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     summary: 'Watch or Sim, before kickoff, Field view, the modes, speed, finishing early, watching again.',
     blocks: [
       'On Home, Watch opens your next game live; Sim plays it instantly. Watched or simmed, a game you leave to the AI ends exactly the same way: watching changes nothing unless you make calls yourself.',
-      'The field is drawn from above, with every player as a dot in his team’s colors and his number. The scorebug shows the score, the quarter, the game clock, the down and distance and each side’s timeouts.',
+      'The field is drawn from above, with every player as a small figure: shoulder pads in his jersey color, his helmet and his number, turned the way he’s running. Tacklers dive, players go down and get up after the whistle, and hard hits kick up turf. On kicks you see the snap, the hold or the punter’s drop, the kicker’s swing, and the ball’s height in its size and its shadow. The scorebug shows the score, the quarter, the game clock, the down and distance and each side’s timeouts.',
       'Before kickoff of your own game, a short sheet asks what you call (Offense, Defense, Both or Just watch), whether to ask you on 4th downs and tries, how the clock runs while you choose, and whether to watch every play or the highlights. It starts from Settings’ Watching games and remembers what you pick; you can change any of it during the game.',
       'Field view (the default on a phone) is the field alone, filling the screen, with a small scorebug and a menu (pause, speed, mode, what you call, the clock, timeout, Detailed view, Finish game). Between plays both teams jog back to their huddles; when it’s your call, the play cards slide up over the lower field (along the side with the phone turned sideways, which gives the best view), and after your pick the huddle breaks and the ball is snapped. Detailed view adds the controls and the tabs; switch between them at any time.',
       [
@@ -113,7 +113,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       ],
       'On 4th down you choose Go for it, Punt or Field goal; after a touchdown, Kick the PAT (one point) or Go for two (from the 3); on a kickoff, Kick deep or Onside kick. The coordinator’s suggestion is marked. When the AI calls the offense, “When the AI calls: ask me…” decides whether it still asks you on 4th downs and tries.',
       'Timeout: each team has three a half (one each in overtime). Use one to stop the clock late in a half, or to think on a call: the Timeout button on the play-call sheet freezes both clocks where they stand.',
-      'The clocks: with Clock while I choose set to Real time (the default), the game clock and the play clock (40 seconds, or 25 after a stoppage) run in real seconds while you choose, so a slow call costs time, and if the play clock runs out your coordinator’s call is snapped. Stopped while I choose freezes them instead. Settings has the same choice, and Delay of game, which makes a run-out play clock a 5-yard penalty.',
+      'The clocks: with Clock while I choose set to Real time (the default), the game clock and the play clock (40 seconds, or 25 after a stoppage) run in real seconds while you choose, so a slow call costs time, and if the play clock runs out your coordinator’s call is snapped. Stopped freezes them instead. Settings has the same choice, and Delay of game, which makes a run-out play clock a 5-yard penalty.',
     ],
   },
   {

@@ -337,13 +337,13 @@ class LiveGame:
                 if value not in CALLERS:
                     raise LiveError(f"{role} is called by ai or user, not {value!r}")
             self.callers = {"offense": message["offense"], "defense": message["defense"]}
-            return self._decision_list()
+            return self._decision_list(clear=True)
         if kind == "ask":
             for flag in ("fourth", "try"):
                 if not isinstance(message.get(flag), bool):
                     raise LiveError(f"ask needs {flag} as true or false")
             self.ask = {"fourth": message["fourth"], "try": message["try"]}
-            return self._decision_list()
+            return self._decision_list(clear=True)
         if kind == "call":
             return self._call(message)
         if kind == "choice":
@@ -357,8 +357,13 @@ class LiveGame:
                      **self.game.plan_of(SIDES.index(self.user_side))}, *self._decision_list()]
         raise LiveError(f"unknown message type {kind!r}")
 
-    def _decision_list(self) -> list[dict[str, Any]]:
+    def _decision_list(self, clear: bool = False) -> list[dict[str, Any]]:
+        """The decision owed for the coming snap. With ``clear`` (the callers or the "ask me"
+        just changed), an empty one (``need: []``) when nothing is owed now, so the viewer drops
+        the sheet it was showing (a kickoff choice the user no longer makes)."""
         d = self._decision()
+        if d is None and clear and not self.game.done and self.user_side is not None:
+            return [{"type": "decision", "need": []}]
         return [d] if d is not None else []
 
     def _apply(self, command: dict[str, Any]) -> None:

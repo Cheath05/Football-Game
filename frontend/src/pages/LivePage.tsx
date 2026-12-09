@@ -189,7 +189,7 @@ export default function LivePage() {
               )
             })}
           </div>
-          <Segmented label="Clock while I choose" options={[{ value: 'realtime', label: 'Real time' }, { value: 'stopped', label: 'Stopped while I choose' }]} value={prefs.clock} onChange={(clock) => setPrefs({ clock })} />
+          <Segmented label="Clock while I choose" options={[{ value: 'realtime', label: 'Real time' }, { value: 'stopped', label: 'Stopped' }]} value={prefs.clock} onChange={(clock) => setPrefs({ clock })} />
           <details className="cc-live-ask">
             <summary>When the AI calls: ask me…</summary>
             <div className="cc-live-callers-body">

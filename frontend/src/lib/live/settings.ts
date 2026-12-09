@@ -11,7 +11,7 @@ export interface LivePrefs {
   calls: CallChoice | null // null: the game's own default (an exhibition: offense; a career game: the AI)
   askFourth: boolean
   askTry: boolean
-  clock: ClockChoice // "Real time" or "Stopped while I choose"
+  clock: ClockChoice // "Real time" or "Stopped"
   mode: 'full' | 'highlights'
   delayOfGame: boolean // letting the play clock run out costs 5 yards (else the OC's call is snapped)
   view: ViewChoice | null // null: Field view on a phone, Detailed on a computer

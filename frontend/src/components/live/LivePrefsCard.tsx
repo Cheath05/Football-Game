@@ -29,7 +29,7 @@ export default function LivePrefsCard() {
           value={prefs.calls ?? 'auto'}
           onChange={(v) => setPrefs({ calls: v === 'auto' ? null : (v as CallChoice) })}
         />
-        <Segmented label="Clock while I choose" grow options={[{ value: 'realtime', label: 'Real time' }, { value: 'stopped', label: 'Stopped while I choose' }]} value={prefs.clock} onChange={(clock) => setPrefs({ clock })} />
+        <Segmented label="Clock while I choose" grow options={[{ value: 'realtime', label: 'Real time' }, { value: 'stopped', label: 'Stopped' }]} value={prefs.clock} onChange={(clock) => setPrefs({ clock })} />
         <Toggle
           label="Delay of game"
           description="When the play clock runs out on your call, take a 5-yard penalty (off: the OC’s call is snapped)."
