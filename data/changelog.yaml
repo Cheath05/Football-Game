@@ -30,7 +30,7 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
-- version: "1.5"
+- version: "1.6"
   date: "2026-12-09"
   title: Players you can see, and kicks that look like kicks
   changes:
