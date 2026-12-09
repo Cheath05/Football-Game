@@ -497,6 +497,8 @@ export interface AdvanceOut {
   weeks_played: number[]
   user_games: GameLine[]
   headlines: string[] // newest last
+  game_day?: GameLine | null // stopped on the user's game day: his game, still to play
+  season_over?: number | null // a season that ended on the way: GET /api/season-summary
 }
 
 export interface NewsItem {
@@ -1480,4 +1482,15 @@ export interface CfpProjectionOut {
   week: number | null // the committee ranking it comes from
   cfp: CfpOut | null // null before the committee's first ranking
   champions: ConferenceChampion[] // the FBS conferences' leaders today
+}
+
+/** GET /api/season-summary: a season in brief, the pop-up when it ends. */
+export interface SeasonSummaryOut {
+  season: number
+  over: boolean
+  team: RankedTeam
+  lines: string[] // the user's season in two or three lines
+  conference: { name: string; summary: string; champion: TeamBrief | null; place: number | null; top: StandingsRow[]; news: { date: string; kind: string; headline: string }[] }
+  national: { summary: string; champion: TeamBrief | null; cfp: { seed: number; team: RankedTeam }[] | null; final: GameLine | null; top10: RankedTeam[] }
+  champions: { summary: string; teams: { conference: string; team: TeamBrief }[] }
 }

@@ -48,3 +48,6 @@ pages in a web view. Modelled on the user's soccer sim, footsim.
   Targets are real FBS per-team-game rates (`docs/PLAN.md`).
 - **Never touch the user's saves** (`saves/`). Tests and browser checks use temporary folders.
 - **EA data never enters git.** The importer code is committed; what it fetches is not.
+- **The update log and the guide:** every user-visible commit adds an entry to `data/changelog.yaml` in the same
+  commit, with the version it ships in (its header says how to work that out), and a change that adds or alters
+  something a player can do updates the How to play guide (`frontend/src/lib/help.ts`).

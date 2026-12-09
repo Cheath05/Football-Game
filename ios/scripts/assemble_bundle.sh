@@ -4,7 +4,7 @@
 # the game's own paths hold (the `app` folder is the repo root):
 #   backend/src/cfbcoach  the game (without the calibration tools, the CLI and the importers
 #                         that only build worlds), with bytecode
-#   data/config
+#   data/config, data/changelog.yaml (the update log under the version tag)
 #   data/worlds/base-2026.sqlite  one file, checkpointed, no WAL (only if the world is built)
 #   frontend/dist         the pages, built now
 #   build.json            the version and commit (there's no git on a phone)
@@ -28,6 +28,7 @@ rsync -a --exclude '__pycache__' --exclude 'calibration/' --exclude 'cli.py' \
     "$ROOT/backend/src/cfbcoach" "$OUT/backend/src/"
 
 rsync -a "$ROOT/data/config" "$OUT/data/"
+cp "$ROOT/data/changelog.yaml" "$OUT/data/"
 
 if [ -f "$ROOT/data/worlds/$WORLD" ]; then
     # One self-contained file: VACUUM INTO checkpoints and leaves no -wal or -shm behind.

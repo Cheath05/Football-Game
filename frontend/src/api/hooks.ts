@@ -4,6 +4,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { ApiError, api } from './client'
 import type {
   AdvanceOut,
+  Changelog,
   AwardsOut,
   DraftOut,
   HallOut,
@@ -58,6 +59,7 @@ import type {
   RecruitPlan,
   RecruitingOut,
   RevenueShareOut,
+  CfpProjectionOut,
 } from './types'
 
 // Refetched on focus once stale, so a page left open across an update notices the new server.
@@ -393,6 +395,7 @@ export type RecruitMove =
   | { move: 'visit'; recruit_id: number; kind: 'official' | 'unofficial'; game_id?: number }
   | { move: 'scout'; recruit_id: number }
   | { move: 'assistant'; auto: boolean }
+  | { move: 'top' } // contact top targets: the week's hours on the board's best chances
 
 function recruitMove(m: RecruitMove): Promise<unknown> {
   switch (m.move) {
@@ -410,6 +413,8 @@ function recruitMove(m: RecruitMove): Promise<unknown> {
       return api.post('/recruiting/scout', { recruit_id: m.recruit_id })
     case 'assistant':
       return api.put('/recruiting/assistant', { auto: m.auto })
+    case 'top':
+      return api.post('/recruiting/plan/top')
   }
 }
 
@@ -545,3 +550,11 @@ export const useRecords = (scope: 'fbs' | 'program', team?: string) =>
 
 export const useHallOfFame = () =>
   useQuery({ queryKey: ['hall-of-fame'], queryFn: () => api.get<HallOut>('/hall-of-fame'), ...CAREER, enabled: useCareerLoaded() })
+
+// The update log under the version tag (GET /api/changelog): fetched when its window first opens.
+export const useChangelog = (enabled: boolean) =>
+  useQuery({ queryKey: ['changelog'], queryFn: () => api.get<Changelog>('/changelog'), enabled, staleTime: 10 * 60_000, retry: 1 })
+
+// The playoff if the season ended today, under Rankings → CFP.
+export const useCfpProjection = (enabled = true) =>
+  useQuery({ queryKey: ['cfp-projection'], queryFn: () => api.get<CfpProjectionOut>('/cfp-projection'), ...CAREER, enabled: useCareerLoaded() && enabled })

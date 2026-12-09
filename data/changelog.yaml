@@ -1,0 +1,107 @@
+# Adapted from footsim data/changelog.yaml @124b08b (its header; the entries are CFB Coach's own)
+# What's new: the update log the game shows when you click the version tag (at the foot of the
+# start page and of the menu, and in the phone's More sheet). GET /api/changelog serves this file.
+#
+# Newest first. Each entry has:
+#   version  MAJOR.MINOR as a quoted string: the version the change ships in (see below)
+#   date     the commit's date, as a quoted "YYYY-MM-DD"
+#   title    a short headline
+#   changes  plain-language bullets: what a player can now do, or what changed or was fixed.
+#            Write for the person playing, not for a developer: "Recruiting: the assistant can
+#            run your board for you", not "recruit_interest table".
+#
+# EVERY USER-VISIBLE COMMIT ADDS AN ENTRY, in the same commit as the change, with the version
+# that commit ships in. The version is MAJOR.MINOR (backend/src/cfbcoach/core/build_info.py):
+# MAJOR is the latest v<major>.0 tag, and MINOR counts the commits since that tag, so the tagged
+# commit itself is "1.0" and the next one "1.1". The commit you are about to make ships in the
+# number that
+#     git describe --tags --match 'v[0-9]*' --long
+# shows for HEAD, plus one: if it says v1.0-11-gabc1234, the next commit is "1.12". Before the
+# first tag the version was "0." and the total number of commits (git rev-list --count HEAD,
+# plus one for the commit being made). After a new v2.0 tag, MINOR starts again from 0.
+#
+# Commits with nothing for a player to notice (plans, tests, tooling) use up a version number but
+# get no entry; the game says so at the top of the list. Work that is built but switched off gets
+# a single bullet that says it isn't playable yet.
+#
+# The How to play guide lives in frontend/src/lib/help.ts: update it when a change adds or alters
+# something a player can do.
+#
+# backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
+# and newest first.
+
+- version: "1.0"
+  date: "2026-12-09"
+  title: "CFB Coach 1.0: the full game"
+  changes:
+    - "Tap or click the version tag (at the foot of the start page and of the menu, or in the phone's More sheet) for this update log, with what each update brought to the game, and a How to play guide you can search."
+
+- version: "0.12"
+  date: "2026-12-08"
+  title: "Live games: the clocks run"
+  changes:
+    - "The scorebug shows the play clock as well as the game clock, and both tick down between snaps."
+    - "When you call the plays, the clocks run in real time while you choose, so taking too long costs time; or they stop while you choose. Pick which in Settings, under Watching games."
+    - "The play-call sheet has a Timeout button that freezes both clocks where they stand."
+    - "Settings can make a play clock that runs out a 5-yard delay-of-game penalty; otherwise your coordinator's call is snapped."
+
+- version: "0.11"
+  date: "2026-12-08"
+  title: Smarter quarterbacks and surer tackling
+  changes:
+    - "The quarterback now takes an open check-down that moves the chains instead of forcing a tight throw. Smarter quarterbacks do it more reliably, and under pressure he looks for an open outlet."
+    - "Broken tackles are about half as common, and runners rarely break several in a row. Long runs come from finding a crease."
+    - "On long kick and punt returns, the kicker or punter, the last man back, often makes the tackle."
+    - "Game stats stay calibrated to real college football."
+
+- version: "0.10"
+  date: "2026-12-08"
+  title: Call plays from picture cards
+  changes:
+    - "Calling a play in a live game now shows picture cards drawn from your playbook. Simple mode sorts them by what you want to do (Run inside, Short pass, Deep shot, Stop the run, Blitz…); All shows every play by formation, with your coordinator's top three first."
+    - "Tap a card for a bigger picture, what the play is and what it's good against, then Call it. 4th downs, tries and kickoffs have their own cards, with the coordinator's suggestion marked."
+    - "The start page's roadmap is gone: every part of the game is built."
+
+- version: "0.8"
+  date: "2026-12-08"
+  title: Recruiting, the transfer portal, money and your coaching career
+  changes:
+    - "Recruiting: about 3,000 high-school prospects a year. Put them on your board, scout them, call, text and visit, make offers and host official visits at your home games, then sign your class on the early signing day and National Signing Day. A recruiting assistant can run the board for you."
+    - "The transfer portal in January: see which of your players might leave and make retention offers, then bid for other schools' transfers with revenue share, NIL money and a promised role."
+    - "Finances: the revenue-share cap and how you split it, the NIL collective, the athletic director's budget, every dollar in and out, and five facilities to upgrade."
+    - "Your coaching career: reputation, a contract, the hot seat, job offers from other schools and the chance of being fired, all on the new Coach page."
+    - "History: the Heisman and 15 more national awards, All-America and all-conference teams, a seven-round NFL Draft, records and the Hall of Fame."
+    - "All 16 playbooks. Live games gain proper kick returns, goalposts, a spinning college ball and big moments for sacks, big hits and broken tackles."
+
+- version: "0.7"
+  date: "2026-12-05"
+  title: Watch your games live, and run your program
+  changes:
+    - "Watch a game live: the field from above with all 22 players, in Full, Highlights or Scores mode at up to 8× speed. Call the plays on offense or defense, decide 4th downs and tries, take timeouts, and watch any of your games again afterwards."
+    - "Run your team: set the depth chart, pick your playbooks and nine game-plan sliders (with how well your roster fits each scheme), hire and fire your staff, and choose a practice focus each week."
+    - "Players have morale and the team has chemistry, and coaches change jobs in a coaching carousel after each season."
+    - "The Postseason page draws the playoff bracket and lists the bowls; History keeps your finished seasons and every champion."
+
+- version: "0.6"
+  date: "2026-12-03"
+  title: "Start a career: games and seasons"
+  changes:
+    - "Start a career: Classic takes over any FBS school, Coach career starts you at one of a few small programs. Continue plays a week at a time, or sim to your next game or further."
+    - "Every game is played snap by snap with the full college rules (the clock, timeouts, overtime with its two-point tries), and the numbers land close to real FBS averages."
+    - "Home, Schedule, Scoreboard, Standings and Rankings (the AP, the Coaches and the playoff committee's), with the week's news."
+    - "Exhibition: pick any two teams and play them on the spot, with the box score, the drives and every play."
+    - "Seasons carry on past the regular season: conference title games, the bowls, the College Football Playoff (12 teams in 2026, 24 from 2027) and the FCS playoff, and then the next season."
+
+- version: "0.4"
+  date: "2026-12-02"
+  title: "The world: every FBS team and its real roster"
+  changes:
+    - "All 138 FBS teams in their 2026 conferences, with their rosters from EA SPORTS College Football 27's launch ratings (about 12,000 players), plus 128 FCS schools."
+    - "Browse teams from the start page: each school in its colors, with its team ratings and its roster by position. Open any player for his eligibility and every rating."
+
+- version: "0.2"
+  date: "2026-12-01"
+  title: The first build
+  changes:
+    - "The start page: three career slots, the world your careers start from, and a roadmap of what was coming."
+    - "CFB Coach runs as an app on the iPhone, with a phone layout: a tab bar along the bottom and a More sheet for the rest."

@@ -77,3 +77,16 @@ New: `src/nav.ts`, `src/api/types.ts`, `src/lib/career.ts`, `src/pages/ComingSoo
 No new code was copied from footsim. The walk-on generator copies a real player's ratings at the same
 position near the wanted overall and then shifts them. That idea is footsim's (`world/college/roster.py`,
 `Templates`); the code is new, and the docstring says where the idea came from.
+
+## The update log and the How to play guide (v1.0)
+
+| footsim | CFB Coach | Notes |
+|---|---|---|
+| backend/src/footsim/api/changelog.py | backend/src/cfbcoach/api/changelog.py | also sends the commit, its date, the branch and `dirty`, for the build details |
+| backend/tests/unit/test_changelog.py | backend/tests/unit/test_changelog.py | no accounts; the history starts at 0.2 |
+| data/changelog.yaml | data/changelog.yaml | the header only; the entries are CFB Coach's own |
+| frontend/src/components/WhatsNew.tsx | frontend/src/components/WhatsNew.tsx | tabs What's new and How to play; the build details and "Copy for a bug report" moved in from the version tag |
+| frontend/src/components/VersionTag.tsx | frontend/src/components/VersionTag.tsx | (already adapted in M0) now opens the window, loaded on first click |
+| frontend/src/lib/help.ts | frontend/src/lib/help.ts | the shape and the search; the guide is CFB Coach's own |
+
+New: `frontend/e2e/whatsnew.mjs`.

@@ -15,6 +15,7 @@ from starlette.convertors import Convertor, register_url_convertor
 
 from cfbcoach import __version__
 from cfbcoach.api.career import router as career_router
+from cfbcoach.api.changelog import router as changelog_router
 from cfbcoach.api.coach import router as coach_router
 from cfbcoach.api.exhibition import router as exhibition_router
 from cfbcoach.api.history_routes import router as history_router
@@ -104,6 +105,7 @@ def create_app(session: CareerSession | None = None,
     app.include_router(live_router)
     app.include_router(recruiting_router)  # M7
     app.include_router(history_router)  # M9: awards, the draft, records, the Hall of Fame
+    app.include_router(changelog_router)  # the update log under the version tag
 
     if frontend is not None and (frontend / "index.html").exists():
         if (frontend / "assets").is_dir():  # a missing asset is a 404, never the page
