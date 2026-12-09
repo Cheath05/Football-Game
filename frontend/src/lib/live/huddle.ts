@@ -27,8 +27,8 @@ export function toFrame(positions: ArrayLike<number>, flip: boolean): Float64Arr
   return out
 }
 
-/** The two huddles around the ball at (bx, los): the offense in a ring seven yards behind it
- * (the quarterback at its front), the defense in a looser ring five yards beyond it. */
+/** The two huddles around the ball at (bx, los): the offense in a ring 8.5 yards behind it (the
+ * quarterback at its front), the defense in one 6.5 yards beyond it. */
 export function huddleSpots(bx: number, los: number): Float64Array {
   const out = new Float64Array(44)
   const ring = (first: number, cx: number, cy: number, r: number, start: number) => {
@@ -38,8 +38,9 @@ export function huddleSpots(bx: number, los: number): Float64Array {
       out[2 * (first + k) + 1] = cy + Math.sin(a) * r
     }
   }
-  ring(0, bx, Math.max(-8, los - 7.5), 2.1, Math.PI / 2) // QB (index 0) on the side nearest the ball
-  ring(11, bx, Math.min(108, los + 5.5), 2.8, -Math.PI / 2)
+  // rings wide enough that eleven players stand shoulder to shoulder without covering each other
+  ring(0, bx, Math.max(-6, los - 8.5), 3.4, Math.PI / 2) // QB (index 0) on the side nearest the ball
+  ring(11, bx, Math.min(106, los + 6.5), 3.4, -Math.PI / 2)
   return out
 }
 
@@ -71,4 +72,68 @@ export function breakTime(from: ArrayLike<number>, to: ArrayLike<number>): numbe
   let far = 0
   for (let i = 0; i < 22; i++) far = Math.max(far, Math.hypot(to[2 * i] - from[2 * i], to[2 * i + 1] - from[2 * i + 1]))
   return far / BREAK + SETTLE
+}
+
+/** The longest anyone has to go from ``from`` to ``to``. */
+export function farthest(from: ArrayLike<number>, to: ArrayLike<number>): number {
+  let far = 0
+  for (let i = 0; i < 22; i++) far = Math.max(far, Math.hypot(to[2 * i] - from[2 * i], to[2 * i + 1] - from[2 * i + 1]))
+  return far
+}
+
+export const BREAK_MOST = 24 // yards: farther than this from the formation, they're simply in it at the set
+const SET_MOST = 3.5 // seconds: the longest a set (breaking the huddle) takes
+
+/** How the huddle breaks into the formation: how long the set takes, and how fast they go (at least
+ * BREAK, so the snap isn't kept waiting; never more than a sprint). Null: too far to show. */
+export function breakPlan(from: ArrayLike<number>, to: ArrayLike<number>, least: number): { length: number; speed: number } | null {
+  const far = farthest(from, to)
+  if (far > BREAK_MOST) return null
+  const length = Math.min(SET_MOST, Math.max(least, far / BREAK + SETTLE))
+  return { length, speed: Math.max(BREAK, far / Math.max(0.1, length - SETTLE)) }
+}
+
+/** Both teams between snaps: from where they were at the whistle (seen from the next snap's
+ * offense) jogging to their huddles around the spot of the ball. */
+export class Huddles {
+  private from: Float64Array | null = null
+  private target: Float64Array | null = null
+  private out = new Float64Array(44)
+  private t = 0
+  jerseys: (number | null)[] = []
+  ballX = 26.65
+
+  /** The whistle: ``positions`` (null: nobody was seen, so they're already in their huddles) in the
+   * last snap's frame, ``flip`` when the ball changed hands, the ball where it ended. No huddle: they
+   * stay where they are and line up from there. */
+  whistle(positions: ArrayLike<number> | null, jerseys: (number | null)[], flip: boolean, ballX: number, los: number, noHuddle: boolean) {
+    this.ballX = spotX(flip ? FIELD_WIDTH - ballX : ballX)
+    const spots = huddleSpots(this.ballX, los)
+    const from = positions ? toFrame(positions, flip) : spots
+    this.from = from
+    this.target = noHuddle && positions ? from : spots
+    this.jerseys = flip ? jerseys.map((_, i) => jerseys[(i + 11) % 22]) : jerseys
+    this.t = 0
+  }
+
+  clear() {
+    this.from = null
+    this.target = null
+  }
+
+  get active(): boolean {
+    return this.from !== null
+  }
+
+  advance(dt: number) {
+    this.t += dt
+  }
+
+  /** Where everyone is now (``still``: no motion, so they're simply in their huddles). */
+  now(still: boolean): Float64Array | null {
+    if (!this.from || !this.target) return null
+    if (still) return this.target
+    moveToward(this.from, this.target, this.t, JOG, this.out)
+    return this.out
+  }
 }

@@ -17,6 +17,7 @@ import type {
 import { camera, drawBall, drawBurst, drawField, drawPlayers, drawPop, type BallLook, type Camera } from './draw'
 import { type ClockBase, gameAfter, parseClock, playAfter } from './clock'
 import { burstAway, flight, impacts, poses, slowFactor, type AnimEvent, type Impact } from './fx'
+import { breakPlan, Huddles, moveToward } from './huddle'
 import { getPrefs } from './settings'
 
 // The live game's director (docs/LIVE.md, "Viewer"): it takes the server's messages, queues the
@@ -141,6 +142,13 @@ export class LiveDirector {
   private frozen: { game: number | null; play: number | null } | null = null
   private setFrom: { game: number | null; play: number } | null = null
   private respot = false
+  // Between snaps (docs/LIVE.md, "Field view"): the huddles, then the break to the formation.
+  private huddles = new Huddles()
+  private breakFrom: Float64Array | null = null
+  private breakSpeed = 0
+  private breakOut = new Float64Array(44)
+  private held = false // the pre-game sheet is up: no kickoff yet
+  private inset = { bottom: 0, right: 0 } // the part of the canvas a panel covers (CSS px)
   private readonly send: (message: LiveClientMessage) => void
 
   constructor(send: (message: LiveClientMessage) => void) {
@@ -271,6 +279,17 @@ export class LiveDirector {
     this.publish({ paused })
   }
 
+  /** Hold the kickoff (the pre-game sheet is up), or let the game start. */
+  setHeld(held: boolean) {
+    this.held = held
+  }
+
+  /** The part of the field a panel covers (Field view's call panel): the camera keeps the ball in
+   * the rest. */
+  setInset(inset: { bottom: number; right: number }) {
+    this.inset = { bottom: Math.max(0, inset.bottom), right: Math.max(0, inset.right) }
+  }
+
   setSpeed(speed: number) {
     this.publish({ speed })
   }
@@ -369,8 +388,19 @@ export class LiveDirector {
   }
 
   private enterHuddle() {
+    const shown = this.view.shown
+    const ended = this.current
+    // after the whistle, both teams head for their huddles (from where the picture left them)
+    if (ended?.anim && shown) {
+      const anim = ended.anim
+      const pose = interpolate(anim, playLength(anim))
+      const jerseys = anim.ids.map((id) => this.view.roster[String(id)]?.jersey ?? null)
+      this.huddles.whistle(pose.positions, jerseys, ended.play.offense !== shown.offense, pose.ball[0], shown.yardline, this.tempo === 'no_huddle')
+    } else if (shown && (this.respot || !this.huddles.active)) {
+      this.huddles.whistle(null, [], false, 26.65, shown.yardline, false)
+    }
     // a snap went by unseen: the ball's spotted again (a state alone, a timeout's, keeps the clocks)
-    if (this.respot && this.view.shown) this.spot(this.view.shown)
+    if (this.respot && shown) this.spot(shown)
     this.respot = false
     this.current = null
     this.phaseTime = 0
@@ -387,6 +417,7 @@ export class LiveDirector {
       return
     }
     if (phase === 'huddle' || phase === 'waiting') {
+      this.huddles.advance(dt * speed) // they keep jogging to the huddle while the next snap comes
       if (this.queue.length) return this.startNext()
       if (this.endMessage) return this.end()
       if (phase === 'waiting') {
@@ -400,7 +431,7 @@ export class LiveDirector {
         if (this.view.decision !== this.pendingDecision) this.publish({ decision: this.pendingDecision })
         return
       }
-      if (this.phaseTime >= this.phaseLength && this.view.connection === 'open') {
+      if (this.phaseTime >= this.phaseLength && this.view.connection === 'open' && !this.held) {
         this.pendingDecision = null
         this.answered = false
         this.awaiting = true
@@ -445,7 +476,7 @@ export class LiveDirector {
     const phase = this.view.phase
     const base = this.clockBase
     const d = this.pendingDecision
-    if (!base) return
+    if (!base || this.held) return
     if (phase === 'huddle' || phase === 'waiting') {
       const owed = d !== null && !this.answered
       const wantReal = owed && !this.frozen && getPrefs().clock === 'realtime' && d.play_clock != null && (d.need.includes('offense') || d.need.includes('defense'))
@@ -560,7 +591,14 @@ export class LiveDirector {
       this.current = item
       this.camY = item.anim.pre[1] ?? item.play.yardline
       this.setFrom = null
-      this.enter('set', SET)
+      // the huddle breaks and they run to the formation (too far, or less motion: they're in it)
+      const still = reducedMotion()
+      const huddle = this.huddles.now(still)
+      const plan = huddle && !still ? breakPlan(huddle, item.anim.pre, SET) : null
+      this.breakFrom = plan && huddle ? Float64Array.from(huddle) : null
+      this.breakSpeed = plan?.speed ?? 0
+      this.huddles.clear()
+      this.enter('set', plan ? plan.length : SET)
       return
     }
     // Skipped snaps only: the rest of this `next` is still on its way.
@@ -627,12 +665,17 @@ export class LiveDirector {
       if (phase !== 'set' && t > 0.05) prev = interpolate(item.anim, t - 0.1, prevScratch)
       const pose = phase === 'set' ? setPose(item.anim) : interpolate(item.anim, t)
       positions = pose.positions
+      if (phase === 'set' && this.breakFrom) {
+        moveToward(this.breakFrom, item.anim.pre, this.phaseTime, this.breakSpeed, this.breakOut)
+        positions = this.breakOut
+      }
       ball = pose.ball
       carrier = pose.carrier
     } else if (shown) {
       los = shown.yardline
       if (shown.down !== null && shown.distance !== null) firstDown = shown.yardline + shown.distance
-      ball = [26.65, shown.yardline, 0]
+      ball = [this.huddles.active ? this.huddles.ballX : 26.65, shown.yardline, 0]
+      positions = this.huddles.now(reducedMotion())
     }
     // The camera follows the ball, easing so it never jerks.
     if (ball) this.camY += (ball[1] - this.camY) * 0.12
@@ -645,7 +688,8 @@ export class LiveDirector {
         if (age < SHAKE) shake = Math.max(shake, e.impact.shake * e.size * (1 - age / SHAKE))
       }
     }
-    const cam: Camera = camera(width, height, this.camY + (shake ? Math.sin(this.clock * 71) * shake : 0))
+    // a panel over the field (Field view): the ball stays in the part it leaves
+    const cam: Camera = camera(width, height, this.camY + (shake ? Math.sin(this.clock * 71) * shake : 0), this.inset)
     if (shake) ctx.translate(Math.cos(this.clock * 53) * shake * cam.scale * 0.6, 0)
     drawField(ctx, cam, {
       offense: [offense.color_primary, offense.color_secondary],
@@ -659,6 +703,8 @@ export class LiveDirector {
       const jerseys = item.anim.ids.map((id) => this.view.roster[String(id)]?.jersey ?? null)
       const extras = { poses: poses(item.anim, t), burst: still ? 0 : burstAway(item.anim, t), prev: prev?.positions ?? null }
       drawPlayers(ctx, cam, positions, { offense: [offense.color_primary, offense.color_secondary], defense: [defense.color_primary, defense.color_secondary], jerseys }, carrier, extras)
+    } else if (positions) {
+      drawPlayers(ctx, cam, positions, { offense: [offense.color_primary, offense.color_secondary], defense: [defense.color_primary, defense.color_secondary], jerseys: this.huddles.jerseys }, -1)
     }
     if (ball) drawBall(ctx, cam, ball[0], ball[1], ball[2], ballLook(item?.anim ?? null, t, ball, prev, cam))
     for (const e of this.effects) {

@@ -18,14 +18,19 @@ export interface Camera {
 }
 
 /** The camera for a canvas of ``width``×``height`` CSS pixels, centred on field y ``center``. */
-export function camera(width: number, height: number, center: number): Camera {
+export function camera(width: number, height: number, center: number, inset: { bottom: number; right: number } = { bottom: 0, right: 0 }): Camera {
   const vertical = width <= height * 1.15
   const scale = vertical ? width / (FIELD_WIDTH + 2 * MARGIN) : height / (FIELD_WIDTH + 2 * MARGIN)
-  const half = (vertical ? height : width) / scale / 2
+  // A panel over the field (Field view's call) hides its bottom (upright) or right (sideways)
+  // edge: ``center`` goes in the middle of what's left showing.
+  const hidden = Math.max(0, vertical ? inset.bottom : inset.right) / scale
+  const half = ((vertical ? height : width) / scale - hidden) / 2
   // Keep the view on the field (its end lines at -10 and 110, with a little room).
   const lo = -12 + half
   const hi = 112 - half
-  return { vertical, center: lo > hi ? 50 : Math.min(hi, Math.max(lo, center)), scale, width, height }
+  const middle = lo > hi ? 50 : Math.min(hi, Math.max(lo, center))
+  // the hidden edge is the low end of the field upright, the high end sideways
+  return { vertical, center: middle + (vertical ? -hidden / 2 : hidden / 2), scale, width, height }
 }
 
 /** A field point on the screen. */

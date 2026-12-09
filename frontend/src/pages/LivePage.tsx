@@ -1,21 +1,24 @@
 import { Alert, Button, Loader, Stack, Text } from '@mantine/core'
 import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams } from '@tanstack/react-router'
-import { useCallback, useState } from 'react'
+import { useMediaQuery } from '@mantine/hooks'
+import { useCallback, useEffect, useState } from 'react'
 
 import { useCareer, usePlaybooks } from '../api/hooks'
 import type { LiveMode, Side } from '../api/types'
 import GameReportView from '../components/game/GameReportView'
 import FieldCanvas from '../components/live/FieldCanvas'
+import FieldView from '../components/live/FieldView'
 import LiveTabs from '../components/live/LiveTabs'
 import PlayCallSheet from '../components/live/PlayCallSheet'
+import PregameSheet, { type PregameChoice } from '../components/live/PregameSheet'
 import Scorebug from '../components/live/Scorebug'
 import Segmented from '../components/Segmented'
 import Toggle from '../components/Toggle'
 import { careerTeam } from '../lib/career'
 import type { ResultTab } from '../lib/exhibition'
 import { SPEEDS } from '../lib/live/director'
-import { setPrefs, useLivePrefs } from '../lib/live/settings'
+import { callersOf, callsOf, setPrefs, useLivePrefs } from '../lib/live/settings'
 import { useLiveGame } from '../lib/live/useLiveGame'
 import { usePageHeader } from '../lib/pageHeader'
 
@@ -28,7 +31,11 @@ const MODES: { value: LiveMode; label: string }[] = [
 // A game watched live (docs/LIVE.md, "Viewer"): the scorebug, the field (drawn by the director, a
 // frame at a time), the controls (pause, speed, mode, a timeout, finish), the call sheet when the user
 // owes a call, and the box score, play log and drives so far. When it's over, the final report;
-// a career game then goes on with Continue.
+// a career game then goes on with Continue. Field view (the default on a phone) is the field alone,
+// filling the screen; the user's own game starts with the pre-game sheet.
+
+const COMPACT = '(max-width: 47.99em), (max-height: 31em)' // a phone, either way up
+const pregameKey = (id: string) => `cfbcoach.live.pregame.${id}`
 export default function LivePage() {
   const { id } = useParams({ from: '/live/$id' })
   const { view, director } = useLiveGame(id)
@@ -42,6 +49,29 @@ export default function LivePage() {
   const [tab, setTab] = useState<ResultTab>('box')
   const [side, setSide] = useState<Side>('away')
   const prefs = useLivePrefs()
+  const compact = !!useMediaQuery(COMPACT, false, { getInitialValueInEffect: false })
+  const field = (prefs.view ?? (compact ? 'field' : 'detailed')) === 'field'
+  // The pre-game sheet: the user's own game, before its first snap, once.
+  const [pregameDone, setPregameDone] = useState(() => {
+    try {
+      return globalThis.sessionStorage?.getItem(pregameKey(id)) === '1'
+    } catch {
+      return false
+    }
+  })
+  const pregame = !pregameDone && !!view.userSide && !!shown && shown.snap === 0 && !view.report
+  useEffect(() => director.setHeld(pregame), [director, pregame])
+  const kickOff = (choice: PregameChoice) => {
+    director.setCallers(callersOf(choice.calls))
+    director.setAsk({ fourth: choice.askFourth, try: choice.askTry })
+    if (choice.mode !== view.mode) director.setMode(choice.mode)
+    try {
+      globalThis.sessionStorage?.setItem(pregameKey(id), '1')
+    } catch {
+      // private browsing: asked again if the page reloads
+    }
+    setPregameDone(true)
+  }
   const playbookName = useCallback((kind: 'offense' | 'defense', key: string) => catalog.data?.[kind].find((p) => p.key === key)?.name ?? key, [catalog.data])
 
   if (view.error && !home) {
@@ -89,6 +119,16 @@ export default function LivePage() {
   }
 
   const user = view.userSide
+  const offenseBook = user ? (user === 'home' ? home : away).offense : null
+  const pregameSheet = <PregameSheet opened={pregame} gameCalls={callsOf(view.callers)} onStart={kickOff} />
+  if (field) {
+    return (
+      <>
+        <FieldView director={director} view={pregame ? { ...view, decision: null } : view} liveId={id} offenseBook={offenseBook} onDetailed={() => setPrefs({ view: 'detailed' })} onAnswer={(calls) => director.answer(calls)} />
+        {pregameSheet}
+      </>
+    )
+  }
   const timeoutsLeft = user ? shown.timeouts[user] : 0
   const between = view.phase === 'huddle' || view.phase === 'waiting'
   // a timeout is called before a down in regulation, once
@@ -121,6 +161,9 @@ export default function LivePage() {
             Timeout ({timeoutsLeft})
           </Button>
         )}
+        <Button size="md" variant="default" onClick={() => setPrefs({ view: 'field' })}>
+          Field view
+        </Button>
         <Button size="md" variant="light" color="red" loading={view.finishing} onClick={() => director.finish()}>
           Finish game
         </Button>
@@ -165,7 +208,8 @@ export default function LivePage() {
         plan={user ? view.plan : null}
         onPlan={(key, value) => director.setPlan(key, value)}
       />
-      <PlayCallSheet decision={view.decision} liveId={id} offenseBook={user ? (user === 'home' ? home : away).offense : null} onAnswer={(calls) => director.answer(calls)} clock={sheetClock} />
+      <PlayCallSheet decision={pregame ? null : view.decision} liveId={id} offenseBook={offenseBook} onAnswer={(calls) => director.answer(calls)} clock={sheetClock} />
+      {pregameSheet}
     </div>
   )
 }

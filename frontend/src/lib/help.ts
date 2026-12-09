@@ -82,10 +82,12 @@ export const HELP_TOPICS: HelpTopic[] = [
   {
     id: 'watching',
     title: 'Watching a game live',
-    summary: 'Watch or Sim, the modes, speed, finishing early, watching again.',
+    summary: 'Watch or Sim, before kickoff, Field view, the modes, speed, finishing early, watching again.',
     blocks: [
       'On Home, Watch opens your next game live; Sim plays it instantly. Watched or simmed, a game you leave to the AI ends exactly the same way: watching changes nothing unless you make calls yourself.',
       'The field is drawn from above, with every player as a dot in his team’s colors and his number. The scorebug shows the score, the quarter, the game clock, the down and distance and each side’s timeouts.',
+      'Before kickoff of your own game, a short sheet asks what you call (Offense, Defense, Both or Just watch), whether to ask you on 4th downs and tries, how the clock runs while you choose, and whether to watch every play or the highlights. It starts from Settings’ Watching games and remembers what you pick; you can change any of it during the game.',
+      'Field view (the default on a phone) is the field alone, filling the screen, with a small scorebug and a menu (pause, speed, mode, what you call, the clock, timeout, Detailed view, Finish game). Between plays both teams jog back to their huddles; when it’s your call, the play cards slide up over the lower field (along the side with the phone turned sideways, which gives the best view), and after your pick the huddle breaks and the ball is snapped. Detailed view adds the controls and the tabs; switch between them at any time.',
       [
         'Modes: Full shows every play; Highlights skips to the big ones (scores, turnovers, long plays, key stops) and always shows the last minutes of a close game; Scores shows only scoring plays.',
         'Speed: 1×, 2×, 4× or 8×, and Pause.',

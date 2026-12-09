@@ -39,10 +39,11 @@ const check = (ok, problem) => ok || errors.push(problem)
 for (const [size, options, phone] of [
   ['desktop', { viewport: { width: 1400, height: 900 } }, false],
   ['phone', { ...devices['iPhone 13'], viewport: { width: 375, height: 812 } }, true],
+  ['landscape', { ...devices['iPhone 13 landscape'], viewport: { width: 932, height: 430 } }, true],
 ]) {
   const browser = await chromium.launch()
   try {
-    await walk(size, await browser.newContext(options), phone)
+    await walk(size, await browser.newContext(options), phone, size === 'landscape')
   } catch (e) {
     errors.push(`${size}: ${e instanceof Error ? e.message : String(e)}`)
   }
@@ -51,7 +52,7 @@ for (const [size, options, phone] of [
 console.log(errors.length ? `ERRORS:\n${errors.join('\n')}` : `live viewer OK on a computer and a phone (${real ? 'the real server' : 'the stand-in server'}), no browser errors`)
 if (errors.length) process.exit(1)
 
-async function walk(size, context, phone) {
+async function walk(size, context, phone, landscape) {
   const page = await context.newPage()
   const where = (step) => `${size}, ${step}`
   page.on('pageerror', (e) => errors.push(`${size}: ${e.message}`))
@@ -170,8 +171,81 @@ async function walk(size, context, phone) {
   const body = (await started).postDataJSON()
   check(body?.user_side === 'home' && body?.exhibition?.home === 'georgia' && body?.exhibition?.away === 'montana-state', `${where('watch')}: POST /api/live sent ${JSON.stringify(body)}`)
 
+  // The pre-game sheet (the user's own game): what he calls (an exhibition: the offense), when to
+  // ask him, the clock, how much to watch; nothing is played until Kick off.
+  const pregame = page.getByRole('dialog', { name: 'Before kickoff' })
+  await pregame.waitFor({ timeout: 20_000 })
+  const calls0 = pregame.getByRole('radiogroup', { name: 'I call' })
+  check((await calls0.getByRole('radio', { name: 'Offense', exact: true }).getAttribute('aria-checked')) === 'true', `${where('pregame')}: the sheet doesn't start from the game's own callers (the offense)`)
+  check(await pregame.getByRole('radiogroup', { name: 'Clock while I choose' }).isVisible(), `${where('pregame')}: no clock choice`)
+  check(await pregame.getByRole('radiogroup', { name: 'Watch' }).isVisible(), `${where('pregame')}: no watch choice`)
+  await page.waitForTimeout(2500) // longer than a huddle: the kickoff waits for the sheet
+  check(!commands().some((c) => c.type === 'next'), `${where('pregame')}: the game started before Kick off`)
+  await at('pregame')
+  await shoot('pregame')
+  await pregame.getByRole('button', { name: 'Kick off' }).click()
+  await pregame.waitFor({ state: 'hidden' })
+
+  // Field view: the default on a phone (either way up). The field fills the screen under a small
+  // scorebug; the call slides up over it with the huddles showing (screenshotted), and after the
+  // pick the snap follows; then the menu switches to the Detailed view without losing anything.
+  const fieldView = page.locator('.cc-fv')
+  const menu = page.getByRole('button', { name: 'Game menu' })
+  const fieldCall = async (shot) => {
+    await fieldView.waitFor()
+    await menu.click()
+    await page.getByRole('group', { name: 'Game menu' }).getByRole('radiogroup', { name: 'Speed' }).getByRole('radio', { name: '4×' }).click()
+    await menu.click()
+    const until = Date.now() + 120_000
+    let called = false
+    while (!called && Date.now() < until) {
+      if ((await page.getByRole('dialog', { name: /^Your offense/ }).count()) > 0 && (await page.getByRole('dialog').getByRole('radio', { name: 'Simple' }).count()) > 0) {
+        await page.waitForTimeout(1500) // the huddles form
+        await shoot(`${shot}-huddle-picker`)
+        await at('field view call')
+        const box = await page.locator('.cc-fv-panel').boundingBox()
+        const viewport = page.viewportSize()
+        if (landscape) check(!!box && box.x > viewport.width * 0.4, `${where('field view')}: the landscape panel isn't along the side (${JSON.stringify(box)})`)
+        else check(!!box && box.y > viewport.height * 0.3, `${where('field view')}: the panel covers the top of the field (${JSON.stringify(box)})`)
+        const nexts = commands().filter((c) => c.type === 'next').length
+        called = await answer('offense', 'simple', 'Short pass', null)
+        if (!called) continue
+        await page.waitForFunction(() => !document.querySelector('.cc-fv-panel'), null, { timeout: 5000 }).catch(() => undefined)
+        const until2 = Date.now() + 10_000
+        while (commands().filter((c) => c.type === 'next').length === nexts && Date.now() < until2) await page.waitForTimeout(50)
+        await page.waitForTimeout(500)
+        await shoot(`${shot}-snap`)
+      } else if (await sheetOpen()) {
+        await page.getByRole('dialog').getByRole('button', { name: 'AI call', exact: true }).click().catch(() => undefined)
+      } else await page.waitForTimeout(100)
+    }
+    check(called && commands().some((c) => c.type === 'call' && c.offense), `${where('field view')}: no call was made in Field view`)
+  }
+  if (phone) {
+    check(await fieldView.isVisible(), `${where('field view')}: a phone doesn't start in Field view`)
+    // (the hint makes way for a call panel: the real game may open with the kickoff's)
+    if ((await page.locator('.cc-fv-panel').count()) === 0) check((await page.locator('.cc-fv-hint').count()) === (landscape ? 0 : 1), `${where('field view')}: the rotate hint ${landscape ? 'shows in landscape' : 'is missing in portrait'}`)
+    else check((await page.locator('.cc-fv-hint').count()) === 0, `${where('field view')}: the rotate hint shows over a call panel`)
+    await fieldCall('fieldview')
+    if (landscape) {
+      // Landscape: the field sideways, the call along the right; then finish from the menu.
+      await at('landscape')
+      await menu.click()
+      await page.getByRole('button', { name: 'Finish game' }).click()
+      await page.locator('.cc-scoreboard').waitFor({ timeout: 30_000 })
+      await at('landscape final')
+      console.log(`${size}: screenshots: ${shots.join(' ')}`)
+      await context.close()
+      return
+    }
+    await clear()
+    await menu.click()
+    await page.getByRole('button', { name: 'Detailed view' }).click()
+  }
+
   // The viewer: scorebug, field, controls; 8× in full mode.
   await page.locator('.cc-bug').waitFor()
+  if (!phone) check(!(await fieldView.isVisible()), `${where('viewer')}: a computer starts in Field view`)
   check(await page.locator('canvas.cc-live-canvas').isVisible(), `${where('viewer')}: no field`)
   await press(page.getByRole('radiogroup', { name: 'Speed' }).getByRole('radio', { name: '8×' }))
   await logged(2, 'watching')
@@ -183,6 +257,15 @@ async function walk(size, context, phone) {
     return data[3] > 0
   })
   check(painted, `${where('viewer')}: the field isn't drawn`)
+  // Switching views mid-game keeps everything: Field view and back, the log as it was.
+  const before0 = await log.count()
+  await press(page.getByRole('button', { name: 'Field view', exact: true }))
+  await fieldView.waitFor()
+  await clear()
+  await menu.click()
+  await page.getByRole('button', { name: 'Detailed view' }).click()
+  await page.locator('.cc-bug').waitFor()
+  check((await log.count()) >= before0, `${where('switch views')}: the log lost plays (${before0} → ${await log.count()})`)
 
   // Taking the offense's calls: the next Georgia snap asks, and a playbook call shows in the log.
   // An exhibition starts with the user calling the offense, the AI the defense: "You call" shows it.

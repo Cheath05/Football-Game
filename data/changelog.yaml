@@ -30,6 +30,14 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.2"
+  date: "2026-12-09"
+  title: "Live games: Field view"
+  changes:
+    - "On a phone the field fills the screen, with a small scorebug and a menu button for pause, speed, timeouts and settings. Turn the phone sideways for the best view; Detailed view (the box score, play log and drives) is one tap away."
+    - "Between plays the teams jog to their huddles, then break the huddle and line up. When it's your call, the play cards slide up over the field with the play clock running."
+    - "Before kickoff a short sheet sets what you call (offense, defense, both or just watch), the 4th-down and try prompts, the clock, and whether to watch every play or highlights."
+
 - version: "1.1"
   date: "2026-12-09"
   title: Finances and recruiting, explained

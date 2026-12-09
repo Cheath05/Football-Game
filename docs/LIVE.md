@@ -52,19 +52,68 @@ the career loop.
     pre: number[]          // 44 numbers: x0,y0 … x21,y21 at the snap (the formation)
     frames: number[][]     // each [t, bx, by, bh, carrier, x0, y0, … x21, y21]; t in seconds from the snap
                            // bh = ball height (yards), carrier = player index or -1 while the ball is in the air
-    events: { t: number; kind: string; text?: string; who?: number }[]  // snap, handoff, pitch, throw, catch, contact, tackle, td, whistle ...
+    events: AnimEvent[]    // snap, handoff, pitch, throw, catch, contact, tackle, td, whistle ...
+    down: [number, number, number][]  // [who, from, to]: on the ground (to is at most the last frame's t)
+    kick?: KickFlight      // kicks only
+  }
+  interface AnimEvent {
+    t: number; kind: string; text?: string; who?: number
+    on?: number            // hits: the player hit (the carrier, the quarterback)
+    dir?: [number, number] // hits: the hitter's unit heading into him (field x, y)
+    force?: number         // hits: 0–1, from the closing speed
+  }
+  interface KickFlight {
+    kind: "kickoff" | "onside" | "punt" | "fg" | "xp"
+    snap?: number; caught?: number  // the snap, and when the punter or holder has it
+    hold?: number          // fg/xp: the holder has it down on its point
+    drop?: number          // punt: he drops it toward his foot
+    plant: number          // the plant foot lands
+    contact: number        // the foot meets the ball (the "kick"/"punt" event)
+    land: number           // it comes down: caught, landed, or reached the end line (fg/xp)
+    blocked?: number       // blocked at this time (land is then the block)
+    from: [number, number, number]  // x, y, h at contact
+    to: [number, number, number]    // x, y, h at land
+    apex: [number, number]          // [t, h] of the top of the arc
+    gravity: number                 // yd/s²
   }
   ```
+
+  Between `contact` and `land` the ball's height is `h0 + (h1 − h0)·k + gravity/2·(t − contact)(land − t)`,
+  with `k = (t − contact)/(land − contact)`; it's the same as `bh` in the frames. On a fg/xp that clears
+  the end line it carries on past the posts afterward (in the frames only).
 
   `who` (0–21, an index into `ids`) names the player an event is about: `sack` (the rusher who got
   there), `broken_tackle` (the defender who missed; text "missed tackle"), `big_hit` (the tackler on a
   stop for no gain or a loss, a forced fumble, or a receiver hit as he catches it), `interception` (the
-  defender), `td` (the scorer). The viewer's game feel hangs off these events (Viewer, "Big moments").
+  defender), `td` (the scorer), `pressure` (the rusher who got home), `plant`, `drop` and `kick`/`punt`
+  (the kicker or punter), `hold` (the holder). The viewer's game feel hangs off these events (Viewer, "Big
+  moments").
+
+  **Hits** (`tackle`, `broken_tackle`, `sack`, `big_hit`, `qb_hit`) also carry `on`, `dir` and `force`.
+  `who` is the hitter. A tackled carrier, a sacked quarterback and a quarterback hit as he throws go to
+  the ground just after the hit. The tackler goes down with him for a moment. A man who missed a tackle
+  is on the ground briefly while the carrier runs on. A `tackle` with no `on` means the carrier went
+  down untouched. `down` lists every such interval, and a player doesn't move while he's down.
+- **Receivers never idle while the ball's live:**
+  - Off the route against zone, they settle into the window between zone defenders and shuffle there.
+  - Against man, they keep running and break back toward the quarterback.
+  - When he scrambles, they work back to him.
+  - After a catch by someone else, they block the nearest defender.
+  - On runs, they block downfield.
+  - The quarterback follows the play after a handoff or completion.
+- **Separation:** when the quarterback looks at a read, its receiver and the defender on him are drawn
+  as far apart as the engine's separation for that read.
 - **Kicks:** the return team falls back from the kick into its return (a kickoff's wall of five, three
   and two in front of the returner; a punt's line holding up the rush, the jammers on the gunners, the
   rest in a wall), each blocker picking up the cover man on his side as he arrives; the coverage
   sprints from the kick; the returner settles under the ball and catches it. A field goal or try that
   clears the end line carries on past the posts before it drops.
+  - The kicker (with one cover man) on kickoffs, or the punter with his personal protector on punts,
+    hangs back as a safety and mirrors the returner.
+  - On a long return they take pursuit angles. The engine's tackler makes the tackle, and that's the
+    kicker when the return reaches him.
+  - The returner cuts away from each man coming at him toward open grass. A cover man he beats misses
+    (`broken_tackle`) or is a step late and gives chase.
 
 - **The engine's Play carries what the choreographer needs.** That means the call, the ids, the
   yards, the result, and, for passes, the target, depth, time to throw and pressure.
@@ -275,3 +324,43 @@ much of the play clock each snap used (`play.used`).
   result exactly.
 - **Browser checks** run the clock faster: `window.__cfbcoachClockRate = 20` makes a 40-second play clock
   run out in two (`e2e/live.mjs`).
+
+## Field view
+
+The field alone, filling the screen (`components/live/FieldView.tsx`). It's the default on a phone,
+either way up; a computer starts in the Detailed view (the scorebug, the field, the controls, the tabs).
+Either view switches to the other at any time ("Field view" among the controls; "Detailed view" in
+the Field view's menu) without losing anything: the director keeps the game. The choice is remembered
+on the device (`lib/live/settings.ts`, also in Settings' "Watching games").
+
+- **Before kickoff** (the user's own game, exhibition or career, once per game): the pre-game sheet.
+  It asks what he calls (Offense / Defense / Both / Just watch), whether to ask him on 4th down and on
+  tries when the AI calls the offense, the clock while he chooses, and whether to watch every play or
+  the highlights. It starts from Settings' "Watching games" (else the game's own callers) and saves what
+  he picks. Nothing is played until "Kick off" (the director holds the first `next`). All of it can be
+  changed during the game.
+- **On screen:** the field, inside the safe areas (the notch, the home indicator); a compact scorebug
+  (scores, the quarter, the game clock, the play clock, down and distance, timeout pips); a menu button
+  (pause, speed, mode, what I call, the clock, timeout, "Detailed view", "Finish game"). No tabs, no rows
+  of controls.
+- **Between snaps** both teams jog back to their huddles: the offense's 8½ yards behind the ball, the
+  defense's 6½ beyond it (`lib/live/huddle.ts`). It starts from where the play left them, seen from the
+  next snap's offense when the ball changed hands, at a jog (4.2 yd/s), while the clocks tick. With no
+  huddle (the play's `tempo`) they stay where they are. When the snap comes, the huddle breaks and they
+  run to the formation (6 yd/s or faster, never past a sprint, the set lasting up to 3.5 s), stand set,
+  and the ball is snapped. Farther than 24 yards (a kickoff's line), they're simply in it. It's purely
+  visual: the same snaps give the same picture, and nothing goes to the server.
+- **A call that's his** slides up as a see-through panel over the lower field (along the right in
+  landscape), with the huddles and the line of scrimmage still showing: the camera keeps the ball in the
+  part the panel leaves (`director.setInset`). It has the picture cards and Simple mode, the running play
+  clock and a Timeout button. After the pick it slides away, the huddle breaks and the snap follows.
+  When the call isn't his, nothing pops up.
+- **Landscape** (a phone on its side): the field runs sideways with the offense attacking right and the
+  camera following the ball. In portrait a small "Rotate your phone for the best view" hint shows until
+  it's dismissed. The iOS app allows both orientations; the page pads itself with the safe-area insets.
+- **Less motion** (prefers-reduced-motion): no jogging or breaking (the players are simply in their
+  huddles, then in the formation), and the panel appears without sliding.
+- **Targets** are 44 px or more, and nothing scrolls sideways.
+- **Browser checks** (`e2e/live.mjs`): the pre-game sheet, a call made in Field view (with screenshots
+  of the huddle with the panel open and of the snap), switching views mid-game, and a landscape phone
+  (932×430).
