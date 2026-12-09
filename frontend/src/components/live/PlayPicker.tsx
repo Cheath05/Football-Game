@@ -57,9 +57,41 @@ export interface PickerProps {
   liveId: string
   offenseBook: string | null
   onAnswer: (calls: LiveClientMessage[]) => void
+  clock?: SheetClock
 }
 
-export default function PlayPicker({ decision: d, liveId, offenseBook, onAnswer }: PickerProps) {
+/** The play clock at the top of the sheet (docs/LIVE.md, "Clocks") and the Timeout button. */
+export interface SheetClock {
+  play: number | null // seconds left (null: none to show)
+  frozen: boolean // a timeout stopped it
+  realtime: boolean // it runs while you choose
+  timeouts: number // yours left
+  canTimeout: boolean
+  onTimeout: () => void
+}
+
+function ClockBar({ clock }: { clock: SheetClock }) {
+  const left = clock.play === null ? null : Math.max(0, Math.ceil(clock.play - 1e-6))
+  const state = clock.frozen ? 'Clock stopped' : clock.realtime ? 'Running' : 'Waits for you'
+  return (
+    <div className="cc-call-clock" role="group" aria-label="Clock">
+      {left !== null && (
+        <span className="cc-call-playclock" data-low={(clock.realtime && left <= 10) || undefined} data-frozen={clock.frozen || undefined}>
+          <span className="cc-call-playclock-label">Play clock</span>
+          <span className="cc-call-playclock-n" data-testid="sheet-play-clock">
+            {left}
+          </span>
+        </span>
+      )}
+      <span className="cc-call-clock-state">{state}</span>
+      <Button size="md" variant="default" disabled={!clock.canTimeout || clock.timeouts === 0} onClick={clock.onTimeout}>
+        Timeout ({clock.timeouts})
+      </Button>
+    </div>
+  )
+}
+
+export default function PlayPicker({ decision: d, liveId, offenseBook, onAnswer, clock }: PickerProps) {
   const choiceKind = d.need.includes('kickoff') ? 'kickoff' : d.need.includes('try') ? 'try' : d.need.includes('fourth') ? 'fourth' : null
   const [choice, setChoice] = useState<string | null>(choiceKind ? (d.suggested?.choice ?? d.options?.[0] ?? null) : null)
   const offenseOpen = d.need.includes('offense') && !!d.offense && (choiceKind !== 'fourth' || choice === 'go')
@@ -81,6 +113,7 @@ export default function PlayPicker({ decision: d, liveId, offenseBook, onAnswer 
   if (detail) {
     return (
       <div className="cc-call cc-call-detail">
+        {clock && <ClockBar clock={clock} />}
         {detail.kind === 'offense' ? (
           <OffenseDetail call={detail.call} reason={detail.reason} diagrams={diagrams.data} />
         ) : (
@@ -100,6 +133,7 @@ export default function PlayPicker({ decision: d, liveId, offenseBook, onAnswer 
 
   return (
     <div className="cc-call">
+      {clock && <ClockBar clock={clock} />}
       {choiceKind && (
         <section aria-label="Choice" className="cc-call-section">
           <div className="cc-call-choices" role="radiogroup" aria-label={choiceKind === 'fourth' ? 'Fourth down' : choiceKind === 'try' ? 'The try' : 'Kickoff'}>

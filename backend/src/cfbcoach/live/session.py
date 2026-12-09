@@ -156,11 +156,16 @@ class LiveGame:
         if self._timeout is not None:
             timeouts[self._timeout] -= 1
         down = st.down if st.phase == SCRIMMAGE else None
+        plan = g.play_clock_plan() if not g.done else None
         return {"period": st.period, "clock": None if st.ot else clock_text(st.clock),
                 "home": st.score[0], "away": st.score[1], "offense": SIDES[side],
                 "down": down, "distance": st.distance if down is not None else None,
                 "ball_on": spot_text(st.yardline, g.abbr[side], g.abbr[1 - side]),
-                "yardline": st.yardline, "timeouts": timeouts, "snap": g.snaps}
+                "yardline": st.yardline, "timeouts": timeouts, "snap": g.snaps,
+                "seconds": None if st.ot else round(st.clock, 1),
+                "play_clock": plan["play_clock"] if plan else None,
+                "clock_mode": plan["mode"] if plan else None,
+                "next_used": round(plan["used"], 1) if plan else None}
 
     def tempo(self) -> str:
         """The coming snap's tempo: no huddle in a hurry or for a no-huddle game plan."""
@@ -210,6 +215,7 @@ class LiveGame:
         if "defense" in need and "defense" in d:
             d["defense"]["options"] = menus["options"]
             self._defense_pictures(d)
+        d["play_clock"] = self.game.play_clock_plan()
         return {"type": "decision", **d, "need": need}
 
     def _situation(self) -> tuple[int, int, int]:
@@ -369,8 +375,17 @@ class LiveGame:
             raise LiveError("there's no play to call before a kickoff")
         mine = SIDES[st.offense] == self.user_side
         offense, defense = message.get("offense"), message.get("defense")
-        if offense is None and defense is None:
+        elapsed, delay = message.get("elapsed"), message.get("delay", False)
+        if offense is None and defense is None and elapsed is None and not delay:
             raise LiveError("a call has an offense or a defense")
+        if (elapsed is not None or delay) and mine:
+            # called in real time: the snap comes when the user called it (the engine keeps it
+            # between when the offense can line up and the play clock)
+            used = elapsed if elapsed is not None else 0.0
+            if isinstance(used, bool) or not isinstance(used, int | float):
+                raise LiveError("elapsed is seconds of the play clock")
+            self._apply({"type": "clock", "used": min(60.0, max(0.0, float(used))),
+                         "delay": bool(delay)})
         if offense is not None:
             if not mine:
                 raise LiveError("your team is on defense")
@@ -407,7 +422,13 @@ class LiveGame:
             raise LiveError("a timeout is already called")
         if st.timeouts[SIDES.index(side)] <= 0:
             raise LiveError("No timeouts left")
-        self._apply({"type": "timeout", "team": side})
+        command: dict[str, Any] = {"type": "timeout", "team": side}
+        elapsed = message.get("elapsed")
+        if elapsed is not None:
+            if isinstance(elapsed, bool) or not isinstance(elapsed, int | float):
+                raise LiveError("elapsed is seconds of the play clock")
+            command["used"] = min(60.0, max(0.0, float(elapsed)))
+        self._apply(command)
         self._timeout = side
         return [{"type": "state", **self.state()}]
 
@@ -463,7 +484,8 @@ class LiveGame:
                 and "score" not in play.tags
             self._ball_x = next_ball_x(anim) if (same and anim is not None) else None
             out.append({"type": "play", "snap": g.snaps, "play": play.to_json(), "anim": anim,
-                        "highlight": hl, "state": self.state(), "tempo": self.tempo()})
+                        "highlight": hl, "state": self.state(), "tempo": self.tempo(),
+                        "used": None if g.last_used is None else round(g.last_used, 1)})
         out.extend(self._drive_messages(final=g.done))
         self._shown = shown
         return out

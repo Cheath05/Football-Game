@@ -15,6 +15,7 @@ import Toggle from '../components/Toggle'
 import { careerTeam } from '../lib/career'
 import type { ResultTab } from '../lib/exhibition'
 import { SPEEDS } from '../lib/live/director'
+import { setPrefs, useLivePrefs } from '../lib/live/settings'
 import { useLiveGame } from '../lib/live/useLiveGame'
 import { usePageHeader } from '../lib/pageHeader'
 
@@ -40,6 +41,7 @@ export default function LivePage() {
   usePageHeader(home && away ? `${away.abbr} at ${home.abbr}` : 'Live')
   const [tab, setTab] = useState<ResultTab>('box')
   const [side, setSide] = useState<Side>('away')
+  const prefs = useLivePrefs()
   const playbookName = useCallback((kind: 'offense' | 'defense', key: string) => catalog.data?.[kind].find((p) => p.key === key)?.name ?? key, [catalog.data])
 
   if (view.error && !home) {
@@ -89,9 +91,14 @@ export default function LivePage() {
   const user = view.userSide
   const timeoutsLeft = user ? shown.timeouts[user] : 0
   const between = view.phase === 'huddle' || view.phase === 'waiting'
+  // a timeout is called before a down in regulation, once
+  const canTimeout = between && !view.finishing && !view.clocks.frozen && shown.down !== null && shown.clock !== null
+  const sheetClock = user
+    ? { play: view.clocks.play, frozen: view.clocks.frozen, realtime: view.clocks.realtime, timeouts: timeoutsLeft, canTimeout, onTimeout: () => director.timeout() }
+    : undefined
   return (
     <div className="cc-live">
-      <Scorebug home={home} away={away} state={shown} />
+      <Scorebug home={home} away={away} state={shown} clocks={view.clocks} />
       {view.connection === 'reconnecting' && (
         <Text size="sm" c="orange" role="status">
           Connection lost: reconnecting…
@@ -110,7 +117,7 @@ export default function LivePage() {
         <Segmented label="Speed" options={SPEEDS.map((s) => ({ value: String(s), label: `${s}×` }))} value={String(view.speed)} onChange={(s) => director.setSpeed(Number(s))} />
         <Segmented label="Mode" options={MODES} value={view.mode} onChange={(m) => director.setMode(m)} />
         {user && (
-          <Button size="md" variant="default" disabled={timeoutsLeft === 0 || !between || view.finishing} onClick={() => director.timeout()}>
+          <Button size="md" variant="default" disabled={timeoutsLeft === 0 || !canTimeout} onClick={() => director.timeout()}>
             Timeout ({timeoutsLeft})
           </Button>
         )}
@@ -139,6 +146,7 @@ export default function LivePage() {
               )
             })}
           </div>
+          <Segmented label="Clock while I choose" options={[{ value: 'realtime', label: 'Real time' }, { value: 'stopped', label: 'Stopped while I choose' }]} value={prefs.clock} onChange={(clock) => setPrefs({ clock })} />
           <details className="cc-live-ask">
             <summary>When the AI calls: ask me…</summary>
             <div className="cc-live-callers-body">
@@ -157,7 +165,7 @@ export default function LivePage() {
         plan={user ? view.plan : null}
         onPlan={(key, value) => director.setPlan(key, value)}
       />
-      <PlayCallSheet decision={view.decision} liveId={id} offenseBook={user ? (user === 'home' ? home : away).offense : null} onAnswer={(calls) => director.answer(calls)} />
+      <PlayCallSheet decision={view.decision} liveId={id} offenseBook={user ? (user === 'home' ? home : away).offense : null} onAnswer={(calls) => director.answer(calls)} clock={sheetClock} />
     </div>
   )
 }

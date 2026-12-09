@@ -10,6 +10,16 @@
 // installMockLive(page, { dropAfter }) → { requests, commands }: the POST bodies and the commands seen.
 import { readFile } from 'node:fs/promises'
 
+// The clocks between snaps (docs/LIVE.md, "Clocks"): every state says where the game clock stands
+// in seconds and that a 40-second play clock runs with it; the AI would snap 30 seconds in, the
+// offense can't before 21.3.
+const seconds = (clock) => {
+  const m = /^(\d+):(\d\d)$/.exec(clock ?? '')
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null
+}
+const clocked = (state) => ({ ...state, seconds: seconds(state.clock), play_clock: 40, clock_mode: 'running', next_used: 30 })
+const PLAY_CLOCK = { play_clock: 40, mode: 'running', ready_delay: 7, min_used: 21.3, used: 30 }
+
 const fixture = async (name) => JSON.parse(await readFile(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'))
 
 export async function installMockLive(page, { dropAfter = null } = {}) {
@@ -50,7 +60,7 @@ export async function installMockLive(page, { dropAfter = null } = {}) {
   await page.routeWebSocket(/\/api\/live\/[^/]+\/ws$/, (ws) => {
     const send = (message) => ws.send(JSON.stringify(message))
     send({ type: 'init', live_id: 'mock-1', key: 'exh-2026-montana-state@georgia', home: game.home, away: game.away, user_side: userSide,
-      callers: live.callers, ask: live.ask, mode: live.mode, roster: game.roster, state: live.state })
+      callers: live.callers, ask: live.ask, mode: live.mode, roster: game.roster, state: clocked(live.state) })
     if (live.ended) send({ type: 'end', report, game_id: null })
     else sendDecision(send)
     ws.onMessage((raw) => {
@@ -70,7 +80,7 @@ export async function installMockLive(page, { dropAfter = null } = {}) {
           if (live.state.timeouts[side] > 0) {
             live.state = { ...live.state, timeouts: { ...live.state.timeouts, [side]: live.state.timeouts[side] - 1 } }
             live.timeouts.push(side)
-            send({ type: 'state', ...live.state })
+            send({ type: 'state', ...clocked(live.state) })
           } else send({ type: 'error', message: 'No timeouts left' })
           return
         }
@@ -137,6 +147,7 @@ export async function installMockLive(page, { dropAfter = null } = {}) {
       },
       defense: { suggested: def, top: [named('nickel-4-2-5', 'cover-4', 'none'), named('nickel-4-2-5', 'cover-1', 'mike')], options: game.defense, intents: defIntents },
       need: needs,
+      play_clock: kind === 'try' ? null : { ...PLAY_CLOCK, seconds: seconds(p.clock) },
     }
   }
 
@@ -158,7 +169,7 @@ export async function installMockLive(page, { dropAfter = null } = {}) {
       }
       for (const side of live.timeouts) {
         const team = side === 'home' ? game.home.school : game.away.school
-        send({ type: 'play', snap: live.index, play: { ...snap.play, n: 1000 + commands.length, kind: 'timeout', text: `Timeout ${team}, clock ${snap.play.clock}.`, tags: [], call: null, yards: 0 }, anim: null, highlight: false, state: live.state })
+        send({ type: 'play', snap: live.index, play: { ...snap.play, n: 1000 + commands.length, kind: 'timeout', text: `Timeout ${team}, clock ${snap.play.clock}.`, tags: [], call: null, yards: 0 }, anim: null, highlight: false, state: clocked(live.state) })
       }
       live.timeouts = []
       const play = structuredClone(snap.play)
@@ -166,11 +177,14 @@ export async function installMockLive(page, { dropAfter = null } = {}) {
         const called = game.playbook.find((c) => c.play === live.call.offense.play && c.formation === live.call.offense.formation)
         if (called && play.call) play.call = { ...play.call, formation: called.formation_name, play: called.play_name }
       }
+      // the user's real-time call: snapped when he called it, not before the offense could line up
+      const elapsed = play.offense === userSide ? live.call?.elapsed : undefined
+      const used = typeof elapsed === 'number' ? Math.min(40, Math.max(PLAY_CLOCK.min_used, elapsed)) : PLAY_CLOCK.used
       live.call = null
       const scored = play.tags.includes('td') || play.kind === 'fg' || play.kind === 'xp'
       const shownNow = live.mode === 'full' || (live.mode === 'highlights' ? snap.highlight : scored)
       live.state = { ...snap.state, timeouts: live.state.timeouts }
-      send({ type: 'play', snap: live.index + 1, play, anim: shownNow ? animate(play, game, live.index) : null, highlight: snap.highlight, state: live.state, tempo: 'huddle' })
+      send({ type: 'play', snap: live.index + 1, play, anim: shownNow ? animate(play, game, live.index) : null, highlight: snap.highlight, state: clocked(live.state), tempo: 'huddle', used })
       const drive = game.drives[String(live.index)]
       if (drive) send({ type: 'drive', ...drive })
       live.index += 1

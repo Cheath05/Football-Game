@@ -202,10 +202,66 @@ async function walk(size, context, phone) {
     return count() > 0
   }
   check(await takeCall('offense', 'simple', 'Short pass', 'offense', () => calls().length), `${where('call')}: no play was called through Simple mode`)
+  // called in real time: the play clock's seconds go with the call
+  check(typeof calls()[0]?.elapsed === 'number', `${where('clock')}: the call went without its elapsed seconds (${JSON.stringify(calls()[0])})`)
   const before = calls().length
   check(await takeCall('offense', 'list', 'Mesh', null, () => calls().length - before), `${where('call')}: no play was called from the full playbook`)
   const calledMesh = () => commands().some((c) => c.type === 'call' && (real ? c.offense : c.offense?.play === 'mesh'))
   check(calledMesh(), `${where('call')}: no play call was sent from the sheet`)
+
+  // The clocks (docs/LIVE.md, "Clocks"): while the sheet's open the play clock runs in real
+  // seconds (on the scorebug too); the sheet's Timeout stops it where it stands and sends how far
+  // it ran; and letting it run out snaps the OC's call at the full play clock (a 20× clock here,
+  // so the wait is two seconds, not forty).
+  const sheetClock = page.getByRole('dialog').getByTestId('sheet-play-clock')
+  const sheetTimeout = page.getByRole('dialog').getByRole('button', { name: /^Timeout/ })
+  const clockSheet = async () => {
+    const until = Date.now() + 120_000
+    while (Date.now() < until) {
+      if (await sheetOpen()) {
+        const ours = (await page.getByRole('dialog', { name: /^Your offense/ }).count()) > 0 && (await sheetClock.count()) > 0 && (await sheetTimeout.isEnabled())
+        if (ours) return true
+        await page.getByRole('dialog').getByRole('button', { name: 'AI call', exact: true }).click().catch(() => undefined)
+        await page.getByRole('dialog').waitFor({ state: 'hidden', timeout: 3000 }).catch(() => undefined)
+      } else await page.waitForTimeout(100)
+    }
+    return false
+  }
+  const timeoutsSent = () => commands().filter((c) => c.type === 'timeout')
+  if (await clockSheet()) {
+    const first = Number(await sheetClock.textContent())
+    await page.waitForTimeout(1600)
+    const later = Number(await sheetClock.textContent())
+    check(later < first, `${where('clock')}: the play clock didn't run while the sheet was open (${first} → ${later})`)
+    check((await page.getByTestId('play-clock').count()) > 0, `${where('clock')}: the scorebug has no play clock`)
+    await shoot('clock-sheet')
+    const sentBefore = timeoutsSent().length
+    await sheetTimeout.click()
+    await page.waitForTimeout(400)
+    const sentNow = timeoutsSent()
+    check(sentNow.length === sentBefore + 1 && typeof sentNow.at(-1)?.elapsed === 'number', `${where('clock')}: the sheet's timeout sent ${JSON.stringify(sentNow.at(-1))}`)
+    const stopped = await sheetClock.textContent()
+    await page.waitForTimeout(1200)
+    check((await sheetClock.textContent()) === stopped, `${where('clock')}: the play clock kept running after the timeout`)
+    check(((await page.getByRole('dialog').getByRole('group', { name: 'Clock' }).textContent()) ?? '').includes('stopped'), `${where('clock')}: the sheet doesn't say the clock's stopped`)
+    await shoot('clock-timeout')
+    await at('clock timeout')
+    await page.getByRole('dialog').getByRole('button', { name: 'AI call', exact: true }).click()
+    await page.getByRole('dialog').waitFor({ state: 'hidden', timeout: 5000 }).catch(() => undefined)
+  } else check(false, `${where('clock')}: no offense sheet with a running play clock came`)
+  await page.evaluate(() => {
+    window.__cfbcoachClockRate = 20
+  }).catch(() => undefined)
+  if (await clockSheet()) {
+    const length = 40
+    await page.getByRole('dialog').waitFor({ state: 'hidden', timeout: 15_000 }).catch(() => undefined)
+    const last = commands().filter((c) => c.type === 'call').at(-1)
+    check(!last?.offense && (last?.elapsed === length || last?.elapsed === 25), `${where('clock')}: the play clock ran out and the call sent was ${JSON.stringify(last)}`)
+  } else check(false, `${where('clock')}: no offense sheet came to let the clock run out`)
+  await page.evaluate(() => {
+    delete window.__cfbcoachClockRate
+  })
+
   await press(caller('Offense'))
   check(commands().some((c) => c.type === 'caller' && c.offense === 'ai'), `${where('callers')}: handing the offense back wasn't sent`)
   // The defense: a call through Simple mode, its sheet screenshotted.
@@ -227,17 +283,26 @@ async function walk(size, context, phone) {
   const timeout = page.getByRole('button', { name: /^Timeout/ })
   const pips = page.locator('.cc-bug-team[data-side="home"] .cc-bug-pips')
   const left = async () => Number((await pips.getAttribute('aria-label'))?.match(/^(\d+)/)?.[1] ?? NaN)
+  // at 1×, so the moment between snaps is long enough to catch
+  await press(page.getByRole('radiogroup', { name: 'Speed' }).getByRole('radio', { name: '1×' }))
   for (let tries = 0; ; tries++) {
     await clear()
     const ready = await page.waitForFunction(() => [...document.querySelectorAll('button')].some((b) => /^Timeout/.test(b.textContent ?? '') && !b.disabled), null, { timeout: 5000 }).then(() => true, () => false)
     if (ready && !(await sheetOpen())) {
       const before = await left()
-      if (!real) check(before === 3, `${where('timeout')}: ${before} timeouts before, not 3`)
-      await timeout.click({ timeout: 5000 }).catch(() => undefined)
+      if (!real) check(before === 2, `${where('timeout')}: ${before} timeouts before, not 2 (one went in the clocks' check)`)
+      // paused, so the moment between snaps can't pass before the click lands
+      const pause = page.getByRole('button', { name: 'Pause', exact: true })
+      await pause.click({ timeout: 2000 }).catch(() => undefined)
+      await timeout.click({ timeout: 3000 }).catch(() => undefined)
+      await page.getByRole('button', { name: 'Resume', exact: true }).click({ timeout: 2000 }).catch(() => undefined)
       const taken = await pips.and(page.locator(`[aria-label="${before - 1} timeouts left"]`)).waitFor({ timeout: real ? 5000 : 30_000 }).then(() => true, () => false)
       if (taken) break
     }
-    if (tries > 20) throw new Error('the timeout was never taken')
+    if (tries > 20) {
+      const buttons = await page.evaluate(() => [...document.querySelectorAll('button')].filter((b) => /^Timeout/.test(b.textContent ?? '')).map((b) => `${b.textContent}${b.disabled ? ' (disabled)' : ''}`))
+      throw new Error(`the timeout was never taken (${buttons.join(', ') || 'no Timeout button'}; ${await left()} left)`)
+    }
   }
   await at('highlights')
   await shoot('highlights')

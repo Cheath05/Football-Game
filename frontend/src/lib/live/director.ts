@@ -15,7 +15,9 @@ import type {
   Side,
 } from '../../api/types'
 import { camera, drawBall, drawBurst, drawField, drawPlayers, drawPop, type BallLook, type Camera } from './draw'
+import { type ClockBase, gameAfter, parseClock, playAfter } from './clock'
 import { burstAway, flight, impacts, poses, slowFactor, type AnimEvent, type Impact } from './fx'
+import { getPrefs } from './settings'
 
 // The live game's director (docs/LIVE.md, "Viewer"): it takes the server's messages, queues the
 // snaps, and shows them at the viewer's pace, drawing every frame straight to the canvas. React
@@ -63,10 +65,20 @@ export interface LiveView {
   gameId: number | null
   finishing: boolean
   plan: Partial<Record<PlanKey, number>> | null // the user's game plan as it stands (his own games)
+  clocks: Clocks // what the scorebug's clocks read now
+}
+
+/** The clocks as the picture has them: the game clock (seconds; null in overtime) and the play
+ * clock (null while the ball's live), and whether a timeout has stopped them. */
+export interface Clocks {
+  game: number | null
+  play: number | null
+  frozen: boolean
+  realtime: boolean // the user's call, in real time
 }
 
 type Item =
-  | { kind: 'play'; play: Play; anim: Anim | null; highlight: boolean; state: LiveState }
+  | { kind: 'play'; play: Play; anim: Anim | null; highlight: boolean; state: LiveState; used: number | null }
   | { kind: 'drive'; drive: Drive }
   | { kind: 'state'; state: LiveState }
 
@@ -119,6 +131,16 @@ export class LiveDirector {
   private moments: { event: AnimEvent; impact: Impact }[] = []
   private fired = 0 // how many of the snap's moments have gone off
   private effects: Effect[] = []
+  // The clocks between snaps (docs/LIVE.md, "Clocks"): where they stood when the ball was
+  // spotted, the play clock used since, and the user's real-time call.
+  private clockBase: ClockBase | null = null
+  private used = 0
+  private usedFrom = 0 // the AI's pacing starts from here (after a real-time call made early)
+  private nextUsed: number | null = null // when the AI offense will snap (the server's plan)
+  private realtime = false
+  private frozen: { game: number | null; play: number | null } | null = null
+  private setFrom: { game: number | null; play: number } | null = null
+  private respot = false
   private readonly send: (message: LiveClientMessage) => void
 
   constructor(send: (message: LiveClientMessage) => void) {
@@ -145,6 +167,7 @@ export class LiveDirector {
       gameId: null,
       finishing: false,
       plan: null,
+      clocks: { game: null, play: null, frozen: false, realtime: false },
     }
   }
 
@@ -189,6 +212,7 @@ export class LiveDirector {
         })
         if (first) {
           this.camY = message.state.yardline
+          this.spot(message.state)
           this.enterHuddle()
         } else if (this.awaiting && message.state.snap <= (this.view.shown?.snap ?? -1) && this.queue.length === 0 && !this.current) {
           // Reconnected while a `next` was out and nothing came back: ask again.
@@ -203,7 +227,7 @@ export class LiveDirector {
         return
       }
       case 'play': {
-        this.queue.push({ kind: 'play', play: message.play, anim: message.anim, highlight: message.highlight, state: message.state })
+        this.queue.push({ kind: 'play', play: message.play, anim: message.anim, highlight: message.highlight, state: message.state, used: message.used ?? null })
         if (message.tempo) this.tempo = message.tempo
         return
       }
@@ -268,8 +292,21 @@ export class LiveDirector {
 
   /** The user's calls for the coming snap (none: the AI's suggestion stands). */
   answer(calls: LiveClientMessage[]) {
-    for (const call of calls) this.send(call)
+    const offense = this.realtime && !!this.pendingDecision?.need.includes('offense')
+    let sent = false
+    for (const call of calls) {
+      if (offense && call.type === 'call') {
+        this.send({ ...call, elapsed: round1(this.used) })
+        sent = true
+      } else this.send(call)
+    }
+    // the OC's call, snapped when the user let it go
+    if (offense && !sent) this.send({ type: 'call', elapsed: round1(this.used) })
+    // called before the offense could line up: the rest of the runoff plays out at viewer speed
+    if (offense && this.pendingDecision?.play_clock) this.nextUsed = Math.max(this.used, this.pendingDecision.play_clock.min_used)
     this.answered = true
+    this.usedFrom = this.used
+    this.realtime = false
     this.publish({ decision: null })
   }
 
@@ -279,10 +316,18 @@ export class LiveDirector {
     this.publish({ plan: { ...(this.view.plan ?? {}), [key]: value } })
   }
 
+  /** The user's timeout: called where the play clock stands, it stops both clocks there. */
   timeout() {
     const side = this.view.userSide
     if (!side) return
-    this.send({ type: 'timeout', side })
+    const between = this.view.phase === 'huddle' || this.view.phase === 'waiting'
+    const running = between && !this.frozen && this.clockBase !== null && this.clockBase.mode !== 'stopped'
+    this.send(running ? { type: 'timeout', side, elapsed: round1(this.used) } : { type: 'timeout', side })
+    if (between && this.clockBase) {
+      this.frozen = { game: gameAfter(this.clockBase, this.used), play: playAfter(this.clockBase, this.used) }
+      this.realtime = false
+      this.publishClocks(true)
+    }
   }
 
   /** Play the rest at once: the picture stops, and the final report shows when it comes. */
@@ -317,12 +362,16 @@ export class LiveDirector {
     if (!this.view.paused) {
       this.clock += dt
       this.advance(dt)
+      this.runClocks(dt)
     }
     this.draw()
     this.frame = requestAnimationFrame(this.tick)
   }
 
   private enterHuddle() {
+    // a snap went by unseen: the ball's spotted again (a state alone, a timeout's, keeps the clocks)
+    if (this.respot && this.view.shown) this.spot(this.view.shown)
+    this.respot = false
     this.current = null
     this.phaseTime = 0
     this.phaseLength = this.tempo === 'no_huddle' ? NO_HUDDLE : HUDDLE
@@ -369,7 +418,97 @@ export class LiveDirector {
     if (this.phaseTime < this.phaseLength) return
     if (phase === 'set') return this.startPlay()
     if (phase === 'play') return this.showResult()
+    if (this.view.shown) this.spot(this.view.shown)
     this.enterHuddle()
+  }
+
+  /** The ball is spotted for the next snap: the clocks start from the state after the play. */
+  private spot(state: LiveState) {
+    this.clockBase = {
+      seconds: state.seconds ?? parseClock(state.clock),
+      playClock: state.play_clock ?? 40,
+      mode: state.clock_mode ?? 'stopped',
+      readyDelay: 7,
+    }
+    this.nextUsed = state.next_used ?? null
+    this.used = 0
+    this.usedFrom = 0
+    this.realtime = false
+    this.frozen = null
+    this.setFrom = null
+  }
+
+  /** The clocks move on: in real seconds while the user calls in real time (and the play clock
+   * running out snaps the OC's call, or the DC's); else compressed into the huddle and the set,
+   * landing on the snap's own numbers; during the play, the game clock runs to where it stopped. */
+  private runClocks(dt: number) {
+    const phase = this.view.phase
+    const base = this.clockBase
+    const d = this.pendingDecision
+    if (!base) return
+    if (phase === 'huddle' || phase === 'waiting') {
+      const owed = d !== null && !this.answered
+      const wantReal = owed && !this.frozen && getPrefs().clock === 'realtime' && d.play_clock != null && (d.need.includes('offense') || d.need.includes('defense'))
+      if (owed) this.realtime = wantReal // the Clock setting can change while you choose
+      if (this.realtime && owed) {
+        this.used += dt * clockRate()
+        if (d.need.includes('offense') && this.used >= base.playClock) {
+          this.used = base.playClock
+          const delay = getPrefs().delayOfGame
+          this.send({ type: 'call', elapsed: base.playClock, ...(delay ? { delay: true } : {}) })
+          this.answered = true
+          this.realtime = false
+          this.usedFrom = this.used
+          this.publish({ decision: null })
+        } else if (d.need.includes('defense') && d.play_clock?.used != null && this.used >= d.play_clock.used) {
+          this.used = d.play_clock.used
+          this.answer([])
+        }
+      } else if (!this.frozen && !owed && phase === 'huddle' && this.phaseLength > 0) {
+        const target = Math.max(this.usedFrom, this.nextUsed ?? base.playClock * 0.6)
+        const k = Math.min(1, this.phaseTime / this.phaseLength) * 0.8
+        this.used = Math.max(this.used, this.usedFrom + (target - this.usedFrom) * k)
+      }
+    }
+    this.publishClocks(false)
+  }
+
+  private publishClocks(force: boolean) {
+    const base = this.clockBase
+    const phase = this.view.phase
+    let game: number | null = null
+    let play: number | null = null
+    const item = this.current
+    if (this.frozen) {
+      game = this.frozen.game
+      play = this.frozen.play
+    } else if (phase === 'set' && item && base) {
+      // land on the snap's own clock
+      const from = this.setFrom ?? { game: gameAfter(base, this.used), play: playAfter(base, this.used) }
+      this.setFrom = from
+      const k = this.phaseLength > 0 ? Math.min(1, this.phaseTime / this.phaseLength) : 1
+      const at = parseClock(item.play.clock)
+      const used = item.used ?? Math.max(this.used, this.nextUsed ?? this.used)
+      const toPlay = item.used === null && base.mode === 'stopped' ? from.play : playAfter(base, used)
+      game = at === null || from.game === null ? from.game : from.game + (at - from.game) * k
+      play = from.play + (toPlay - from.play) * k
+    } else if (phase === 'play' && item) {
+      const at = parseClock(item.play.clock)
+      const after = item.state.seconds ?? parseClock(item.state.clock)
+      const len = this.phaseLength > 0 ? Math.min(1, this.phaseTime / this.phaseLength) : 1
+      game = at === null || after === null ? at : at + (Math.min(at, after) - at) * len
+    } else if (phase === 'result' || phase === 'ended' || phase === 'connecting') {
+      const s = this.view.shown
+      game = s ? (s.seconds ?? parseClock(s.clock)) : null
+    } else if (base) {
+      game = gameAfter(base, this.used)
+      play = playAfter(base, this.used)
+    }
+    const c = this.view.clocks
+    const realtime = this.realtime
+    const same = c.frozen === !!this.frozen && c.realtime === realtime && Math.ceil(c.game ?? -1) === Math.ceil(game ?? -1) && Math.ceil(c.play ?? -1) === Math.ceil(play ?? -1)
+    if (same && !force) return
+    this.publish({ clocks: { game, play, frozen: !!this.frozen, realtime } })
   }
 
   private startPlay() {
@@ -415,10 +554,12 @@ export class LiveDirector {
       }
       if (!item.anim) {
         this.publish({ log: [...this.view.log, { play: item.play, highlight: item.highlight, animated: false }], shown: item.state })
+        this.respot = true
         continue
       }
       this.current = item
       this.camY = item.anim.pre[1] ?? item.play.yardline
+      this.setFrom = null
       this.enter('set', SET)
       return
     }
@@ -536,6 +677,15 @@ export class LiveDirector {
     this.detach()
     this.listeners.clear()
   }
+}
+
+const round1 = (x: number) => Math.round(x * 10) / 10
+
+/** How many play-clock seconds a real second is: 1, or faster in the browser checks (they set
+ * `window.__cfbcoachClockRate` so a 40-second play clock runs out in two). */
+function clockRate(): number {
+  const rate = (globalThis as { __cfbcoachClockRate?: number }).__cfbcoachClockRate
+  return typeof rate === 'number' && rate > 0 ? rate : 1
 }
 
 /** How long a snap runs: its last frame's time. */

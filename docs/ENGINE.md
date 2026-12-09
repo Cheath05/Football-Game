@@ -305,7 +305,27 @@ How the engine meets this contract, and what M3 and M4 build on.
   `Game.commands` as `(snap number, command)`; `Game.replay(setup, commands)` plays the same game):
   `{"type": "offense", "play", "formation"?}`, `{"type": "defense", "front"?, "coverage"?, "blitz"?}`,
   `{"type": "fourth", "choice": "go" | "punt" | "fg"}`, `{"type": "try", "choice": "kick" | "two"}`,
-  `{"type": "kickoff", "choice": "deep" | "onside"}`, `{"type": "timeout", "team": "home" | "away"}`.
+  `{"type": "kickoff", "choice": "deep" | "onside"}`, `{"type": "timeout", "team": "home" | "away",
+  "used"?}` and `{"type": "clock", "used", "delay"}`.
+  - **The play clock a user takes** (the viewer's real-time clock, LIVE.md "Clocks"). `used` is seconds of
+    the play clock, 0-60 (anything else is a `ValueError`).
+    - `clock`: the offense snaps `used` seconds into the play clock, instead of the tempo's draw. It's
+      clamped to no earlier than the offense can line up and no later than the play clock (40). With
+      `delay: true` the play clock ran out: it runs 40 seconds and the snap is a 5-yard delay-of-game
+      foul on the offense (replay the down) instead of a play. When the clock waits for the snap (after
+      an incompletion, out of bounds, a change of possession) the game clock doesn't move either way.
+    - `timeout` with `used`: called that far into the play clock. The game clock runs that long first
+      (less the ready-for-play's 7 seconds when it starts from there; never to 0:00, and the two-minute
+      timeout wins if it comes first), then the timeout stops it. A `clock` command for the same snap
+      then changes nothing: the clock waits for the snap.
+    - `Game.play_clock_plan()` (None before a kickoff or a try, or in overtime) says, before a down,
+      `play_clock` (40, or 25 when the clock waits for the snap), `mode` (`running`, `ready` or
+      `stopped`), `ready_delay`, `min_used` (the earliest the offense can snap: the tempo's huddle, or its
+      hurry-up when it's hurrying, less the jitter, at least 3 s), `used` (when the AI offense will snap,
+      at most the play clock) and `seconds` (the game clock). It costs no draws: the snap's uniforms are
+      drawn once either way, so looking changes nothing. `Game.last_used` is the play clock the last snap
+      used (None when it waited for the snap).
+    - With no such commands the game is the same as ever; with them, `Game.replay` plays it again.
   `apply()` raises `ValueError` for a command naming nothing the game knows; a command that doesn't fit the
   next snap when it comes is ignored. The call stream draws 19 uniforms every snap whether or not a command
   overrides the AI.

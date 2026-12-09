@@ -238,3 +238,49 @@ def test_the_sheet_has_pictures(make_setup: MakeSetup) -> None:
         if all(seen.values()):
             break
     assert all(seen.values())
+
+
+def test_real_time_calls_carry_their_seconds(make_setup: MakeSetup) -> None:
+    """A call made in real time sends the play clock's seconds: the snap comes then (clamped to
+    when the offense can line up and to the play clock), a timeout's seconds run first, letting it
+    run out can be a delay of game, and the game plays again the same (docs/LIVE.md, "Clocks")."""
+    setup = make_setup("michigan", "georgia", seed=8)
+    live = LiveGame("t", setup, user_side="away", callers={"offense": "user", "defense": "ai"})
+    first = live.opening()[0]["state"]
+    assert {"seconds", "play_clock", "clock_mode", "next_used"} <= first.keys()
+    n = timeouts = delays = matched = 0
+    expect: float | None = None  # the play clock used, for the snap just called
+    while not live.ended and n < 400:
+        answer = live.handle({"type": "next"})
+        snaps = [m for m in answer if m["type"] == "play" and "used" in m]  # the snap itself
+        if expect is not None and snaps and snaps[0]["used"] is not None:
+            assert snaps[0]["used"] == round(expect, 1)
+            matched += 1
+        expect = None
+        for d in (m for m in answer if m["type"] == "decision"):
+            plan = d["play_clock"]
+            if "offense" not in d["need"] or plan is None:
+                continue
+            n += 1
+            assert plan["play_clock"] in (25, 40) and plan["min_used"] <= plan["used"] <= 40
+            if n % 9 == 0 and timeouts < 2 and plan["mode"] == "running" and d["period"] in (1, 3):
+                reply = live.handle({"type": "timeout", "side": "away", "elapsed": 11.5})
+                assert reply[0]["type"] == "state"
+                timeouts += 1
+                continue
+            if n % 31 == 0 and delays < 2:
+                assert live.handle({"type": "call", "elapsed": 40, "delay": True}) == []
+                delays += 1
+                continue
+            sent = [2.0, 18.0, 33.3, 500.0][n % 4]
+            s = d["offense"]["suggested"]
+            assert live.handle({"type": "call", "elapsed": sent, "offense": {
+                "play": s["play"], "formation": s["formation"]}}) == []
+            if plan["mode"] == "running" and "fourth" not in d["need"]:
+                expect = min(40.0, max(plan["min_used"], min(60.0, sent)))
+    assert matched > 20 and timeouts and delays
+    assert live.handle({"type": "call", "elapsed": "soon"})[0]["type"] == "error"
+    report = live.finish()[-1]["report"]
+    assert any(c["type"] == "clock" and c["delay"] for _, c in report["commands"])
+    again = LiveGame("r", setup, replay=report["commands"]).finish()[-1]["report"]
+    assert again == report

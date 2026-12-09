@@ -5,6 +5,7 @@ import { errorText } from '../api/client'
 import { type CoachSettings, useSetAllowFiring } from '../api/coach'
 import { useSaveSettings, useSettings } from '../api/hooks'
 import type { CfpFormat } from '../api/types'
+import LivePrefsCard from '../components/live/LivePrefsCard'
 import QueryProblem from '../components/QueryProblem'
 import Segmented from '../components/Segmented'
 import Toggle from '../components/Toggle'
@@ -65,6 +66,7 @@ export default function SettingsPage() {
         </Stack>
       </Card>
       {settings.data && <Firing settings={settings.data as CoachSettings} />}
+      <LivePrefsCard />
     </Stack>
   )
 }

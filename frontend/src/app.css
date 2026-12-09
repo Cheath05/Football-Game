@@ -1467,6 +1467,9 @@ a.cc-sched-row:focus-visible { outline: 2px solid var(--cc-accent); outline-offs
 .cc-bug-pips > span[data-left] { background: var(--cc-accent); }
 .cc-bug-mid { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 6px 10px; border-inline: 1px solid var(--cc-border); text-align: center; }
 .cc-bug-clock { font-family: var(--cc-heading); font-weight: 700; font-size: 1.15rem; white-space: nowrap; color: var(--cc-accent-text); }
+.cc-bug-play { display: inline-block; min-width: 2ch; margin-left: 8px; padding: 0 5px; border-radius: 4px; background: rgba(255, 255, 255, 0.08); color: #e8edf3; font-variant-numeric: tabular-nums; font-size: 0.95rem; text-align: center; }
+.cc-bug-play[data-low] { background: #b3261e; color: #fff; }
+.cc-bug-play[data-frozen] { background: rgba(255, 255, 255, 0.18); color: var(--cc-accent-text); }
 .cc-bug-down { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; color: #c5ceda; white-space: nowrap; }
 
 /* The field: the director draws on the canvas; the result card sits over it. */
@@ -1566,6 +1569,15 @@ a.cc-sched-row:focus-visible { outline: 2px solid var(--cc-accent); outline-offs
 .cc-call-foot { position: sticky; bottom: 0; display: flex; justify-content: space-between; gap: 10px; padding-top: 10px; background: var(--cc-surface); }
 .mantine-Modal-body .cc-call-foot { background: var(--mantine-color-body); }
 .cc-call { display: grid; gap: 14px; }
+/* The play clock at the top of the call sheet (docs/LIVE.md, "Clocks") and its Timeout button. */
+.cc-call-clock { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 10px; padding: 6px 0; background: var(--cc-surface); }
+.cc-call-playclock { display: inline-flex; align-items: baseline; gap: 6px; }
+.cc-call-playclock-label { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #c5ceda; }
+.cc-call-playclock-n { min-width: 2.2ch; padding: 1px 6px; border-radius: 6px; background: rgba(255, 255, 255, 0.08); font-family: var(--cc-heading); font-weight: 700; font-size: 1.5rem; line-height: 1.1; text-align: center; font-variant-numeric: tabular-nums; }
+.cc-call-playclock[data-low] .cc-call-playclock-n { background: #b3261e; color: #fff; }
+.cc-call-playclock[data-frozen] .cc-call-playclock-n { color: var(--cc-accent-text); }
+.cc-call-clock-state { flex: 1; min-width: 0; font-size: 0.8rem; color: #c5ceda; }
+
 .cc-call-option-head { display: inline-flex; align-items: center; gap: 8px; }
 .cc-call-icon { flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; color: var(--cc-accent-text); }
 .cc-call-icon text { fill: currentColor; stroke: none; font-family: var(--cc-heading); }
@@ -1936,3 +1948,90 @@ a.cc-honour:focus-visible { outline: 2px solid var(--cc-accent); outline-offset:
 .cc-honours-link-about { font-size: 0.8rem; color: var(--cc-dim); }
 
 .cc-wrap-chips .cc-seg { flex-wrap: wrap; overflow: visible; }
+
+/* --- What's new and How to play (components/VersionTag.tsx, WhatsNew.tsx) --- */
+/* The version tag is a button; on a phone or a touch screen it is padded out to 44 px without
+   moving anything around it. */
+.cc-version-tag { display: flex; align-items: center; justify-content: center; max-width: 100%; border-radius: 6px; }
+.cc-version-tag:hover .mantine-Text-root { text-decoration: underline; }
+.cc-version-tag:focus-visible { outline: 2px solid var(--cc-accent); outline-offset: 2px; }
+.cc-version-tag[data-big] { min-height: 44px; min-width: 44px; margin-block: -12px; padding-inline: 6px; }
+.cc-whatsnew-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.cc-whatsnew .mantine-Tabs-tab { min-height: 44px; }
+.cc-whatsnew .mantine-Accordion-control { min-height: 44px; }
+.cc-whatsnew .mantine-Accordion-label { min-width: 0; }
+@media (max-width: 47.99em), (pointer: coarse) {
+  .cc-whatsnew .mantine-Button-root, .cc-whatsnew .mantine-TextInput-input { min-height: 44px; }
+}
+
+/* Standings: how the table is ordered, and the column it's ordered by. */
+.cc-stat-note { margin: -4px 0 0; font-size: 0.8rem; color: var(--cc-dim); }
+.cc-stat-table th[data-sorted] { color: var(--cc-accent-text); }
+.cc-stat-table td[data-sorted] { font-weight: 700; color: #fff; }
+
+/* "How this works" folds (Finances, Recruiting): plain-language help with the game's numbers. */
+.cc-explain { margin-top: 10px; background: transparent; }
+.cc-explain > summary { font-weight: 600; font-size: 0.92rem; color: var(--cc-accent-text); }
+.cc-explain-mark { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1px solid currentColor; font-size: 0.78rem; flex: none; }
+.cc-explain-body { padding: 0 14px 12px; font-size: 0.9rem; line-height: 1.5; color: var(--cc-text, inherit); }
+.cc-explain-body p { margin: 0 0 8px; }
+.cc-explain-body ul, .cc-explain-body ol { margin: 0 0 8px; padding-left: 20px; }
+.cc-explain-body li { margin-bottom: 4px; }
+.cc-explain-body table { width: 100%; border-collapse: collapse; margin: 0 0 8px; font-size: 0.86rem; }
+.cc-explain-body th, .cc-explain-body td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--cc-border); }
+/* Facilities: what each one does. */
+.cc-fac-helps { list-style: none; margin: 4px 0 0; padding: 0; font-size: 0.82rem; line-height: 1.4; }
+.cc-fac-helps li { margin: 2px 0; overflow-wrap: anywhere; }
+
+/* Potential and class (play-test): the staff's estimate of a player's peak overall, or a scouted
+   range for another team's player, beside his overall on the depth chart and roster. */
+.cc-depth-row { grid-template-columns: 52px minmax(0, 1fr) minmax(36px, auto); }
+.cc-depth-nums { display: grid; justify-items: end; gap: 1px; }
+.cc-depth-pot { font-size: 0.72rem; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cc-depth-pot-label { color: var(--cc-dim); letter-spacing: 0.04em; font-size: 0.62rem; }
+.cc-depth-class { white-space: nowrap; }
+.cc-trait { font-size: 0.66rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--cc-accent-text); white-space: nowrap; }
+.cc-trait[data-trait="elite"] { color: #da77f2; }
+.cc-trait[data-trait="impact"] { color: #74c0fc; }
+.cc-pot { text-align: right; }
+.cc-roster-row .cc-pot.cc-num { font-size: 1.05rem; line-height: 1; }
+.cc-roster-row .cc-pot[data-range] { font-size: 0.8rem; }
+.cc-roster[data-scouted] .cc-roster-row { grid-template-columns: 30px minmax(0, 1fr) 36px 48px; }
+@media (min-width: 48em) {
+  .cc-roster[data-scouted] .cc-roster-row { grid-template-columns: 34px minmax(0, 2fr) 96px 92px 96px minmax(0, 1.3fr) 36px 70px 44px 60px; }
+}
+.cc-potential-range { font-size: 0.85rem; color: var(--cc-dim); font-weight: 600; }
+/* Recruiting: the one-tap contact plan. */
+.cc-rec-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 10px; }
+.cc-rec-top .mantine-Button-root { min-height: 44px; }
+
+/* Conference titles (play-test): a trophy and the conference's name on a champion's season, the
+   title game's result, and the program's totals on the History page. */
+.cc-conf-champ { display: flex; align-items: center; gap: 4px; margin-top: 2px; font-size: 0.66rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: #fcc419; }
+.cc-title-game { white-space: nowrap; }
+.cc-title-game-result { font-weight: 700; }
+.cc-title-game[data-result="W"] .cc-title-game-result { color: #51cf66; }
+.cc-title-game[data-result="L"] .cc-title-game-result { color: #ff6b6b; }
+.cc-program-tiles { display: grid; gap: 8px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (min-width: 48em) { .cc-program-tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+.cc-program-tile { display: grid; gap: 2px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--cc-border); background: var(--cc-surface); min-width: 0; }
+.cc-program-tile[data-trophy] { border-color: rgba(252, 196, 25, 0.5); }
+.cc-program-value { display: inline-flex; align-items: center; gap: 6px; font-family: var(--cc-heading); font-weight: 700; font-size: 1.5rem; line-height: 1.1; }
+.cc-program-tile[data-trophy] .cc-program-value { color: #fcc419; }
+
+/* The projected playoff under Rankings → CFP: the field by seed, then the bracket in its own box. */
+.cc-proj-field { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; grid-template-columns: minmax(0, 1fr); border: 1px solid var(--cc-border); border-radius: 14px; background: var(--cc-surface); overflow: hidden; }
+@media (min-width: 48em) { .cc-proj-field { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 0; } }
+.cc-proj-entrant { display: grid; grid-template-columns: 26px 24px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 48px; padding: 6px 12px; border-top: 1px solid rgba(42, 54, 68, 0.6); }
+.cc-proj-entrant[data-mine] { background: #262a22; }
+.cc-proj-seed { font-family: var(--cc-heading); font-weight: 700; font-size: 1.1rem; text-align: right; color: var(--cc-accent-text); }
+.cc-proj-team { display: flex; flex-direction: column; min-width: 0; }
+.cc-proj-school { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cc-proj-bid { font-size: 0.75rem; color: var(--cc-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cc-proj-bye { font-size: 0.66rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--cc-accent-text); border: 1px solid rgba(255, 193, 7, 0.45); border-radius: 999px; padding: 2px 8px; }
+
+/* Home's game-day card: Continue stopped on the player's game day. */
+.cc-gameday { border: 2px solid var(--cc-accent); border-radius: 12px; padding: 12px; }
+.cc-gameday-buttons .mantine-Button-root { flex: 1; min-height: 48px; }
+.cc-gameday-settings { display: grid; gap: 8px; }
+.cc-gameday-settings > summary { display: flex; align-items: center; min-height: 44px; font-size: 0.875rem; font-weight: 700; color: var(--cc-accent-text); cursor: pointer; }

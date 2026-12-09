@@ -1,10 +1,15 @@
 import type { LiveState, LiveTeam, Side } from '../../api/types'
 import { downAndDistance, periodLabel } from '../../lib/gameReport'
+import { clockText } from '../../lib/live/clock'
+import type { Clocks } from '../../lib/live/director'
 import TeamCrest from '../TeamCrest'
 
 /** The scorebug: each team's crest, abbreviation and score (the one with the ball marked in its
- * colour), its timeouts left as pips; the period and clock; down and distance and the spot. */
-export default function Scorebug({ home, away, state }: { home: LiveTeam; away: LiveTeam; state: LiveState }) {
+ * colour), its timeouts left as pips; the period, the game clock and (between snaps) the play
+ * clock as the director runs them (docs/LIVE.md, "Clocks"); down and distance and the spot. */
+export default function Scorebug({ home, away, state, clocks }: { home: LiveTeam; away: LiveTeam; state: LiveState; clocks?: Clocks }) {
+  const game = clocks && clocks.game !== null ? clockText(clocks.game) : state.clock
+  const play = clocks?.play ?? null
   const side = (s: Side, team: LiveTeam) => (
     <div className="cc-bug-team" data-side={s} data-ball={state.offense === s || undefined} style={{ ['--cc-team' as string]: team.color_primary }}>
       <TeamCrest abbr={team.abbr} colors={[team.color_primary, team.color_secondary]} size={30} />
@@ -23,7 +28,12 @@ export default function Scorebug({ home, away, state }: { home: LiveTeam; away: 
       {side('away', away)}
       <div className="cc-bug-mid">
         <span className="cc-bug-clock">
-          {state.period <= 4 ? `Q${state.period}` : periodLabel(state.period)} {state.clock ?? ''}
+          {state.period <= 4 ? `Q${state.period}` : periodLabel(state.period)} <span data-testid="game-clock">{game ?? ''}</span>
+          {play !== null && (
+            <span className="cc-bug-play" data-low={play <= 10 || undefined} data-frozen={clocks?.frozen || undefined} aria-label={`Play clock ${Math.ceil(play - 1e-6)}`} data-testid="play-clock">
+              {Math.max(0, Math.ceil(play - 1e-6))}
+            </span>
+          )}
         </span>
         <span className="cc-bug-down">{[down, state.ball_on].filter(Boolean).join(' · ')}</span>
       </div>

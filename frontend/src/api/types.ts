@@ -88,6 +88,7 @@ export interface RosterPlayer {
   jersey: number | null
   class_year: number // year in the program, 1 = first season
   class_label: string // Fr, So, Jr, Sr or 5th
+  seasons_left?: number // of eligibility, counting this one (5-in-5)
   redshirted: boolean // had a redshirt year before the 5-in-5 rule
   overall: number
   height_in: number
@@ -101,6 +102,7 @@ export interface RosterPlayer {
   injury_weeks?: number // games still to miss
   season_ending?: boolean
   scheme_fit?: number | null // 0-100 in his team's playbook
+  potential?: Potential | null // the staff's view, in a career
 }
 
 /** GET /api/teams/{key} */
@@ -166,6 +168,7 @@ export interface PlayerDetail {
   injury_weeks?: number
   season_ending?: boolean
   scheme_fit?: SchemeFitBrief | null
+  potential?: Potential | null // the staff's view, in a career
 }
 
 /** What a save says about its career. Careers arrive in M3; until then it may hold anything. */
@@ -518,6 +521,7 @@ export interface StandingsRow {
 export interface StandingsTable {
   conference: string // key
   name: string
+  ordered_by?: 'conference' | 'overall' // overall before the conference's first game
   rows: StandingsRow[]
 }
 
@@ -536,6 +540,7 @@ export interface DashboardOut {
   top25: RankedTeam[] // the latest AP poll, all 25
   standings: StandingsTable // the user's conference
   news: NewsItem[] // newest first, 10
+  game_day?: boolean // Continue stopped on the user's game day, his game still to play: Watch or Sim
 }
 
 /** GET /api/schedule: a team's season. Bye weeks have no line. */
@@ -614,6 +619,10 @@ export interface LiveState {
   yardline: number // 0-100 from the offense's own goal line
   timeouts: { home: number; away: number }
   snap: number
+  seconds?: number | null // the game clock in seconds (null in overtime)
+  play_clock?: number | null // the play clock for the coming down: 40, or 25 when the clock waits for the snap
+  clock_mode?: 'running' | 'ready' | 'stopped' | null // how the game clock starts before it
+  next_used?: number | null // when the AI offense would snap (seconds of the play clock)
 }
 
 export interface LivePlayer {
@@ -679,6 +688,18 @@ export interface LiveDecision {
     intents?: Partial<Record<DefenseIntent, DefenseCall>>
   }
   need: LiveNeed[]
+  play_clock?: LiveClock | null // the play clock before this snap (docs/LIVE.md, "Clocks")
+}
+
+/** The play clock before a down: its length, whether the game clock runs with it, the earliest the
+ * offense can snap and when the AI would (seconds of the play clock). */
+export interface LiveClock {
+  play_clock: number
+  mode: 'running' | 'ready' | 'stopped'
+  ready_delay: number
+  min_used: number
+  used: number
+  seconds: number
 }
 
 /** The choreographer's picture of a snap (LIVE.md, Anim): 10 Hz frames in the snap's offense frame. */
@@ -716,7 +737,7 @@ export type LiveServerMessage =
     }
   | ({ type: 'state' } & LiveState)
   | ({ type: 'decision' } & LiveDecision)
-  | { type: 'play'; snap: number; play: Play; anim: Anim | null; highlight: boolean; state: LiveState; tempo?: 'huddle' | 'no_huddle' }
+  | { type: 'play'; snap: number; play: Play; anim: Anim | null; highlight: boolean; state: LiveState; tempo?: 'huddle' | 'no_huddle'; used?: number | null }
   | ({ type: 'drive' } & Drive)
   | { type: 'end'; report: LiveReport; game_id: number | null }
   | { type: 'error'; message: string }
@@ -725,9 +746,9 @@ export type LiveServerMessage =
 
 export type LiveClientMessage =
   | { type: 'next' }
-  | { type: 'call'; offense?: { play: string; formation: string }; defense?: { front: string; coverage: string; blitz: string } }
+  | { type: 'call'; offense?: { play: string; formation: string }; defense?: { front: string; coverage: string; blitz: string }; elapsed?: number; delay?: boolean }
   | { type: 'choice'; kind: 'fourth' | 'try' | 'kickoff'; choice: string }
-  | { type: 'timeout'; side: Side }
+  | { type: 'timeout'; side: Side; elapsed?: number }
   | ({ type: 'caller' } & LiveCallers)
   | { type: 'ask'; fourth: boolean; try: boolean }
   | { type: 'mode'; mode: LiveMode }
@@ -760,7 +781,7 @@ export interface BracketRound {
 export interface CfpOut {
   format: string // "twelve-team" | "twenty-four-team"
   teams: number
-  field: { seed: number; team: RankedTeam; bid: string; bye: boolean; rank: number | null }[]
+  field: { seed: number; team: RankedTeam; bid: string; bye: boolean; rank: number | null; champion_of?: string | null }[]
   rounds: BracketRound[]
   champion: string | null
 }
@@ -790,6 +811,8 @@ export interface PostseasonOut {
 export interface TeamSeason {
   season: number
   conference: string | null // its short name that season
+  conference_name?: string | null // its full name
+  title_game?: TitleGame | null // its conference title game, once played
   w: number
   l: number
   conf_w: number
@@ -805,9 +828,10 @@ export interface TeamSeason {
 
 /** GET /api/history */
 export interface HistoryOut {
-  champions: { season: number; national: TeamBrief | null; fcs: TeamBrief | null }[] // newest first
+  champions: { season: number; national: TeamBrief | null; fcs: TeamBrief | null; conferences?: ConferenceChampion[] }[] // newest first
   team: TeamBrief // the user's
   seasons: TeamSeason[] // the user's finished seasons, newest first
+  summary?: ProgramSummary // the user's program over them
 }
 
 /** GET /api/teams/{key}/seasons */
@@ -839,6 +863,10 @@ export interface DepthPlayer {
   injury: string | null
   injury_weeks: number
   season_ending: boolean
+  class_year?: number // year in the program, 1 = first season
+  class_label?: string // Fr, So, Jr, Sr or 5th
+  seasons_left?: number // of eligibility, counting this one (5-in-5)
+  potential?: Potential | null // the staff's estimate
 }
 
 export interface DepthPosition {
@@ -992,11 +1020,36 @@ export interface RecruitingOut {
   hours: { budget: number; planned: number }
   contact: { call_hours: number; text_hours: number; visit_hours: number; max_calls: number; max_texts: number }
   scouting: { left: number; cost: number }
+  rules: RecruitingRules
   offers: { open: number; max: number }
   board: { count: number; max: number }
   class: { commits: number; signed: number; cap: number; rank: number | null; points: number }
   needs: Record<string, number> // places still wanted, by position
   home_games: { game_id: number; date: string; opponent: TeamBrief }[] // for official visits
+}
+
+/** The numbers the recruiting help quotes (recruiting.yaml). */
+export interface RecruitingRules {
+  hours_base: number // a week, before the staff
+  staff: number // the staff's multiplier on hours and effect
+  call_points: number
+  text_points: number
+  visit_points: number
+  visits_per_recruit: number
+  decay: number // interest lost a week without contact
+  offer_boost: number
+  offer_weekly: number
+  official_boost: number
+  official_min_interest: number
+  unofficial_boost: number
+  big_margin: number
+  results: { big_win: number; win: number; loss: number; big_loss: number }
+  commit_min: number
+  margin: number
+  flip_margin: number
+  interest_weight: number
+  appeal_weight: number
+  scouting_contact: number
 }
 
 export interface BoardRow {
@@ -1199,6 +1252,29 @@ export interface Facility {
   ready: string | null
   upgrade_cost: number | null
   months: number
+  upkeep: number // a year, at this level
+  helps: string[] // what it does for the program, in the game's numbers
+  next_level: string[] // what the next level adds
+}
+
+/** The numbers the Finances page's explanations quote (money.yaml). */
+export interface FinanceRules {
+  cap: number
+  facilities_weight_top: number // facilities' share of a recruit's choice when they matter most to him
+  facilities_weight: number // ...and when they don't
+  underpaid: number
+  morale_per_week: number
+  stars: number
+  portal_underpaid: number
+  retention_money: number
+  retention_role: number
+  operations: number
+  upkeep_per_level: number
+  deficit_cover: number
+  cfp_per_round: number
+  bowl: number
+  ai_upgrade_reserve: number
+  nil_regression: number
 }
 
 /** GET /api/finances, POST /api/finances/facilities/{kind}/upgrade */
@@ -1216,6 +1292,7 @@ export interface FinancesOut {
   reserves: number
   by_kind: { kind: string; amount: number }[]
   facilities: Facility[]
+  rules: FinanceRules
 }
 
 /** GET /api/finances/ledger */
@@ -1338,4 +1415,69 @@ export interface HallOut {
   coaches: Inductee[]
   bar: number
   your_coach: { name: string; score: number; bar: number; summary: string; inducted: boolean } | null
+}
+
+/** An entry of the update log (data/changelog.yaml). */
+export interface ChangelogEntry {
+  version: string // MAJOR.MINOR ("1.12"), the version the change shipped in
+  date: string // ISO date of the update
+  title: string
+  changes: string[] // plain-language bullets
+}
+
+/** GET /api/changelog: the update log, newest first, and the build the server runs. */
+export interface Changelog {
+  version: string // the version this server runs ("unknown" without git)
+  commit: string // short hash, or "unknown"
+  commit_date: string // ISO 8601, or "unknown"
+  branch: string
+  dirty: boolean // tracked files changed since the commit
+  entries: ChangelogEntry[] // newest first
+}
+
+// --- Potential, conference titles, the projected playoff (play-test) ------------------------------
+
+/** The user's view of a player's potential (projected peak overall): for his own players the
+ * staff's estimate (``value``, ``low``-``high`` its ±) and development trait; for everyone else's a
+ * scouted range (``value`` its middle). */
+export interface Potential {
+  value: number
+  low: number
+  high: number
+  trait: 'normal' | 'impact' | 'star' | 'elite' | null // his own players only
+  own: boolean
+}
+
+export interface ConferenceChampion {
+  conference: string // its key
+  name: string
+  team: TeamBrief
+}
+
+export interface TitleGame {
+  game_id: number
+  name: string | null // "SEC Championship"
+  opponent: TeamBrief
+  result: 'W' | 'L'
+  score: string // the team's first: "31-24"
+}
+
+export interface ProgramSummary {
+  seasons: number
+  wins: number
+  losses: number
+  conference_titles: number
+  title_games: number
+  bowl_wins: number
+  playoffs: number
+  national_titles: number
+}
+
+/** GET /api/cfp-projection: the playoff if the season ended today. */
+export interface CfpProjectionOut {
+  season: number
+  selected: boolean // the real field is chosen: the Postseason page has it
+  week: number | null // the committee ranking it comes from
+  cfp: CfpOut | null // null before the committee's first ranking
+  champions: ConferenceChampion[] // the FBS conferences' leaders today
 }

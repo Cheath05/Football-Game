@@ -15,7 +15,12 @@ Commands are plain dicts, logged as ``(snap number, command)``:
 - ``{"type": "fourth", "choice": "go" | "punt" | "fg"}``;
 - ``{"type": "try", "choice": "kick" | "two"}``;
 - ``{"type": "kickoff", "choice": "deep" | "onside"}``;
-- ``{"type": "timeout", "team": "home" | "away"}`` (before the next snap).
+- ``{"type": "timeout", "team": "home" | "away", "used": seconds?}`` (before the next snap;
+  with ``used``, called that far into the play clock: the game clock runs that long first);
+- ``{"type": "clock", "used": seconds, "delay": bool}``: the offense snaps after ``used`` seconds
+  of the play clock (a user calling in real time), clamped to when the offense can be lined up
+  (``play_clock_plan()["min_used"]``) and the play clock; ``delay``: the play clock ran out, and
+  the offense takes a delay-of-game foul instead of a snap.
 A command that doesn't fit the next snap when it comes (a play call before a kickoff) is ignored.
 """
 
@@ -38,6 +43,7 @@ from cfbcoach.engine.config import (
 from cfbcoach.engine.config import Play as PlayDef
 from cfbcoach.engine.coordinator import (
     CALL_DRAWS,
+    CLOCK_HURRY,
     CLOCK_NORMAL,
     U_CHOICE,
     U_FORMATION,
@@ -144,7 +150,7 @@ from cfbcoach.engine.state import (
 )
 from cfbcoach.engine.trace import Trace
 
-COMMANDS = ("offense", "defense", "fourth", "try", "kickoff", "timeout", "gameplan")
+COMMANDS = ("offense", "defense", "fourth", "try", "kickoff", "timeout", "gameplan", "clock")
 PLAN_SLIDERS = ("run_pass", "tempo", "deep_shots", "blitz_rate", "shell", "man_zone", "press",
                 "fourth_down", "two_point")
 assert CALL_DRAWS == 19, "Game._uniforms writes out the call stream's draws: update it too"
@@ -216,6 +222,8 @@ class Game:
                               4 * r.play_clock)
         self._u: list[float] | None = None
         self._last: Play | None = None
+        self.last_used: float | None = None  # play-clock seconds used before the last snap
+        self._delay = False  # the coming snap is a delay of game (the user let the clock run out)
         # A watched game records each snap for the choreographer (engine/trace.py): no draws.
         self.tracing = False
         self.trace: Trace | None = None
@@ -329,6 +337,33 @@ class Game:
                           "top": [_defense_json(c) for c in others]}
         return out
 
+    def play_clock_plan(self) -> dict[str, Any] | None:
+        """The play clock before the next down (None before a kickoff or a try, or in
+        overtime): its length (40, or 25 when the clock waits for the snap), whether the game
+        clock runs with it ("running"), from the ready-for-play ("ready", ``ready_delay`` seconds
+        in) or waits for the snap ("stopped"), the earliest the offense can snap (``min_used``
+        seconds in: lined up from the huddle, or with no huddle in a hurry) and when the AI
+        would (``used``). Costs no draws: the snap's uniforms are drawn once either way."""
+        st = self.state
+        if st.phase != SCRIMMAGE or st.ot:
+            return None
+        fb = self.fb
+        r = fb.rules
+        side = st.offense
+        calm = self._calm()
+        mode = CLOCK_NORMAL if calm else clock_mode(st, side, fb)
+        u = self._uniforms()
+        used = play_clock_used(fb, self.plans[side], mode, u[U_TEMPO])
+        t = fb.coord.tempo
+        line_up = (t.hurry if mode == CLOCK_HURRY else t.used[2]) - t.jitter
+        stopped = st.clock_mode == ON_SNAP or st.untimed
+        length = r.play_clock_admin if stopped else r.play_clock
+        return {"play_clock": int(length),
+                "mode": "stopped" if stopped else "ready" if st.clock_mode == READY
+                else "running",
+                "ready_delay": float(r.ready_delay), "min_used": max(3.0, float(line_up)),
+                "used": float(min(used, length)), "seconds": float(st.clock)}
+
     def snap(self) -> Play:
         """Resolve the next snap and return its Play (timeouts and the ends of periods before it
         go into the log too)."""
@@ -340,6 +375,8 @@ class Game:
         u = self._uniforms()
         self._last = None
         self.trace = None
+        self.last_used = None
+        self._delay = False
         while st.phase != END:
             if st.phase in (SCRIMMAGE, KICKOFF) and not st.ot and st.clock <= 0 \
                     and not st.untimed:
@@ -361,6 +398,7 @@ class Game:
             break
         self.snaps += 1
         self._u = None
+        self._delay = False
         self.pending.clear()
         if st.phase in (SCRIMMAGE, KICKOFF) and not st.ot and st.clock <= 0 and not st.untimed:
             rules.end_period(self)
@@ -419,7 +457,15 @@ class Game:
                 raise ValueError(f"a timeout is called by home or away, not {team!r}")
             if self.state.timeouts[SIDES.index(team)] <= 0:
                 raise ValueError(f"{team} has no timeouts left")
-            return {"type": kind, "team": team}
+            out = {"type": kind, "team": team}
+            if command.get("used") is not None:
+                out["used"] = _seconds(command["used"])
+            return out
+        if kind == "clock":
+            delay = command.get("delay", False)
+            if not isinstance(delay, bool):
+                raise ValueError(f"delay is true or false, not {delay!r}")
+            return {"type": kind, "used": _seconds(command.get("used")), "delay": delay}
         choices = {"fourth": ("go", "punt", "fg"), "try": ("kick", "two"),
                    "kickoff": ("deep", "onside")}[kind]
         choice = command.get("choice")
@@ -502,6 +548,14 @@ class Game:
         if cmd is not None:
             side = SIDES.index(cmd["team"])
             if st.timeouts[side] > 0:
+                if "used" in cmd and st.clock_mode != ON_SNAP and not st.untimed:
+                    run = cmd["used"] - (self.fb.rules.ready_delay if st.clock_mode == READY
+                                         else 0.0)
+                    run = min(max(0.0, run), max(0.0, st.clock - 1.0))  # it's called in time
+                    if rules.run_clock(self, run, st.offense, between=True):
+                        return
+                    if st.clock_mode == ON_SNAP:  # the two-minute warning stopped it first
+                        return
                 self._timeout(side)
             return
         for side in (st.offense, 1 - st.offense):
@@ -520,12 +574,21 @@ class Game:
         """The play clock runs before the snap (when the game clock is running, or from the
         ready-for-play). Returns whether the period ran out."""
         st = self.state
+        cmd = self._take("clock")
+        if cmd is not None:
+            self._delay = cmd["delay"]
         if st.clock_mode == ON_SNAP or st.untimed:
             st.clock_mode = ON_SNAP
             return False
         side = st.offense
         mode = CLOCK_NORMAL if calm else clock_mode(st, side, self.fb)
         used = play_clock_used(self.fb, self.plans[side], mode, u[U_TEMPO])
+        if cmd is not None:
+            plan = self.play_clock_plan()
+            assert plan is not None
+            top = float(self.fb.rules.play_clock)
+            used = top if cmd["delay"] else min(top, max(plan["min_used"], cmd["used"]))
+        self.last_used = used
         if st.clock_mode == READY:
             used = max(0.0, used - self.fb.rules.ready_delay)
         st.clock_mode = ON_SNAP
@@ -688,6 +751,9 @@ class Game:
         names = (s.formation.name, play.name, call.front.name, call.coverage.name,
                  call.blitz.name)
         foul = pen.pre_snap(fb, rng, s.loud, s.off_men, s.def_men)
+        if self._delay:  # the user let the play clock run out
+            foul = pen.Foul(next(x for x in fb.penalties if x.key == "delay-of-game"), True,
+                           s.off_men[QB])
         if foul is not None:
             p = self._entry("penalty", side, st.yardline, clock)
             p.drive = drive.n
@@ -1481,6 +1547,13 @@ def _defense_json(call: DefCall) -> dict[str, Any]:
     return {"front": call.front.key, "coverage": call.coverage.key, "blitz": call.blitz.key,
             "front_name": call.front.name, "coverage_name": call.coverage.name,
             "blitz_name": call.blitz.name}
+
+
+def _seconds(value: Any) -> float:
+    """A command's seconds of play clock: a number from 0 to 60."""
+    if isinstance(value, bool) or not isinstance(value, int | float) or not 0 <= value <= 60:
+        raise ValueError(f"used is seconds of the play clock (0-60), not {value!r}")
+    return float(value)
 
 
 # Intentional grounding isn't drawn at a rate: it comes from the quarterback throwing it away

@@ -3,19 +3,20 @@ import { Drawer, Modal } from '@mantine/core'
 import type { LiveClientMessage, LiveDecision } from '../../api/types'
 import { useDevice } from '../../lib/device'
 import { sheetTitle } from '../../lib/live/calls'
-import PlayPicker from './PlayPicker'
+import PlayPicker, { type SheetClock } from './PlayPicker'
 
 /** The calls the user owes for the coming snap (``decision.need``), in the Detailed view: the
  * picture cards of PlayPicker, in a sheet from the bottom on a phone and a dialog on a computer. */
-export default function PlayCallSheet({ decision, liveId, offenseBook, onAnswer }: {
+export default function PlayCallSheet({ decision, liveId, offenseBook, onAnswer, clock }: {
   decision: LiveDecision | null
   liveId: string
   offenseBook: string | null
   onAnswer: (calls: LiveClientMessage[]) => void
+  clock?: SheetClock
 }) {
   const { phone } = useDevice()
   const title = decision ? sheetTitle(decision) : ''
-  const body = decision ? <PlayPicker key={decision.snap} decision={decision} liveId={liveId} offenseBook={offenseBook} onAnswer={onAnswer} /> : null
+  const body = decision ? <PlayPicker key={decision.snap} decision={decision} liveId={liveId} offenseBook={offenseBook} onAnswer={onAnswer} clock={clock} /> : null
   if (phone) {
     return (
       <Drawer

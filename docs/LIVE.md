@@ -93,9 +93,9 @@ the career loop.
 | type | payload |
 |---|---|
 | `init` | `live_id`, `key`, `home`, `away` (ENGINE.md TeamLine without score/periods), `user_side`, `callers` (`{offense: 'ai'\|'user', defense: ...}` for the user's side), `ask` (`{fourth, try}`), `mode`, `roster` (`{id: {name, pos, jersey, side}}`), `state` |
-| `state` | `period`, `clock`, `home`, `away` (scores), `offense` (side), `down`, `distance`, `ball_on`, `yardline`, `timeouts` (`{home, away}`), `snap` |
-| `decision` | `Game.next_decision()`'s output plus `need: ('offense' \| 'defense' \| 'fourth' \| 'try' \| 'kickoff')[]`, the inputs the user owes. Sent after each play when the user calls something for the coming snap. |
-| `play` | `snap`, `play` (ENGINE.md Play), `anim` (Anim, or null when not animated), `highlight` (bool), `state` (after the play) |
+| `state` | `period`, `clock`, `home`, `away` (scores), `offense` (side), `down`, `distance`, `ball_on`, `yardline`, `timeouts` (`{home, away}`), `snap`; the clocks for the coming down (null before a kickoff or a try, in overtime, at the end): `seconds` (the game clock), `play_clock` (40 or 25), `clock_mode` (`running`, `ready`, `stopped`), `next_used` (when the AI offense would snap) |
+| `decision` | `Game.next_decision()`'s output plus `need: ('offense' \| 'defense' \| 'fourth' \| 'try' \| 'kickoff')[]`, the inputs the user owes. Sent after each play when the user calls something for the coming snap. `play_clock`: `Game.play_clock_plan()` (ENGINE.md), or null. |
+| `play` | `snap`, `play` (ENGINE.md Play), `anim` (Anim, or null when not animated), `highlight` (bool), `state` (after the play), `used` (the play clock used before the snap, or null when the clock waited for it; not on timeouts and period ends) |
 | `drive` | an ENGINE.md Drive, when a drive ends |
 | `end` | `report` (GameReport, plus `commands`), `game_id` (career) or null |
 | `error` | `message` |
@@ -105,9 +105,9 @@ the career loop.
 | type | payload |
 |---|---|
 | `next` | Resolve and send the next snap. Queued calls and choices apply to it; anything the user owes and hasn't given is filled by the AI's suggestion. |
-| `call` | `offense: {play, formation}` and/or `defense: {front, coverage, blitz}` (keys from `decision`) |
+| `call` | `offense: {play, formation}` and/or `defense: {front, coverage, blitz}` (keys from `decision`); `elapsed` (seconds of play clock the user took, in real time) and `delay` (the play clock ran out and delay of game is on). With `elapsed` or `delay` and no offense, the OC's call is snapped then. |
 | `choice` | `kind: 'fourth' \| 'try' \| 'kickoff'`, `choice` (from the decision's options) |
-| `timeout` | `side`, at most the team's remaining timeouts |
+| `timeout` | `side`, at most the team's remaining timeouts; `elapsed`: called that far into the play clock |
 | `caller` | `offense` and `defense`, each `'ai' \| 'user'` |
 | `ask` | `fourth` and `try` booleans: whether to ask the user on 4th downs and tries when the AI calls |
 | `mode` | `'full' \| 'highlights' \| 'scores'` |
@@ -161,8 +161,8 @@ the career loop.
   - the result card 1.2 s.
 
   Touchdowns and turnovers hold 3 s at any speed. The next `next` goes out once the result card is done.
-- **Scorebug:** abbr and score for both teams, the period and clock, down & distance, ball on, and
-  timeout pips. The possession arrow uses team colours.
+- **Scorebug:** abbr and score for both teams, the period, the game clock and (between snaps) the play
+  clock, down & distance, ball on, and timeout pips. The possession arrow uses team colours.
 - **Controls:** pause/resume, speed, mode, timeout (the user's team), "Finish game", "Watch highlights".
   Under them, "You call: Offense / Defense" (pressed when the user calls it), then "When the AI calls:
   ask me…" with the 4th-down and try switches.
@@ -239,3 +239,39 @@ the career loop.
 - **Watching again:** every user game the career stores (watched or simulated) keeps its setup with its report, so
   `POST /api/live {replay: game_id}` works for any of them. `GET /api/games/{id}` says `watchable: true` for those and
   doesn't send the setup itself.
+
+## Clocks
+
+The scorebug always shows the game clock, and between snaps a play clock (40, or 25 when the game clock
+waits for the snap). The director runs both (`lib/live/director.ts`, `lib/live/clock.ts`); the server
+says where they stand after each play (`state.seconds`, `play_clock`, `clock_mode`, `next_used`) and how
+much of the play clock each snap used (`play.used`).
+
+- **When the AI calls the snap** the clocks are only a picture. They tick down in the huddle, compressed
+  into the huddle's pacing at the chosen speed, and the set lands them exactly on the snap's own clock.
+  During the play the game clock runs to where it stopped.
+- **When the user calls the offense** (the Clock setting "Real time", the default), the clocks run in real
+  seconds while the sheet's open, from the moment the ball is spotted: one real second is one game
+  second, whatever the speed.
+  - The snap comes when the user calls it, at the play clock as it stands: the call carries `elapsed`.
+    The server clamps it (0-60, then the engine to between when the offense can line up and the play
+    clock). If the user calls before the offense could line up, the rest plays out at viewer speed.
+  - If the play clock reaches 0, the OC's call is snapped at 0 (`{type: 'call', elapsed: 40}`). With
+    Settings' "Delay of game" on (it's off by default) the user takes a 5-yard penalty instead
+    (`delay: true`).
+  - When the clock isn't running (after an incompletion, out of bounds, a change of possession), only the
+    play clock runs.
+- **When the user calls the defense,** the offense's AI has already decided when it will snap
+  (`decision.play_clock.used`). The clocks run in real time down to it; the call must be in by then, or
+  the DC's is used. A timeout can be called any time before that.
+- **Timeout:** the sheet has its own Timeout button. It stops both clocks where they stand (the timeout
+  carries `elapsed`, and the engine runs the game clock that long first), and the user then calls the
+  play with the clock stopped.
+- **Pausing** the viewer pauses the clocks.
+- **"Stopped while I choose"** (the Clock setting beside "You call", and in Settings, kept on this
+  device): the old way. The clocks wait while the sheet's open and the AI's pacing decides the runoff.
+- **Determinism:** the seconds the user took are logged as commands (`clock`, and `timeout` with `used`,
+  ENGINE.md), so a replay plays the same game, and a game with no user commands matches the instant
+  result exactly.
+- **Browser checks** run the clock faster: `window.__cfbcoachClockRate = 20` makes a 40-second play clock
+  run out in two (`e2e/live.mjs`).
