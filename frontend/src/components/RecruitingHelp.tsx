@@ -52,7 +52,7 @@ export default function RecruitingHelp({ r }: { r: RecruitingOut }) {
       <p>
         <b>Visits.</b> An official visit is on a home game’s weekend and needs {num(k.official_min_interest)} interest. Once the game is played he gains {num(k.official_boost)} × (½ + fit) ×
         the result: a big win (by {k.big_margin}+) ×{k.results.big_win}, a win ×{k.results.win}, a loss ×{k.results.loss}, a big loss ×{k.results.big_loss}. Host your best targets at games
-        you expect to win comfortably. An unofficial visit is smaller ({num(k.unofficial_boost)} × (½ + fit)) and comes at the next week’s step.
+        you expect to win comfortably. An unofficial visit is smaller ({num(k.unofficial_boost)} × (½ + fit)), comes at the next week’s step, and you can host {k.unofficial_per_week} a week.
       </p>
       <p>
         <b>Commitment.</b> He commits only to a program that has offered him. As the cycle goes on he gets ready to decide; then he scores each offer {Math.round(k.interest_weight * 100)}% on

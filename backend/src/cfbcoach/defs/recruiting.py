@@ -261,7 +261,11 @@ class SigningDef(DefModel):
 
 class AssistantDef(DefModel):
     suggestions: int = Field(ge=1)
-    visit_top: int = Field(ge=0)
+    board_size: int = Field(ge=1)
+    offers_per_need: float = Field(ge=0)
+    drop_weeks: int = Field(ge=0)
+    drop_standing: int = Field(ge=2)
+    drop_gap: float = Field(ge=0)
     official_top: int = Field(ge=0)
     visit_interest: float = Field(ge=0, le=100)
     visits_a_week: int = Field(ge=0)

@@ -151,3 +151,26 @@ portal:
   choose: {money: 1.0, starter: 0.8, rotation: 0.3, prestige: 1.2, distance: 0.25, fit: 0.3,
            sd: 0.35}
   roster_max: 105
+
+# The roster plan for next season and the portal assistant (career/rosterplan.py,
+# career/portal_assistant.py). The plan counts, by position, the returning players (5-in-5
+# eligibility), less those likely to leave (an NFL Draft declaration or the portal), plus the
+# class's commits and the transfers coming in, against the ideal depth; the recruiting
+# assistant's needs come from it.
+plan:
+  leaving: 0.5           # a returner this likely to leave (draft or portal) isn't counted on
+  starter_margin: 3      # a starter next season: within this of the FBS starters' level
+  # The portal assistant. Retention: players at least retain_min likely to enter whom the plan
+  # needs (a starter next season, or at a position short of its ideal depth), most important
+  # first, offered their worth x retain_pay (never less than now) and a starting role if they'd
+  # start, while the offers stay within retain_budget of next season's cap.
+  retain_min: 0.12
+  retain_pay: 1.0
+  retain_budget: 0.35
+  # Portal targets: undecided entrants at the positions the plan fills from the portal (starting
+  # places nobody is left to fill), at least the starters' level less target_margin, the best
+  # first, offers_per_place offers a place; an offer is his worth x offer_pay (nil_share of it
+  # NIL), a starting role.
+  target_margin: 2
+  offers_per_place: 2
+  offer_pay: 1.1

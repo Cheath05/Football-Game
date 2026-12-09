@@ -46,6 +46,8 @@ import type {
   WorldInfo,
   AssistantOut,
   AtRiskOut,
+  PortalAssistantOut,
+  RosterPlanOut,
   BoardOut,
   ClassOut,
   ClassRankingsOut,
@@ -563,3 +565,25 @@ export const useCfpProjection = (enabled = true) =>
 // A season in brief (GET /api/season-summary): the pop-up when Continue ends a season.
 export const useSeasonSummary = (season: number | null) =>
   useQuery({ queryKey: ['season-summary', season], queryFn: () => api.get<SeasonSummaryOut>(`/season-summary${query({ season: season ?? undefined })}`), ...CAREER, enabled: useCareerLoaded() && season !== null })
+
+// --- The roster plan and the portal assistant ---
+
+/** The user's roster plan for next season, by position. */
+export const useRosterPlan = () => useQuery({ queryKey: ['portal', 'plan'], queryFn: () => api.get<RosterPlanOut>('/portal/plan'), ...CAREER, enabled: useCareerLoaded() })
+
+/** The portal assistant's advice: keep, let go, chase. */
+export const usePortalAssistant = () =>
+  useQuery({ queryKey: ['portal', 'assistant'], queryFn: () => api.get<PortalAssistantOut>('/portal/assistant'), ...CAREER, enabled: useCareerLoaded() })
+
+/** Switch the portal assistant on (it acts) or off (it suggests). */
+export function useSetPortalAssistant() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationKey: ['portal', 'assistant'],
+    mutationFn: (auto: boolean) => api.put<PortalAssistantOut>('/portal/assistant', { auto }),
+    onSuccess: (out) => {
+      client.setQueryData(['portal', 'assistant'], out)
+      void client.invalidateQueries({ queryKey: ['portal'] })
+    },
+  })
+}

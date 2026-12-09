@@ -1703,6 +1703,7 @@ a.cc-sched-row:focus-visible { outline: 2px solid var(--cc-accent); outline-offs
 .cc-sliders { display: grid; gap: 14px; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--cc-border); background: var(--cc-surface); }
 .cc-plan { display: grid; gap: 6px; }
 .cc-plan-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.cc-plan-top { flex-wrap: wrap; row-gap: 2px; }
 .cc-plan-label { font-weight: 700; }
 .cc-plan-value { font-size: 0.85rem; color: var(--cc-dim); font-variant-numeric: tabular-nums; }
 .cc-plan .mantine-Slider-root { padding-block: 10px; }
@@ -2202,3 +2203,19 @@ a.cc-honour:focus-visible { outline: 2px solid var(--cc-accent); outline-offset:
 .cc-gameday-settings .cc-seg:not([data-variant="chips"]) { overflow-x: auto; scrollbar-width: none; }
 .cc-gameday-settings .cc-seg-option { flex-shrink: 0; }
 .cc-gameday-settings .cc-seg[data-grow] .cc-seg-option { flex: 1 0 auto; }
+
+/* The roster plan and the portal assistant (components/RosterPlan.tsx). */
+.cc-plan { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+.cc-plan-pos > summary { flex-wrap: wrap; row-gap: 2px; }
+.cc-plan-pos[data-short] { border-color: rgba(245, 159, 0, 0.45); }
+.cc-plan-key { font-family: var(--cc-heading); min-width: 3ch; }
+.cc-plan-counts { flex: 1 1 12rem; min-width: 0; font-weight: 400; font-size: 0.85rem; color: var(--cc-dim); }
+.cc-plan-need { font-size: 0.85rem; color: var(--cc-accent-text); }
+.cc-plan-players { list-style: none; margin: 0; padding: 0 14px 6px; display: grid; gap: 2px; }
+.cc-plan-players > li { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; }
+.cc-plan-players > li[data-leaving] .cc-rec-name { opacity: 0.6; text-decoration: line-through; }
+.cc-plan-note { margin: 0; padding: 0 14px 12px; font-size: 0.82rem; color: var(--cc-dim); }
+.cc-plan-head { margin: 12px 0 6px; font-size: 0.95rem; }
+.cc-plan-why { color: inherit; }
+.cc-inline-link { display: inline; min-height: 0; min-width: 0; }
+@media (pointer: coarse) { .cc-inline-link { display: inline-flex; min-height: 44px; } }

@@ -156,6 +156,33 @@ async function portal(page, size, phone) {
   await page.goto(new URL('/portal', base).href)
   await page.getByRole('radiogroup', { name: 'Portal view' }).waitFor()
   const view = (name) => page.getByRole('radiogroup', { name: 'Portal view' }).getByRole('radio', { name })
+  // The roster plan (the default view): every position, its needs as the API has them.
+  const plan = await api('/portal/plan')
+  const rows = page.getByRole('list', { name: 'Roster plan by position' }).locator(':scope > li')
+  await rows.first().waitFor()
+  check((await rows.count()) === plan.positions.length, where(`${await rows.count()} plan positions of ${plan.positions.length}`))
+  const short = plan.positions.find((x) => x.need > 0) ?? plan.positions[0]
+  const fold = rows.filter({ has: page.locator('.cc-plan-key', { hasText: new RegExp(`^${short.position}$`) }) })
+  await fold.locator('summary').click()
+  const players = await fold.getByRole('list', { name: `${short.position} next season` }).locator('li').count()
+  check(players === Math.max(1, short.returning.length + short.transfers.length + short.commits.length), where(`${short.position}: ${players} players listed`))
+  // The portal assistant: its advice as the API gives it, and its switch.
+  const advice = await api('/portal/assistant')
+  const assistant = page.getByRole('region', { name: 'Portal assistant' })
+  if (advice.window === 'before') {
+    check((await assistant.getByRole('list', { name: 'Keep' }).locator('.cc-staff-row').count()) === advice.keep.length, where('keep list'))
+    if (advice.keep[0]) check((await assistant.innerText()).includes(advice.keep[0].reason), where('no keep reason'))
+  }
+  const toggle = page.getByRole('switch', { name: /Portal assistant/ })
+  await answered(page, 'PUT', '/portal/assistant', () => toggle.click())
+  check((await api('/portal/assistant')).auto === !advice.auto, where('the portal assistant switch did nothing'))
+  for (let i = 0; i < 150 && (await toggle.getAttribute('aria-checked')) !== String(!advice.auto); i++) await page.waitForTimeout(100)
+  await answered(page, 'PUT', '/portal/assistant', () => toggle.click())
+  check((await api('/portal/assistant')).auto === advice.auto, where("the portal assistant didn't switch back"))
+  if (phone) await fits(page, 'plan')
+  await shoot(page, `${size}-plan`)
+  console.log(`${size}: plan ${plan.need} places to fill (${plan.from_high_school} from high school), ${plan.from_portal} starting places for the portal, ${plan.leaving} may leave; assistant: keep ${advice.keep.length}, let go ${advice.let_go.length}`)
+
   await view('At risk').click()
   const atRisk = page.getByRole('list', { name: 'Players at risk' }).locator('.cc-staff-row')
   if (risk.players.length) await atRisk.first().waitFor()
@@ -190,7 +217,10 @@ async function portal(page, size, phone) {
       check(!(await api('/portal/offers')).offers.some((o) => o.player_id === e.id && o.status === 'open'), where(`the offer to ${e.last_name} is still open`))
       console.log(`${size}: offered ${e.first_name} ${e.last_name} (${e.position}) and withdrew it`)
     }
-  } else check(await page.getByText(/Nobody yet|No entrants/).isVisible(), where('no word that the portal is empty'))
+  } else {
+    const empty = page.locator('section[aria-labelledby="portal-entrants"]').getByText(/Nobody yet|No entrants/)
+    check(await empty.waitFor({ timeout: 10000 }).then(() => true, () => false), where('no word that the portal is empty'))
+  }
   if (phone) await fits(page, 'entrants')
   await shoot(page, `${size}-entrants`)
 
@@ -205,6 +235,21 @@ async function portal(page, size, phone) {
 /** Last (a screenshot taller than the screen drops the phone's touch emulation): the facilities
  * with their help open, and the budget and revenue-share help. */
 async function helpShot(page, size) {
+  // The roster plan with a short position opened, and the portal assistant.
+  await page.goto(new URL('/portal?view=plan', base).href)
+  const plan = page.getByRole('list', { name: 'Roster plan by position' })
+  await plan.locator(':scope > li').first().waitFor()
+  const short = plan.locator('.cc-plan-pos[data-short]').first()
+  if (await short.count()) await short.locator('summary').click()
+  await settle(page)
+  for (const [name, target] of [
+    ['portal-plan', plan.locator('xpath=ancestor::section[1]')],
+    ['portal-assistant', page.getByRole('region', { name: 'Portal assistant' })],
+  ]) {
+    const file = path.join(out, `cfbcoach-money-${size}-${name}.png`)
+    await target.screenshot({ path: file, style: '.mantine-AppShell-header, .mantine-AppShell-footer { visibility: hidden; }' })
+    shots.push(file)
+  }
   await page.goto(new URL('/finances', base).href)
   await page.locator('#fin-budget').waitFor()
   for (const [id, title, name] of [

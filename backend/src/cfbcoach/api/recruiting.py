@@ -97,6 +97,7 @@ class Rules(BaseModel):
     official_boost: float
     official_min_interest: float
     unofficial_boost: float
+    unofficial_per_week: int
     big_margin: int
     results: Results
     commit_min: float
@@ -151,7 +152,8 @@ class RecruitingOut(BaseModel):
     offers: OfferCount
     board: Count
     class_: ClassLine = Field(alias="class")
-    needs: dict[str, int]
+    needs: dict[str, int]  # high-school places still wanted, by position (the roster plan's)
+    portal_needs: dict[str, int]  # starting places the roster plan fills from the portal
     home_games: list[HomeGame]
 
 

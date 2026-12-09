@@ -7,15 +7,17 @@ import { useAtRisk, usePortal, usePortalMove, usePortalOffers, type PortalMove }
 import type { AtRiskPlayer, Entrant, PayRole, PortalOffersOut, PortalWindow } from '../api/types'
 import PayOffer, { type PayTerms } from '../components/PayOffer'
 import QueryProblem from '../components/QueryProblem'
+import { PortalAssistant, RosterPlan } from '../components/RosterPlan'
 import Segmented from '../components/Segmented'
 import { money } from '../lib/management'
 import { usePageHeader } from '../lib/pageHeader'
 import { POSITIONS } from '../lib/positions'
 import { shortDate } from '../lib/recruiting'
 
-export type PortalView = 'at-risk' | 'entrants' | 'offers'
+export type PortalView = 'plan' | 'at-risk' | 'entrants' | 'offers'
 
 const VIEWS: readonly { value: PortalView; label: string }[] = [
+  { value: 'plan', label: 'Plan' },
   { value: 'at-risk', label: 'At risk' },
   { value: 'entrants', label: 'Entrants' },
   { value: 'offers', label: 'Your offers' },
@@ -46,7 +48,7 @@ export default function PortalPage() {
       </div>
     )
   }
-  const view = search.view ?? (win.state === 'before' ? 'at-risk' : 'entrants')
+  const view = search.view ?? 'plan'
   const o = offers.data
   const send = (m: PortalMove) => move.mutate(m, { onSuccess: () => setOffering(null) })
   return (
@@ -82,7 +84,14 @@ export default function PortalPage() {
           Rounds: {win.rounds.map(shortDate).join(', ')}
         </Text>
       </section>
+      <PortalAssistant
+        busy={move.isPending}
+        onPick={(p) =>
+          setOffering({ kind: p.kind, id: p.id, name: p.name, worth: p.worth, start: { revenue_share: p.revenue_share, nil: p.nil, role: (p.role as PayRole | null) ?? null }, about: p.about })
+        }
+      />
       <Segmented label="Portal view" options={VIEWS} value={view} onChange={(next) => void navigate({ search: { view: next }, replace: true })} grow />
+      {view === 'plan' && <RosterPlan />}
       {view === 'at-risk' && (
         <AtRisk
           players={atRisk.data?.players ?? []}

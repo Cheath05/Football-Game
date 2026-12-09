@@ -86,6 +86,9 @@ def start(conn: Connection, meta: CareerMeta) -> RecruitingState:
                              auto=auto)
     state.scouting_left = scouting_points(board)
     write_state(conn, state)
+    from cfbcoach.career.rosterplan import refresh
+
+    refresh(conn, meta, force=True)  # the user's roster plan: the class's needs
     return state
 
 
@@ -107,6 +110,9 @@ def run_until(conn: Connection, meta: CareerMeta, day: date,
     steps = due(state, calendar_of(meta), day)
     if not steps:
         return 0
+    from cfbcoach.career.rosterplan import refresh
+
+    refresh(conn, meta)  # the user's roster plan, so his needs are up to date
     board = cycle.load_board(conn, seed=meta.seed, season=meta.season, user_key=meta.team,
                              auto=state.auto)
     if state.auto:
@@ -115,6 +121,13 @@ def run_until(conn: Connection, meta: CareerMeta, day: date,
         spend_scouting(board, state)
     for when, kind in steps:
         if kind == "week":
+            if state.auto:
+                from cfbcoach.recruiting.assistant import run_week
+                from cfbcoach.recruiting.programs import user_home_games
+
+                run_week(board, when, user_home_games(
+                    conn, meta.season, board.user_id, when.isoformat(),
+                    calendar_of(meta).signing_day.isoformat()))
             cycle.week(conn, board, when)
             state.last_step = when.isoformat()
             state.scouting_left = scouting_points(board)

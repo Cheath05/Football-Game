@@ -1,5 +1,5 @@
 import { Alert, Button, NativeSelect, Skeleton, Text, Title } from '@mantine/core'
-import { useNavigate, useSearch } from '@tanstack/react-router'
+import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { useState } from 'react'
 
 import { errorText } from '../api/client'
@@ -75,6 +75,7 @@ export default function RecruitingPage() {
 function Week({ r }: { r: RecruitingOut }) {
   const used = r.hours.budget > 0 ? Math.min(1, r.hours.planned / r.hours.budget) : 1
   const needs = Object.entries(r.needs).filter(([, n]) => n > 0)
+  const portal = Object.entries(r.portal_needs).filter(([, n]) => n > 0)
   return (
     <section className="cc-stat-section" aria-label="This week">
       <div className="cc-rec-week">
@@ -91,6 +92,14 @@ function Week({ r }: { r: RecruitingOut }) {
       <Text size="sm" c="dimmed">
         {needs.length ? `Needs: ${needs.map(([pos, n]) => `${pos} ${n}`).join(' · ')}` : 'No needs left: the class is full.'}
         {r.next_step && ` · Next week's recruiting ${shortDate(r.next_step)}`}
+      </Text>
+      <Text size="sm" c="dimmed">
+        From the{' '}
+        <Link to="/portal" search={{ view: 'plan' }} className="cc-text-link cc-inline-link">
+          roster plan
+        </Link>
+        : returning players less those likely to leave (the draft, the portal), against the ideal depth.
+        {portal.length > 0 && ` Starters to find in the portal: ${portal.map(([pos, n]) => `${pos} ${n}`).join(' · ')}.`}
       </Text>
       <RecruitingHelp r={r} />
     </section>

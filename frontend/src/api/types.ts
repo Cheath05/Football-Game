@@ -1058,7 +1058,8 @@ export interface RecruitingOut {
   offers: { open: number; max: number }
   board: { count: number; max: number }
   class: { commits: number; signed: number; cap: number; rank: number | null; points: number }
-  needs: Record<string, number> // places still wanted, by position
+  needs: Record<string, number> // high-school places still wanted, by position (the roster plan's)
+  portal_needs: Record<string, number> // starting places the roster plan fills from the portal
   home_games: { game_id: number; date: string; opponent: TeamBrief }[] // for official visits
 }
 
@@ -1076,6 +1077,7 @@ export interface RecruitingRules {
   official_boost: number
   official_min_interest: number
   unofficial_boost: number
+  unofficial_per_week: number
   big_margin: number
   results: { big_win: number; win: number; loss: number; big_loss: number }
   commit_min: number
@@ -1525,4 +1527,92 @@ export interface SeasonSummaryOut {
   conference: { name: string; summary: string; champion: TeamBrief | null; place: number | null; top: StandingsRow[]; news: { date: string; kind: string; headline: string }[] }
   national: { summary: string; champion: TeamBrief | null; cfp: { seed: number; team: RankedTeam }[] | null; final: GameLine | null; top10: RankedTeam[] }
   champions: { summary: string; teams: { conference: string; team: TeamBrief }[] }
+}
+
+// --- The roster plan and the portal assistant (docs/SEASON.md, "M8") ---
+
+export interface PlanReturner {
+  id: number
+  first_name: string
+  last_name: string
+  overall: number
+  potential: number
+  class_label: string // next season's
+  seasons_left: number // of eligibility, from next season
+  draft: number // chance he declares for the NFL Draft (1: he has)
+  portal: number // chance he enters the portal (1: he has)
+  leave: number
+  reason: string | null
+  counted: boolean // the plan counts on him
+  starter: boolean // a starter next season
+}
+
+export interface PlanPosition {
+  position: string
+  ideal: number
+  starters: number
+  level: number | null // the FBS starters' average overall
+  returning: PlanReturner[]
+  transfers: { id: number; first_name: string; last_name: string; overall: number; starter: boolean }[]
+  commits: { id: number; name: string; stars: number; signed: boolean }[]
+  counted: number
+  projected: number
+  need: number
+  from_portal: number
+  from_high_school: number
+}
+
+export interface RosterPlanOut {
+  season: number
+  next_season: number
+  positions: PlanPosition[]
+  need: number
+  from_portal: number
+  from_high_school: number
+  leaving: number
+}
+
+export interface AssistantPlayer {
+  id: number
+  first_name: string
+  last_name: string
+  position: string
+  overall: number
+  seasons_left: number
+  chance: number
+  reason: string
+}
+
+export interface KeepAdvice extends AssistantPlayer {
+  revenue_share: number
+  nil: number
+  role: string | null
+  worth: number
+  offered: boolean
+}
+
+export interface TargetAdvice {
+  id: number
+  first_name: string
+  last_name: string
+  position: string
+  overall: number
+  worth: number
+  decides: string
+  revenue_share: number
+  nil: number
+  role: string
+  reason: string
+  offered: boolean
+}
+
+export interface PortalAssistantOut {
+  auto: boolean // on, it acts: retention offers as the window opens, offers at each round
+  window: PortalWindow['state']
+  retention_budget: number
+  retention_used: number
+  keep: KeepAdvice[]
+  let_go: AssistantPlayer[]
+  targets: TargetAdvice[]
+  needs: Record<string, { portal: number; high_school: number }>
 }

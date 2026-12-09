@@ -311,7 +311,11 @@ def window_state(conn: Connection, meta: CareerMeta, today: date) -> dict[str, A
 
 def open_window(conn: Connection, meta: CareerMeta, teams: Teams, day: date,
                 desk: NewsDesk) -> int:
-    """The window opens: who enters. Returns how many did."""
+    """The window opens: who enters (after the portal assistant's retention offers, when it's
+    on). Returns how many did."""
+    from cfbcoach.career.portal_assistant import before_window
+
+    before_window(conn, meta, teams, day)
     p = load_money().portal
     user = teams.by_key[meta.team]
     chances = entry_chances(conn, meta, teams)
@@ -349,7 +353,11 @@ def open_window(conn: Connection, meta: CareerMeta, teams: Teams, day: date,
 
 
 def bid_round(conn: Connection, meta: CareerMeta, teams: Teams, day: date) -> None:
-    """AI programs bid on the undecided entrants."""
+    """AI programs bid on the undecided entrants (and the user's portal assistant, when it's
+    on)."""
+    from cfbcoach.career.portal_assistant import each_round
+
+    each_round(conn, meta, teams, day)
     p = load_money().portal
     user_id = teams.by_key[meta.team].id
     entrants = conn.execute(

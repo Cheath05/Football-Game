@@ -56,9 +56,14 @@ def test_the_recruiting_routes(api: TestClient) -> None:
     assert api.get("/api/recruiting/prospects/999999").status_code == 404
     helper = api.put("/api/recruiting/assistant", json={"auto": True}).json()
     assert helper["auto"] and helper["suggestions"]
-    for _ in range(2):  # to game week, then week 0: recruiting's July and August steps
+    # To game week, then week 0: recruiting's July and August steps. A new career's seed is
+    # random, and when the user plays in week 0 the first stop is his game day, before any
+    # recruiting step: one more week then.
+    for _ in range(4):
         assert api.post("/api/career/advance", json={"to": "week"}).status_code == 200
-    ranks = api.get("/api/recruiting/rankings").json()
+        ranks = api.get("/api/recruiting/rankings").json()
+        if ranks["rows"]:
+            break
     assert ranks["class_year"] == 2027 and ranks["rows"]
     mine = api.get("/api/recruiting/class").json()
     assert mine["team"]["key"] == "ohio-state"
@@ -86,3 +91,21 @@ def test_contact_top_targets_spends_the_week_on_the_best_chances(api: TestClient
     assert sum(1 for p in planned.values() if p["calls"] or p["texts"]) >= 10
     # More prospects than hours: some are left without contact this week.
     assert any(not (p["calls"] or p["texts"] or p["coach_visit"]) for p in planned.values())
+
+
+def test_the_roster_plan_and_portal_assistant_routes(api: TestClient) -> None:
+    created = api.post("/api/career/new", json={"slot": 1, "mode": "classic",
+                                                "team": "ohio-state", "coach": "Pat Smith"})
+    assert created.status_code == 200, created.text
+    plan = api.get("/api/portal/plan").json()
+    assert plan["next_season"] == plan["season"] + 1 and plan["positions"]
+    assert plan["need"] == sum(p["need"] for p in plan["positions"])
+    over = api.get("/api/recruiting").json()
+    assert over["portal_needs"] == {p["position"]: p["from_portal"] for p in plan["positions"]
+                                    if p["from_portal"]}
+    advice = api.get("/api/portal/assistant").json()
+    assert not advice["auto"] and advice["window"] == "before" and advice["targets"] == []
+    assert all(k["reason"].startswith("Keep:") for k in advice["keep"])
+    on = api.put("/api/portal/assistant", json={"auto": True}).json()
+    assert on["auto"] and api.get("/api/portal/assistant").json()["auto"]
+    assert api.put("/api/portal/assistant", json={"auto": "maybe"}).status_code == 422

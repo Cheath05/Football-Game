@@ -129,6 +129,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         'Offers: a prospect only commits to a school that has offered him. An offer gives his interest a jump and a little more every week it stands. You can have up to 60 open, and pull one at any time.',
       ],
       'He commits when he is ready to decide and one offer is clearly ahead of the rest (it weighs his interest and how well each school fits what he wants). A commitment can still flip to a much better offer, or fall apart if his interest sinks, so keep in touch with your commits. Most commitments sign on the early signing day (early December); National Signing Day in February signs the rest, and then it’s final. A class holds at most 28, and never takes your roster past 105. The page lists the positions you still need.',
+      'Your needs come from the roster plan (Portal → Plan): next season’s depth at each position, after the players likely to leave, so the class fills the real holes; the Recruiting page links to it and lists the starters better found in the portal.',
       'The recruiting assistant can run your board for you each week: targets, offers, calls and visits. Turn it off to do it yourself; it still suggests prospects who fit your needs. Your class and the national class rankings are on the same page.',
     ],
   },
@@ -148,7 +149,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       'Visits to campus (Visit on a prospect, on your board or his page):',
       [
         'Official visit: he comes to one of your home games, and the result counts. After a win by 17 or more the boost is 30% bigger than after a win; after a loss it is half as big; after a loss by 17 or more, a quarter. The boost is about 15 interest points, more if your program appeals to him and less if it doesn’t. He can make one official visit to you and 5 in all, and a home game can host up to 8.',
-        'Unofficial visit: a smaller boost, about 5 points, scaled the same way, counted at the next weekly update. No game needed. Up to 10 a week.',
+        'Unofficial visit: a smaller boost, about 5 points, scaled the same way, counted at the next weekly update. No game needed. Up to 3 a week.',
       ],
       'A routine that works, each week:',
       [
@@ -174,6 +175,8 @@ export const HELP_TOPICS: HelpTopic[] = [
         'Offers must fit under next season’s revenue-share cap and what your NIL collective has, and your roster can’t go past 105. You can withdraw an offer while he hasn’t decided.',
       ],
       'Transfers join you at the start of the next season.',
+      'Plan (the Portal page opens on it) shows next season by position: who is back, each player’s chance of leaving and why, the commits and transfers coming, and the places still to fill from high school and from the portal. Recruiting works from the same plan.',
+      'The portal assistant works from the plan. Off, it suggests: Keep (players at risk the plan needs, starters first, with a retention offer it would make), Let go (the rest, with the reason) and, while the window is open, Chase (the best entrants for each place you need). Each has a one-tap button that opens the offer, filled in. On, it makes the retention offers as the window opens and the transfer offers each round, within about a third of next season’s cap.',
     ],
   },
   {

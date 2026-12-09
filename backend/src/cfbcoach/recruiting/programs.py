@@ -62,6 +62,11 @@ class Program:
     class_count: int = 0
     is_user: bool = False
     max_players: int = 105  # roster.yaml's
+    # The user's roster plan (career/rosterplan.py): next season's players counted on by
+    # position before the class (likely departures out, transfers in), and the starting places
+    # it fills from the portal.
+    planned: dict[str, int] | None = None
+    reserved: dict[str, int] = field(default_factory=dict)
     facilities: float | None = None  # M8: the mean facility level (1-10)
     collective: float | None = None  # M8: the NIL collective against the FBS's biggest (0-1)
 
@@ -81,7 +86,8 @@ class Program:
     def target(self, defs: RecruitingDefs) -> int:
         """The class an AI program recruits toward."""
         p = defs.rules.programs
-        wanted = p.target_roster - self.returning_count
+        have = sum(self.planned.values()) if self.planned is not None else self.returning_count
+        wanted = p.target_roster - have
         return max(0, min(self.cap(defs), max(p.class_min, wanted)))
 
     def needs(self, defs: RecruitingDefs) -> dict[str, int]:
@@ -92,7 +98,9 @@ class Program:
         left = self.target(defs) - self.class_count
         if left <= 0:
             return {}
-        have = {p: len(self.returning.get(p, ())) + len(self.class_overalls.get(p, ()))
+        before = self.planned if self.planned is not None else {
+            p: len(v) for p, v in self.returning.items()}
+        have = {p: before.get(p, 0) + self.reserved.get(p, 0) + len(self.class_overalls.get(p, ()))
                 for p in POSITION_KEYS}
         need = {p: max(0, ideal[p] - have[p]) for p in POSITION_KEYS}
         total = sum(need.values())

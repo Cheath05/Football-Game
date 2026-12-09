@@ -379,3 +379,158 @@ def _offers(conn: Connection) -> dict[str, object]:
                         "role": r.role, "date": r.date, "status": r.status} for r in rows],
             "next_season_cap": pay.cap(meta.season + 1),
             "nil_available": finance.nil_available(conn, user.id, meta.season)}
+
+
+# --- The roster plan and the portal assistant ---------------------------------------------------
+
+
+class PlanReturner(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: int
+    first_name: str
+    last_name: str
+    overall: int
+    potential: int
+    class_label: str  # next season's
+    seasons_left: int  # of eligibility, from next season
+    draft: float  # chance he declares for the NFL Draft (1: he has)
+    portal: float  # chance he enters the portal (1: he has)
+    leave: float  # either
+    reason: str | None  # the likelier way out
+    counted: bool  # the plan counts on him (under money.yaml's plan.leaving)
+    starter: bool  # a starter next season
+
+
+class PlanTransfer(BaseModel):
+    id: int
+    first_name: str
+    last_name: str
+    overall: int
+    starter: bool = False
+
+
+class PlanCommit(BaseModel):
+    id: int
+    name: str
+    stars: int
+    signed: bool
+
+
+class PlanPosition(BaseModel):
+    position: str
+    ideal: int  # the ideal depth
+    starters: int  # starting places
+    level: float | None  # the FBS starters' average overall at the position
+    returning: list[PlanReturner]
+    transfers: list[PlanTransfer]  # committed to the team
+    commits: list[PlanCommit]  # the class
+    counted: int  # returners counted on, and transfers
+    projected: int  # ... and the class
+    need: int  # places short of the ideal depth
+    from_portal: int  # starting places nobody counted on can fill
+    from_high_school: int
+
+
+class RosterPlanOut(BaseModel):
+    season: int
+    next_season: int
+    positions: list[PlanPosition]
+    need: int
+    from_portal: int
+    from_high_school: int
+    leaving: int  # returners not counted on
+
+
+class AssistantPlayer(BaseModel):
+    id: int
+    first_name: str
+    last_name: str
+    position: str
+    overall: int
+    seasons_left: int
+    chance: float  # of entering the portal
+    reason: str
+
+
+class KeepAdvice(AssistantPlayer):
+    revenue_share: int
+    nil: int
+    role: str | None
+    worth: int
+    offered: bool  # a retention offer is made
+
+
+class TargetAdvice(BaseModel):
+    id: int
+    first_name: str
+    last_name: str
+    position: str
+    overall: int
+    worth: int
+    decides: str
+    revenue_share: int
+    nil: int
+    role: str
+    reason: str
+    offered: bool
+
+
+class NeedSplit(BaseModel):
+    portal: int
+    high_school: int
+
+
+class PortalAssistantOut(BaseModel):
+    auto: bool  # on, it acts: retention offers as the window opens, offers at each round
+    window: Literal["before", "open", "deciding", "closed"]
+    retention_budget: int
+    retention_used: int
+    keep: list[KeepAdvice]  # before the window
+    let_go: list[AssistantPlayer]  # before the window
+    targets: list[TargetAdvice]  # while it's open
+    needs: dict[str, NeedSplit]
+
+
+class AutoIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    auto: bool
+
+
+@router.get("/portal/plan")
+def get_roster_plan(session: Session) -> RosterPlanOut:
+    """The user's roster plan for next season, by position (career/rosterplan.py)."""
+    _ready(session)
+    with session.read() as conn, _answers():
+        meta, _ = _user(conn)
+        from cfbcoach.career.rosterplan import roster_plan
+
+        return RosterPlanOut.model_validate(
+            roster_plan(conn, meta, load_teams_info(conn, meta.season)))
+
+
+def _advice(conn: Connection) -> PortalAssistantOut:
+    from cfbcoach.career.portal_assistant import advice
+
+    meta, _ = _user(conn)
+    return PortalAssistantOut.model_validate(advice(
+        conn, meta, load_teams_info(conn, meta.season), date.fromisoformat(meta.game_date)))
+
+
+@router.get("/portal/assistant")
+def get_portal_assistant(session: Session) -> PortalAssistantOut:
+    """The portal assistant: whether it acts, and whom it would keep, let go and chase."""
+    _ready(session)
+    with session.read() as conn, _answers():
+        return _advice(conn)
+
+
+@router.put("/portal/assistant")
+def put_portal_assistant(body: AutoIn, session: Session) -> PortalAssistantOut:
+    """Switch the portal assistant on (it acts) or off (it suggests)."""
+    from cfbcoach.career.portal_assistant import set_auto
+
+    _ready(session)
+    with session.write() as conn, _answers():
+        _mine(conn)
+        set_auto(conn, body.auto)
+        return _advice(conn)

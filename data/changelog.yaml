@@ -30,6 +30,16 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.8"
+  date: "2026-12-09"
+  title: A roster plan, a portal assistant and a smarter recruiting assistant
+  changes:
+    - "The Portal page opens on a Plan: next season by position, with who is back, each player's chance of leaving and why, the commits and transfers coming, and the places to fill from high school and from the portal."
+    - "Portal assistant: it suggests whom to keep (with the retention offer it would make), whom to let go and which transfers to chase, each with a reason and a one-tap offer. Switch it on and it makes the offers for you."
+    - "Recruiting needs now follow the roster plan, and the Recruiting page links to it and lists the starters better found in the portal."
+    - "The recruiting assistant now recruits like a sharp coach: a focused board, offers where you need players, dropping lost causes, visits for the best chances. In tests it lands a better class at every level of program."
+    - "Unofficial visits are limited to 3 a week."
+
 - version: "1.6"
   date: "2026-12-09"
   title: Players you can see, and kicks that look like kicks

@@ -108,6 +108,10 @@ async function overview(page, size, phone) {
   await shows(!before) // the page has the new state before the second tap
   await answered(page, 'PUT', '/recruiting/assistant', () => toggle.click())
   check((await api('/recruiting')).auto === before, where("the assistant didn't switch back"))
+  // The needs come from the roster plan: its link, and the portal's places as the API has them.
+  check(await week.getByRole('link', { name: 'roster plan' }).isVisible(), where('no link to the roster plan'))
+  const portalNeeds = Object.entries((await api('/recruiting')).portal_needs)
+  if (portalNeeds.length) check((await week.innerText()).includes(`Starters to find in the portal: ${portalNeeds.map(([p, n]) => `${p} ${n}`).join(' · ')}`), where('portal needs missing'))
   // The contacts help, opened: the week's hours and the contacts table with the game's numbers.
   const help = week.locator('details.cc-explain')
   await help.locator('summary').click()

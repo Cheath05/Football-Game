@@ -3,10 +3,11 @@
 **Each week** (Sundays; recruiting.yaml):
 1. *Visits:* the user's official visits whose home game has been played sway the visitor by the
    result (a big win most); unofficial visits add a smaller boost.
-2. *Programs manage their boards.* An AI program (and the user's, when the assistant runs it)
-   recruits toward a class sized to its roster, by position: it adds prospects from the window of
-   national ranks its prestige can reach (nearer ones likelier), offers its best targets and pulls
-   offers where it's full, and hosts its keenest targets on its home game's weekend.
+2. *Programs manage their boards.* An AI program recruits toward a class sized to its roster,
+   by position: it adds prospects from the window of national ranks its prestige can reach
+   (nearer ones likelier), offers its best targets and pulls offers where it's full, and hosts
+   its keenest targets on its home game's weekend. (The user's assistant has its own week
+   first: recruiting/assistant.py's ``run_week``, called by hooks.run_until.)
 3. *Effort:* each program spends its staff's hours on its board (the user's as he planned them:
    calls, texts, coach visits; an AI program's by priority, more for its top targets and
    prestige-weighted). Interest grows with effort, appeal and the staff's skill, and fades without
@@ -64,8 +65,9 @@ from cfbcoach.recruiting.tables import (
 OFFERED, PULLED, ACCEPTED, DECLINED = "open", "pulled", "accepted", "declined"
 SCHEDULED, DONE, CANCELLED = "scheduled", "done", "cancelled"
 FINAL = (SIGNED, ENROLLED, GONE)
-# Prospects' scheme fits by (content key, playbook): fixed, so kept between steps.
-_FITS: dict[tuple[str, str], int | None] = {}
+# Prospects' scheme fits by (prospect, playbook): fixed, so kept between steps. The keys hold what
+# the values depend on, not just the content key: another career's class reuses the keys.
+_FITS: dict[tuple[str, str, int, str, str], int | None] = {}
 # The weighted sum of the factors that hold all season, and the weights' total, by prospect,
 # program and the program's state (``Program.signature``, its pipeline in his state and his
 # position coach): kept between steps.
@@ -228,7 +230,9 @@ class Board:
         book = p.offense if side == "offense" else p.defense if side == "defense" else None
         if book is None:
             return None
-        key = (r.key, book)
+        # His content key alone isn't enough: another career's class (another seed or world) uses
+        # the same keys for other players.
+        key = (r.key, r.position, r.overall, r.ratings_json, book)
         if key not in _FITS:
             if len(_FITS) > 100_000:
                 _FITS.clear()
@@ -258,7 +262,8 @@ class Board:
         if found is None:
             cfg = self.defs.rules.interest
             dev = p.coach_development.get(r.position, 50.0)
-            static_key = (r.key, p.key, p.signature, p.pipeline.get(r.state, 0), dev)
+            static_key = (r.key, r.position, r.state, r.rank, r.weights, p.key, p.signature,
+                          p.pipeline.get(r.state, 0), dev)
             static = _STATIC.get(static_key)
             if static is None:
                 factors = self.factors(r, p)
@@ -402,6 +407,12 @@ def load_board(conn: Connection, *, seed: int, season: int, user_key: str, auto:
     class_year = season + 1
     programs = load_programs(conn, defs, season, user_key)
     user_id = next(p.id for p in programs.values() if p.is_user)
+    from cfbcoach.career.rosterplan import cached
+
+    plan = cached(conn, season)  # the user's roster plan: his needs
+    if plan is not None:
+        programs[user_id].planned = {k: int(v) for k, v in plan["planned"].items()}
+        programs[user_id].reserved = {k: int(v) for k, v in plan.get("from_portal", {}).items()}
     wm = defs.rules.prospects.what_matters
     prospects = {}
     weights: dict[str, tuple[float, ...]] = {}
@@ -549,9 +560,7 @@ def week(conn: Connection, board: Board, day: date) -> None:
     played = home_results(conn, board.season,
                           (day - timedelta(days=7 * every - 1)).isoformat(), stamp)
     for p in sorted(board.programs.values(), key=lambda p: p.key):
-        if p.is_user and board.auto:
-            manage(board, p, stamp, played.get(p.id) if ai else None)
-        elif not p.is_user and ai:
+        if not p.is_user and ai:  # the user's board: his plan, or the assistant's (run_week)
             manage(board, p, stamp, played.get(p.id))
     effort(board, stamp, ai=ai)
     decisions(board, stamp)
@@ -746,9 +755,8 @@ def effort(board: Board, stamp: str, *, ai: bool = True) -> None:
         if not p.is_user and not ai:
             continue
         weeks = 1 if p.is_user else every
-        manual = p.is_user and not board.auto
-        spread = {} if manual else _ai_spread(board, p, ai_points(board, p) if not p.is_user
-                                              else user_budget(board) * 4.0)
+        manual = p.is_user  # his own plan, or the one the assistant made for him
+        spread = {} if manual else _ai_spread(board, p, ai_points(board, p))
         for rid, row in board.by_team.get(p.id, {}).items():
             r = board.prospects[rid]
             if r.status in FINAL:

@@ -77,8 +77,8 @@ const TABS: readonly ResultTab[] = ['box', 'players', 'plays', 'drives', 'scorin
 const POLLS: readonly PollKind[] = ['ap', 'coaches', 'cfp']
 type RecruitingTab = 'board' | 'prospects' | 'class' | 'rankings'
 const RECRUITING_TABS: readonly RecruitingTab[] = ['board', 'prospects', 'class', 'rankings']
-type PortalView = 'at-risk' | 'entrants' | 'offers'
-const PORTAL_VIEWS: readonly PortalView[] = ['at-risk', 'entrants', 'offers']
+type PortalView = 'plan' | 'at-risk' | 'entrants' | 'offers'
+const PORTAL_VIEWS: readonly PortalView[] = ['plan', 'at-risk', 'entrants', 'offers']
 
 // The world's pages (M1) and exhibition games (M2): with or without a career (Layout gives them a
 // light shell when there is none).
@@ -194,7 +194,7 @@ const career = [
     component: RecruitingPage,
   }),
   createRoute({ getParentRoute: () => rootRoute, path: '/recruiting/$id', component: ProspectPage }),
-  // The transfer portal and money (M8): ?view=at-risk|entrants|offers.
+  // The transfer portal and money (M8): ?view=plan|at-risk|entrants|offers.
   createRoute({
     getParentRoute: () => rootRoute,
     path: '/portal',

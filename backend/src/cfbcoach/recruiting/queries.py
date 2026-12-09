@@ -112,10 +112,19 @@ def overview(conn: Connection) -> dict[str, Any]:
                   "cap": me.cap(board.defs), "rank": place,
                   "points": next((pts for tid, pts in ranks if tid == me.id), 0.0)},
         "needs": me.needs(board.defs),
+        "portal_needs": _portal_needs(conn, meta.season),
         "home_games": [{"game_id": g, "date": d, "opponent": teams.by_id[o].brief()}
                        for g, d, o in user_home_games(conn, meta.season, me.id, meta.game_date,
                                                       cal.signing_day.isoformat())],
     }
+
+
+def _portal_needs(conn: Connection, season: int) -> dict[str, int]:
+    """The starting places the roster plan fills from the portal (career/rosterplan.py)."""
+    from cfbcoach.career.rosterplan import cached
+
+    plan = cached(conn, season)
+    return {} if plan is None else {k: int(v) for k, v in plan.get("from_portal", {}).items()}
 
 
 def _rules(board: cycle.Board) -> dict[str, Any]:
@@ -127,7 +136,8 @@ def _rules(board: cycle.Board) -> dict[str, Any]:
             "visit_points": a.coach_visit.points, "visits_per_recruit": a.coach_visit.per_recruit,
             "decay": i.decay, "offer_boost": i.offer_boost, "offer_weekly": i.offer_weekly,
             "official_boost": v.official.boost, "official_min_interest": v.official.min_interest,
-            "unofficial_boost": v.unofficial.boost, "big_margin": v.results.big_margin,
+            "unofficial_boost": v.unofficial.boost,
+            "unofficial_per_week": v.unofficial.per_week, "big_margin": v.results.big_margin,
             "results": {"big_win": v.results.big_win, "win": v.results.win,
                         "loss": v.results.loss, "big_loss": v.results.big_loss},
             "commit_min": c.commit_min, "margin": c.margin, "flip_margin": c.flip_margin,

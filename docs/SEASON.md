@@ -456,12 +456,18 @@ come from). Code: `recruiting/` (`prospects`, `interest`, `programs`, `cycle`, `
   and scheme fit. His **appeal** is their average weighted by what matters to him. **Interest** (0-100)
   grows with effort times appeal and the staff's recruiting skill, and fades without effort.
 - **Each week** (Sundays from July 1 until signing day, run by the career loop before each day it plays):
+  0. With the assistant on, its week on the user's board (`assistant.run_week`): lost causes off the board
+     (committed elsewhere; or on it 4+ weeks, third or worse and 15+ interest behind the leader), the board
+     topped up to 35 from its suggestions, offers to the best chances at the positions still needed (1.5 a
+     place; pulled, and off the board, where the class is full), official visits at the remaining home
+     games against the weakest opponents, unofficial visits for the next best chances, and the week's
+     hours planned like "Contact top targets". It spends the user's own hours, as he would.
   1. The user's visits that are due: official visits once their home game is played (a big win sways most),
      then unofficial ones.
-  2. AI programs (and the user's when the assistant is on) manage their boards. Each recruits toward a class
-     sized to its roster, by position, from the national ranks its prestige can reach. It offers its best
-     targets, pulls offers where it's full, and hosts its keenest targets at home games.
-  3. Effort: the user's contact plan, or the AI's prestige-weighted hours.
+  2. AI programs manage their boards. Each recruits toward a class sized to its roster, by position, from
+     the national ranks its prestige can reach. It offers its best targets, pulls offers where it's full,
+     and hosts its keenest targets at home games.
+  3. Effort: the user's contact plan (his own or the assistant's), or the AI's prestige-weighted hours.
   4. Decisions: a ready prospect commits to his best offer if it is good enough and clearly ahead
      (readier still, to his best). A commitment can flip to a much better offer, or decommit when it sours.
   - A class is capped at 28 and never takes a roster past 105.
@@ -553,7 +559,8 @@ interface RecruitingOut {
     hours_base; staff: number    // hours a week before the staff, and the staff's multiplier
     call_points; text_points; visit_points: number; visits_per_recruit: number
     decay; offer_boost; offer_weekly: number
-    official_boost; official_min_interest; unofficial_boost: number; big_margin: number
+    official_boost; official_min_interest; unofficial_boost: number; unofficial_per_week: number
+    big_margin: number
     results: { big_win; win; loss; big_loss: number }
     commit_min; margin; flip_margin; interest_weight; appeal_weight: number
     scouting_contact: number     // knowledge a week of calls adds
@@ -561,7 +568,8 @@ interface RecruitingOut {
   offers: { open: number; max: number }
   board: { count: number; max: number }
   class: { commits: number; signed: number; cap: number; rank: number | null; points: number }
-  needs: Record<string, number>  // places still wanted, by position
+  needs: Record<string, number>  // high-school places still wanted, by position (the roster plan's)
+  portal_needs: Record<string, number>  // starting places the roster plan fills from the portal
   home_games: { game_id: number; date: string; opponent: TeamBrief }[]   // for official visits
 }
 interface BoardOut {
@@ -718,6 +726,67 @@ interface FinancesOut {
 ```
 
 News kind `portal`: the window's opening, the user's players entering, and commitments to or from the user's team.
+
+### The roster plan and the portal assistant
+
+`career/rosterplan.py` plans the user's next season by position; money.yaml's `plan` holds its numbers.
+- **Returning:** players with eligibility left next season (5-in-5), each with his chance of leaving: a
+  draft declaration (the draft's rule: an underclassman of his year among the best prospects by draft grade
+  declares with its chance; once the class is set, whether he did) and the portal (his entry chance; once
+  the window opens, whether he entered). A returner at least `leaving` (0.5) likely to go isn't counted on.
+- **Coming:** the class's commits and signees, and transfers committed to the team.
+- **Need:** places short of the ideal depth (recruiting's ideal roster at 91). **From the portal:** starting
+  places nobody counted on can fill (within `starter_margin` of the FBS starters' level). **From high
+  school:** the rest.
+- The recruiting needs come from it: each weekly step works it out again (game_meta `roster_plan`); the
+  class's size is 91 less those counted on, and a position's need is its ideal depth less those counted on,
+  its portal places and the class.
+
+`career/portal_assistant.py` (game_meta `portal_assistant` {auto}) works from the plan:
+- **Keep:** returners at least `retain_min` likely to enter whom the plan needs (he'd start next season, or
+  his position is short), starters within `starter_margin` of the FBS starters' level first, then the other
+  starters and the depth (a starter below that level is still kept: the plan counts him, and the portal
+  looks for an upgrade too), offered worth × `retain_pay` (never less than now) and a starting
+  role if he'd start, within `retain_budget` (35%) of next season's cap. Its reason reads like "Keep:
+  starting OT, 2 seasons left, no replacement in the class".
+- **Let go:** the rest at risk (with the reason), and those likely to declare for the draft.
+- **Chase** (window open): for each portal place, the best undecided entrants at the position at least the
+  starters' level less `target_margin`, `offers_per_place` a place, offered worth × `offer_pay` (40% NIL
+  while the collective has it) and a starting role.
+- **On**, it acts: its retention offers as the window opens (before anyone enters), its offers at every
+  round. **Off**, the Portal page shows the lists with their reasons and one-tap offers.
+
+```ts
+// GET /portal/plan -> RosterPlanOut
+interface RosterPlanOut {
+  season: number; next_season: number
+  need: number; from_portal: number; from_high_school: number; leaving: number
+  positions: {
+    position: string; ideal: number; starters: number; level: number | null
+    returning: { id; first_name; last_name; overall; potential; class_label: string; seasons_left: number
+                 draft; portal; leave: number; reason: string | null; counted: boolean; starter: boolean }[]
+    transfers: { id; first_name; last_name; overall: number; starter: boolean }[]
+    commits: { id: number; name: string; stars: number; signed: boolean }[]
+    counted; projected; need; from_portal; from_high_school: number
+  }[]
+}
+// GET /portal/assistant -> PortalAssistantOut;  PUT /portal/assistant {auto} -> PortalAssistantOut
+interface PortalAssistantOut {
+  auto: boolean; window: 'before' | 'open' | 'deciding' | 'closed'
+  retention_budget: number; retention_used: number
+  keep: { id; first_name; last_name; position; overall; seasons_left; chance; reason
+          revenue_share; nil; role: string | null; worth: number; offered: boolean }[]   // before the window
+  let_go: { id; first_name; last_name; position; overall; seasons_left; chance; reason }[]
+  targets: { id; first_name; last_name; position; overall; worth; decides: string
+             revenue_share; nil; role: string; reason: string; offered: boolean }[]      // while it's open
+  needs: Record<string, { portal: number; high_school: number }>
+}
+```
+
+Measuring the recruiting assistant: `python -m cfbcoach.recruiting.measure [--seeds 1 2]` runs one cycle
+(no games) for four programs across prestige with the assistant and with a manual routine, against AI
+programs of about the same prestige: class points and rank, signees, stars, needs filled and the share of
+effort spent on prospects who signed elsewhere or nowhere.
 
 ## M9 (part 1): awards, the NFL Draft, records and the Hall of Fame
 

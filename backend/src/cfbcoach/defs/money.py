@@ -174,6 +174,17 @@ class PortalDef(DefModel):
     roster_max: int
 
 
+class PlanDef(DefModel):
+    leaving: float = Field(ge=0, le=1)
+    starter_margin: float = Field(ge=0)
+    retain_min: float = Field(ge=0, le=1)
+    retain_pay: float = Field(ge=0)
+    retain_budget: float = Field(ge=0, le=1)
+    target_margin: float = Field(ge=0)
+    offers_per_place: int = Field(ge=1)
+    offer_pay: float = Field(ge=0)
+
+
 class MoneyDef(DefModel):
     revenue_share: RevenueShareDef
     nil: NilDef
@@ -182,6 +193,7 @@ class MoneyDef(DefModel):
     budget: BudgetDef
     facilities: FacilitiesDef
     portal: PortalDef
+    plan: PlanDef
 
 
 def load_money() -> MoneyDef:

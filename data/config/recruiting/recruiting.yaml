@@ -135,7 +135,7 @@ visits:
   # prospect, one per program.
   official: {boost: 15.0, per_game: 8, max_per_recruit: 5, min_interest: 25.0}
   # Unofficial visits: a smaller boost at the next weekly step, at most per_week a week.
-  unofficial: {boost: 5.0, per_week: 10}
+  unofficial: {boost: 5.0, per_week: 3}
   results: {big_win: 1.3, win: 1.0, loss: 0.5, big_loss: 0.25, big_margin: 17, no_game: 0.8}
 
 # --- Programs ----------------------------------------------------------------------------------
@@ -161,14 +161,23 @@ signing:
   early_share: 0.9                # committed prospects sign in the early period this often
   late_fill: true                 # on signing day, AI programs short of class_min sign the best left
 
-# The assistant: suggests targets by need and fit and, switched on, runs the user's board as an
-# AI program would, spending the hours on its best targets.
+# The assistant: suggests targets by need and fit and, switched on, runs the user's board each
+# week the way a careful coach would (recruiting/assistant.py): lost causes off the board, the
+# board kept at board_size realistic targets (its suggestions), offers to the best chances at the
+# positions still needed, official visits at the home games likeliest to be big wins, and the
+# week's own hours planned like "Contact top targets".
 assistant:
   suggestions: 25
-  visit_top: 5                    # coach visits for this many top targets
-  official_top: 8
-  # "Contact top targets" (one tap): in-home visits, at most visits_a_week, go to offered
-  # prospects with at least visit_interest who have the user first or second.
+  board_size: 35                  # open prospects it keeps on the board
+  offers_per_need: 1.5            # open offers a place still needed
+  # A lost cause: on the board at least drop_weeks, third or worse, drop_gap interest behind
+  # the program he's keenest on; or committed or signed elsewhere.
+  drop_weeks: 4
+  drop_standing: 3
+  drop_gap: 15.0
+  official_top: 8                 # official visits it schedules a week at most
+  # "Contact top targets" and the assistant's week: in-home visits, at most visits_a_week, go
+  # to offered prospects with at least visit_interest who have the user first or second.
   visit_interest: 45.0
   visits_a_week: 2
 
