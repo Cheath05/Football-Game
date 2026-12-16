@@ -30,6 +30,23 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.9"
+  date: "2026-12-16"
+  title: "Easier to get around: search, ranks, a calendar, player stats and more"
+  changes:
+    - "Find any team fast: search from the top of every page (tap the magnifier on a phone, or press / on a computer). Nicknames work too: bama, osu, b1g."
+    - "Ranked teams show their AP rank, like #12 Michigan: on the scoreboard, your schedule, standings, game pages, team pages and the live game's scorebug."
+    - "Back takes you to exactly what you were looking at: the same conference, week, season, sort or recruiting filters. Schedule, Scoreboard, Standings and Rankings can show past seasons, and quick buttons pick your conference or a Power Four one."
+    - "New Calendar page: the season a month at a time with your games and every key date. Tap a coming day to sim to it; Continue's menu can also sim to your next game day, the early signing period, selection day, the portal's opening or National Signing Day."
+    - "A player's page shows his stats for every season and his career totals, and Previous and Next step through the list you came from."
+    - "Each overall shows how it has changed since the season began (88 ▲+6), on the roster, the depth chart and the player page."
+    - "Draft watch: players who may leave early for the NFL Draft are marked, the news warns you after the regular season, and you can ask a player to stay (once a season, with his chance shown)."
+    - "Save your game plan: Saved plans on the Playbook keeps up to 20 named plans, with the depth chart if you like."
+    - "Recruiting shows your chances with every prospect (Good fit, Reach, Long shot or Out of reach), and Realistic for you shows only the ones you can get."
+    - "Home's news is split into Your team, Your conference, Recruiting and College football."
+    - "New Alumni page: everyone who has played for you, with stats, honours, the draft and where they are now. Star your favourites. Team pages list their recent moves."
+    - "Start page: pick your school from a list you can type in, strongest first, and a progress bar shows the career being set up."
+
 - version: "1.8"
   date: "2026-12-09"
   title: A roster plan, a portal assistant and a smarter recruiting assistant

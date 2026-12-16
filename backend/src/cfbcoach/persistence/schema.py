@@ -24,7 +24,7 @@ from sqlalchemy import (
 
 from cfbcoach.domain.attributes import ATTRIBUTE_KEYS
 
-SCHEMA_VERSION = 8  # bump on any schema change and add a step to persistence/migrations.py
+SCHEMA_VERSION = 10  # bump on any schema change and add a step to persistence/migrations.py
 
 metadata = MetaData()
 
@@ -464,6 +464,62 @@ portal_offer = Table(
 )
 
 MONEY_TABLES = (finance, ledger, facility, player_pay, portal_entry, portal_offer)
+
+# --- Saved game plans and alumni favourites (v9) ---------------------------------------------
+
+# The user's saved game plans (career/plans.py): both playbooks and every slider under a name,
+# and the depth chart too when saved with it. A name is used once; saving under it replaces it.
+saved_plan = Table(
+    "saved_plan",
+    metadata,
+    Column("id", Integer, primary_key=True),
+    Column("name", Text, nullable=False, unique=True),
+    Column("offense", Text, nullable=False),
+    Column("defense", Text, nullable=False),
+    Column("plan", Text, nullable=False),  # JSON: the sliders set (the rest follow the books)
+    Column("depth", Text),  # JSON chart (position -> player ids), or NULL: not saved with it
+    Column("team_id", Integer, ForeignKey("team.id")),  # the team it was saved at
+    Column("saved", Text, nullable=False),  # the career's date
+)
+
+# Former and current players of the user's program the user starred (history/alumni.py).
+alumni_favourite = Table(
+    "alumni_favourite",
+    metadata,
+    Column("player_id", Integer, ForeignKey("player.id"), primary_key=True),
+    Column("added", Text, nullable=False),  # the career's date
+)
+
+MANAGE_V9_TABLES = (saved_plan, alumni_favourite)
+
+# --- Players' season start and asking them to stay (v10) -------------------------------------
+
+# Every player's overall as a season began (career/season_start.py): taken at the rollover before
+# the offseason's growth (freshmen as they arrive) and at a career's start, so the pages can show
+# how he has changed since. The current and the previous season are kept.
+player_season_start = Table(
+    "player_season_start",
+    metadata,
+    Column("season", Integer, nullable=False),
+    Column("player_id", Integer, ForeignKey("player.id"), nullable=False),
+    Column("overall", SmallInteger, nullable=False),
+    PrimaryKeyConstraint("season", "player_id"),
+)
+
+# The user asking a player who may leave early for the NFL Draft to stay (career/stay.py): once a
+# season, his chance and his answer.
+stay_pitch = Table(
+    "stay_pitch",
+    metadata,
+    Column("season", Integer, nullable=False),
+    Column("player_id", Integer, ForeignKey("player.id"), nullable=False),
+    Column("chance", Float, nullable=False),
+    Column("stays", Boolean, nullable=False),
+    Column("date", Text, nullable=False),  # the career's date
+    PrimaryKeyConstraint("season", "player_id"),
+)
+
+PLAYER_V10_TABLES = (player_season_start, stay_pitch)
 
 # --- Recruiting (M7): defined in recruiting/tables.py on this metadata ------------------------
 # --- Honours (M9): defined in history/tables.py on this metadata -----------------------------

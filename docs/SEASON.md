@@ -1093,3 +1093,289 @@ winner once played, else its standings leader), and `postseason/cfp.py`'s `build
 season's format (12 teams in 2026, 24 from 2027, or the career's `cfp_format`). Shown under
 Rankings → CFP: the field by seed with each bid, then the bracket, which scrolls sideways in its
 own box. Once the field is chosen, a link to the Postseason page instead.
+
+## Finding things: ranks before names, the team search, pages that remember
+
+### Ranks before team names
+
+A team in the AP top 25 shows "#12" before its name wherever the pages name it. The ranks come from
+the API, never a query per row:
+- **`GameLine`, `StandingsRow`, `RankedTeam`** carry `rank` as before: the poll going into that week
+  (the scoreboard's week, a game's week), or the latest one.
+- **`GET /api/ranks`** (409 without a career) is the AP top 25 as it stands, by team key: the pages'
+  one shared lookup (`useRanks`) for names without a rank of their own (team links, the team page,
+  the team search, the live viewer's scorebug and pre-game sheet).
+- **`GET /api/games/{id}`**: each side (`home`, `away`) gains `rank: int | null`, its AP rank going into
+  the game's week.
+- **Before a season's first poll**, every one of these uses last season's final AP poll
+  (`queries.ap_poll`: two small queries).
+
+```ts
+// GET /ranks -> RanksOut
+interface RanksOut { season: number              // the poll's: last season's before this one's first
+                     week: number | null          // null: no poll at all
+                     label: string | null         // "Week 5", "Preseason", "Final", "2026 final"
+                     ranks: Record<string, number> }  // team key -> rank, best first
+```
+
+### The team search and the conference pickers
+
+- `GET /api/conferences`: each team and each conference gains `aliases: string[]`, what fans call it
+  (`data/config/world/aliases.yaml`, `defs/aliases.py`): "osu" (Ohio State, Oklahoma State, Oregon
+  State), "bama", "b1g", "mwc". Lower case; a name can belong to several.
+- The header's **team search** (a magnifier on the phone, opening a sheet) matches on the device
+  (`lib/teamSearch.ts`): school, short name, nickname, abbreviation and aliases, ignoring case,
+  accents, punctuation and spaces; exact names first, then a word's start, then anywhere; FBS before
+  FCS, then prestige.
+- The **conference picker** (Standings, the scoreboard, the teams page): All, the user's own
+  conference and the Power Four as buttons; "All conferences" searches the rest by name, short name
+  or alias.
+
+### Pages that remember (the address keeps the view)
+
+Back (and the pages' own Back) returns to the same view: each page keeps its choices in its address.
+
+| Page | Search params |
+|---|---|
+| `/roster`, `/teams/$key` | `unit`, `sort` (`overall`, `potential`); `/roster` also `view` |
+| `/schedule` | `season` |
+| `/scoreboard` | `season`, `week`, `conference` |
+| `/standings` | `season`, `conference` |
+| `/rankings` | `season`, `poll`, `week` |
+| `/recruiting` | `tab`, and the prospects' `position`, `stars`, `state`, `min_interest`, `status`, `sort` |
+| `/portal` | `view`, and the entrants' `position`, `status`, `min_overall` |
+| `/records` | `scope`, `kind` |
+| `/awards` | `season`, `conference`, `aa` and `ac` (which All-America and all-conference team) |
+| `/world` | `level`, `q`, `conference` |
+
+A season picker (schedule, scoreboard, standings, rankings) appears once the career has a past
+season; this season leaves `season` out of the address.
+
+## Player information: seasons, the change since the season began, the draft watch
+
+Code: `history/stats.py` (`player_seasons`), `career/season_start.py`, `career/stay.py`,
+`api/world.py` (the reads), `api/player_routes.py` (asking him to stay). Settings: history.yaml's
+`draft.watch` and `draft.stay`.
+
+### Save schema v10
+
+| Table | Holds |
+|---|---|
+| `player_season_start` | season, player_id, overall: every rostered player's overall as the season began. Taken at the rollover before the offseason's growth (so the change counts what he gained over the offseason and since; freshmen and other newcomers at their overall on arrival) and at a career's start. The current and the previous season are kept. A career saved before v10 starts its season from its overalls when first opened. |
+| `stay_pitch` | season, player_id, chance, stays, date: the user asking a player to stay (once a season) |
+
+### How it plays
+
+- **The draft watch** runs the draft's own declaration rule all season (`history/draft.py`'s
+  `board` and `early_rule`: FBS players by draft grade, leaving out this offseason's portal
+  entrants; an underclassman of his year within its mark declares with its chance). For the
+  user's own players (while he coaches them): within the mark, `likely` ("May leave"); ranked past
+  it up to `watch` (1.35) times it, `watch` ("Draft watch"); once the class is set at the season's
+  end, `declared`; and `staying` for one who agreed to stay.
+- **News:** the day after the regular season (the coaching carousel), one `draft` item names the
+  user's players who may leave and those on the watch, and says to ask them to stay.
+- **Ask him to stay:** a `likely` player, once a season, until the class is set. His chance:
+  `base` + `playing_time` × playing time (1 for a starter on the depth chart; a backup
+  `backup_share` × his share of the team's games with a stat line) + `prestige` per 10 prestige
+  points over `prestige_par` − `talent` × how high he ranks (1 at the top of the board, 0 at his
+  year's mark), kept within `least`–`most`. The answer is drawn from the career's seed (`stay`,
+  the season, his key). If he agrees he doesn't declare (the declaration's own draw is still made,
+  so nobody else's changes); the roster plan counts him (draft chance 0), so the portal assistant
+  doesn't let him go and the recruiting needs are worked out again.
+
+### API
+
+```ts
+// GET /teams/{key}: each RosterPlayerOut gains
+//   overall_start: number | null        // his overall as the season began (null outside a career)
+//   draft_watch: 'likely' | 'watch' | 'staying' | 'declared' | null   // the user's own team only
+// GET /depth-chart (PUT, auto): each DepthPlayer gains overall_start
+// GET /players/{id} gains
+//   overall_start: number | null
+//   seasons: { season; team: {key, school, abbr, colors} | null; games: number   // with a stat line
+//              current: boolean                                               // still being played
+//              stats: Record<group, Record<field, number>> }[]   // oldest first; "long" the longest
+//   career_stats: { seasons; games; stats } | null                // every season summed
+//   draft_watch: { status; chance: number } | null               // the user's own players
+//   stay: { can_ask: boolean; chance: number; asked: 'stays' | 'leaving' | null
+//           reason: string | null } | null                        // a likely leaver, or once asked
+// POST /players/{id}/stay -> { stays: boolean; chance: number; message: string }
+//   404 no such player; 409 while the user isn't coaching; 422 asked already this season, not a
+//   likely leaver of his, or the class is set
+```
+
+### Pages
+
+- **Roster** (and any team's roster), **depth chart** and **player page:** the overall with its
+  change since the season began ("88 ▲+6" green, "▼-2" red).
+- **Roster:** May leave / Draft watch / Staying / Declared tags beside the user's players' names.
+- **Player page:** Previous and Next (and the arrow keys on a computer) through the list it was
+  opened from: a roster as sorted and filtered, the depth chart (pick a player, then Player page),
+  or else his team's roster. Each step replaces the page in the history, so Back returns to the
+  list (the roster's sort is in its address). An NFL Draft tile for the user's players on the watch,
+  with Ask him to stay and its chance. **Seasons:** on a computer a table per kind of stat (as his
+  position makes them matter, then any other he has), a line per season and school, this season
+  "so far", and the career's line; on a phone the key columns in one table and the rest under
+  "Every stat".
+
+## The calendar, "Sim to" days and the career start's progress
+
+Code: `career/loop.py` (the `date` target), `career/calendar_view.py` and `api/calendar.py` (the
+calendar), `career/new.py` (`START_STAGES`) and `api/session.py` (the start's stage).
+
+### Simming to a day (`advance {to: 'date', date}`)
+
+- **What it plays:** every event before `date`, exactly as Continue would (the same career as
+  pressing Continue that many times: `tests/career/test_career_calendar.py` compares every table).
+- **Where it stops:** the morning of `date`. Nothing of that day happens, and the career's date
+  moves to it. If the user plays that day, the day's set-up steps run and it stops on his game day
+  as Continue does (`game_day` set): Watch or Sim on Home.
+- **Continue's stops stop it too:** fired, or job offers. Then the date stays where that happened.
+- **The season's end on the way** (the season-summary pop-up) doesn't stop it. It goes on through the
+  offseason's steps (the portal's rounds) to the day.
+- **The range:** after today, up to National Signing Day. A later day is a 422, because the NFL
+  Draft and the rollover come with `next_season`.
+- **A preseason day** before game week only moves the date.
+
+```ts
+// POST /career/advance {to: 'date', date: '2026-12-06'} -> AdvanceOut
+//   422: no date, a day not after today, or one after National Signing Day
+
+// GET /calendar?season=  (default: this season) -> CalendarOut
+interface KeyDate { key: string; label: string
+                    kind: 'season' | 'poll' | 'recruiting' | 'postseason' | 'cfp' | 'bowls' | 'portal' | 'draft'
+                    start: string; end: string }          // end = start for one day
+interface SimTarget { key: 'next-game' | 'early-signing' | 'selection' | 'portal' | 'signing-day'
+                      label: string; date: string }
+interface CalendarOut {
+  season: number; today: string; phase: string
+  start: string; end: string          // July 1 to the next July 1 (the rollover)
+  last_stop: string | null            // National Signing Day (null for a past season)
+  game_day: number | null             // the user's game waiting today
+  games: GameLine[]                   // the user's, every kind; the opponent's AP rank going into it
+  dates: KeyDate[]                    // in order (below)
+  targets: SimTarget[]                // Continue's "Sim to" days still ahead, soonest first
+}
+```
+
+- **The key dates:** camp opens, the preseason AP poll, kickoff, the first CFP rankings, the early
+  signing period, the conference championships, selection day, Army–Navy, the bowl season, each
+  CFP round's days, the transfer portal window, National Signing Day, spring practice, the NFL Draft
+  (`history.yaml`'s `draft.day`) and the next season's start.
+- **The targets:** the user's next game day, the early signing period's first day, selection day,
+  the portal's opening and National Signing Day, each only while it's ahead.
+
+### The career start's progress
+
+```ts
+// GET /career/starting -> { stage: string; done: number; total: number } | null   (null: none starting)
+```
+- A start takes about 4–5 s on the Mac (measured: 2.5 s choosing every team's playbooks, 1.2 s the
+  recruiting class, the rest under 0.3 s each). So the start page polls this route while
+  `POST /career/new` runs.
+- The stages (`START_STAGES`): copying the world, building the schedules, choosing every team's
+  playbooks, hiring the coaching staffs, setting up the finances, scouting the recruiting class,
+  taking the preseason polls, saving.
+- It never waits for the session's lock. Nothing in the simulation reads the clock.
+
+### Pages
+
+- **Calendar** (`/calendar?month=2026-12`, in the menu; under More on a phone): a month at a
+  time, July to the next July.
+  - Each day card shows the user's game: home or away, the opponent with his rank, and the result
+    once played. Title games, bowls and the CFP are named.
+  - The key dates are coloured stripes, with a legend, beside an Up next list: his next four games
+    and the next four key dates.
+  - Tapping a day opens it: the game (its report once played), the key dates, and **Sim to** for a
+    coming day up to National Signing Day. A later day offers **Start next season** instead.
+  - A phone shows a compact month: seven columns of at least 44 px, the opponent's abbreviation,
+    and a dot for a key date.
+- **Continue's menu:** "Sim to the morning of", with the targets and their dates.
+- **New career:** the school is a dropdown you can type in, FBS only and strongest first. Each school
+  shows its conference, OVR and PRS, and the one picked shows below it (`TeamPicker`
+  `variant="select"`). Start shows a progress bar with the stage it's on.
+
+## Management extras: saved game plans, recruiting chances, news sections, alumni, recent moves
+
+Code: `career/plans.py`, `recruiting/chances.py`, `career/news.py` (`section_of`),
+`career/queries.py` (the dashboard's news), `history/alumni.py`, `career/moves.py`, `api/manage.py`.
+Settings: management.yaml's `saved_plans`, recruiting.yaml's `chances`, history.yaml's `alumni`.
+
+### Save schema v9
+
+| Table | Holds |
+|---|---|
+| `saved_plan` | id, name (unique), offense, defense, plan (the sliders set, JSON), depth (the depth chart, JSON, or null), team_id, saved (the game date) |
+| `alumni_favourite` | player_id, added: the alumni the user has starred |
+
+### How it plays
+
+- **Saved game plans:** up to `saved_plans.max` (20) under names of up to 40 characters; saving under
+  a name already used replaces that plan. Loading sets both playbooks and every slider (a slider the
+  plan left alone goes back to the playbook's). A plan saved with the depth chart puts back the
+  players still on the team, in the saved order; anyone who has left is dropped and the gaps fill as
+  Auto-fill would.
+- **Recruiting chances** (the current class, open or committed prospects): a score of
+  `prestige_weight` × the prestige factor (your prestige against what a recruit of his national rank
+  expects) + `proximity_weight` × the distance factor, plus a bonus or penalty for your standing in
+  his race (or `not_recruiting` when you aren't in it) and less `committed_elsewhere` when he's
+  committed to another school. Above the label thresholds: Good fit, Reach, Long shot, else Out of
+  reach. A prospect committed to you is a Good fit; a signed one has none. "Realistic" is Good fit
+  or Reach.
+- **News sections:** an item is the user's team's (its `team_id`), else recruiting or portal news,
+  else the user's conference (a conference member's), else national. The dashboard returns up to 8
+  a section from the last 120 days, newest first.
+- **Alumni:** everyone with a stat line for the user's team (past seasons and this one's games).
+  Honours are his awards with the team (winner, Heisman finalist, conference player of the year),
+  All-America and first-team all-conference. A great: `great_games` (20) games and an award,
+  All-America or the Hall of Fame; or drafted in round ≤ `great_draft_round` (1); or a career
+  stat ≥ `great_stat_share` × the Hall of Fame bar. Where now: on the roster, transferred (to whom),
+  drafted, declared, graduated or left.
+- **Recent moves** (any team): portal transfers out and in, signed recruits (with stars), early
+  draft declarations and coaching changes, newest first, up to 60. Declarations are dated at the
+  end of their season's playoff and coaching changes at that season's title setup; no date is later
+  than today.
+
+### API
+
+```ts
+// GET /scheme/plans -> SavedPlan[]   // by name
+//   SavedPlan { id; name; offense; defense; sliders: number   // how many it sets
+//               with_depth: boolean; saved: string }
+// POST /scheme/plans { name; with_depth?: boolean } -> SavedPlan[]
+//   422 an empty or too long name, or 20 plans already (unless it replaces one)
+// POST /scheme/plans/{id}/load -> { scheme: SchemeOut; kept: number; dropped: number }
+// DELETE /scheme/plans/{id} -> SavedPlan[]
+//   all: 409 while the user isn't coaching; 404 no such plan
+// Chance { label: 'good' | 'reach' | 'long_shot' | 'out_of_reach'; expects: number
+//          prestige: number; miles: number; standing: number | null }
+// GET /recruiting/board: each BoardRow gains chance: Chance | null
+// GET /recruiting/prospects?realistic=true: only Good fits and Reaches; each ProspectRow gains chance
+// GET /recruiting/prospects/{id} gains chance: Chance | null   // the current class only
+// GET /dashboard: each NewsItem gains section: 'team' | 'conference' | 'recruiting' | 'national'
+// GET /alumni -> { team: TeamBrief; season; alumni: Alumnus[] }
+//   Alumnus { player: {id, name, position}; first_season; last_season; seasons; games
+//             line: string; production: number; honours: string[]; awards; all_america
+//             hall_of_fame: boolean; drafted: {year, round, pick, overall} | null
+//             now: { status: 'roster' | 'transferred' | 'drafted' | 'declared' | 'graduated' | 'left'
+//                    text: string; team: TeamBrief | null }
+//             great: boolean; favourite: boolean }
+// PUT /alumni/{player_id}/favourite { on: boolean } -> AlumniOut
+//   409 while the user isn't coaching; 422 he never played for the user's team
+// GET /teams/{key}/moves -> { team: TeamBrief; moves: Move[] }   // 404 no such team
+//   Move { date; kind: 'transfer_out' | 'transfer_in' | 'signed' | 'declared' | 'coach'; text
+//          player: {id, name, position} | null; recruit_id: number | null; stars: number | null
+//          coach: string | null; team: TeamBrief | null }   // the other team
+```
+
+### Pages
+
+- **Playbook:** "Saved plans (n)" beside the title: save the plan (with the depth chart if you like),
+  load one, or delete one (Delete, then "Delete it").
+- **Recruiting:** each prospect and board row shows its chance; "Realistic for you" (kept in the
+  address as `realistic=true`) shows only Good fits and Reaches. A prospect's page says why.
+- **Home:** the news under Your team, Your conference, Recruiting and College football; on a phone
+  each shows 3 and "Show n more".
+- **Alumni** (`/alumni`, from History and the Hall of Fame): favourites and greats as cards, then
+  everyone, filtered (All, ★, Greats) and sorted (most recent, games, stats, honours, draft, name).
+- **Team page:** "Recent moves", 8 and then "Show all".

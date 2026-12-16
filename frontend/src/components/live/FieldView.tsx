@@ -2,6 +2,7 @@ import { Button } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
 import { useEffect, useRef, useState } from 'react'
 
+import { useRanks } from '../../api/hooks'
 import type { LiveClientMessage, LiveDecision, LiveTeam, Side } from '../../api/types'
 import { downAndDistance, periodLabel } from '../../lib/gameReport'
 import { sheetTitle } from '../../lib/live/calls'
@@ -145,13 +146,19 @@ export default function FieldView({ director, view, liveId, offenseBook, onDetai
   )
 }
 
-/** The scorebug over the field: both scores and timeouts, the quarter, the game clock and the play
- * clock, the down and distance. */
+/** The scorebug over the field: both scores ("#12" before a top-25 team) and timeouts, the quarter,
+ * the game clock and the play clock, the down and distance. */
 function FieldBug({ home, away, view }: { home: LiveTeam; away: LiveTeam; view: LiveView }) {
   const state = view.shown!
+  const ranks = useRanks()
+  const rankOf = (t: LiveTeam) => t.rank ?? ranks.get(t.key) ?? null
+  const named = (t: LiveTeam) => `${rankOf(t) ? `#${rankOf(t)} ` : ''}${t.abbr}`
   const team = (s: Side, t: LiveTeam) => (
     <div className="cc-fv-team" data-ball={state.offense === s || undefined} style={{ ['--cc-team' as string]: t.color_primary }}>
-      <span className="cc-fv-abbr">{t.abbr}</span>
+      <span className="cc-fv-abbr">
+        {rankOf(t) && <span className="cc-bug-rank">#{rankOf(t)}</span>}
+        {t.abbr}
+      </span>
       <span className="cc-fv-score">{state[s]}</span>
       <span className="cc-bug-pips" aria-label={`${state.timeouts[s]} timeouts left`}>
         {[0, 1, 2].map((i) => (
@@ -164,7 +171,7 @@ function FieldBug({ home, away, view }: { home: LiveTeam; away: LiveTeam; view: 
   const game = view.clocks.game
   const play = view.clocks.play
   return (
-    <section className="cc-fv-bug" aria-label={`${away.abbr} ${state.away}, ${home.abbr} ${state.home}`}>
+    <section className="cc-fv-bug" aria-label={`${named(away)} ${state.away}, ${named(home)} ${state.home}`}>
       {team('away', away)}
       <div className="cc-fv-mid">
         <span className="cc-fv-clock">

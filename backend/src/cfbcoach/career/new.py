@@ -7,7 +7,7 @@ weakest FBS programs, the same for a given world and season.
 """
 
 import json
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import date, timedelta
 
 from sqlalchemy import Connection, func, select
@@ -24,6 +24,7 @@ from cfbcoach.career.meta import (
 )
 from cfbcoach.career.news import NewsDesk
 from cfbcoach.career.polls import preseason_polls
+from cfbcoach.career.season_start import record_season_start
 from cfbcoach.career.sim import Simulator, default_sim
 from cfbcoach.career.staff import book_lists, choose_schemes, generate_staffs
 from cfbcoach.career.teams import TeamRow, Teams, load_teams_info
@@ -82,12 +83,21 @@ def openings(conn: Connection, teams: Teams | None = None) -> list[TeamRow]:
     return sorted(picked, key=lambda t: t.school)
 
 
+# What starting a career goes through, for the start page's progress bar (``progress`` below
+# reports the stages from 1; the session reports the copy and the save).
+START_STAGES = ("Copying the world", "Building the schedules", "Choosing every team's playbooks",
+                "Hiring the coaching staffs", "Setting up the finances",
+                "Scouting the recruiting class", "Taking the preseason polls", "Saving")
+
+
 def start_career(conn: Connection, *, mode: CareerMode, team: str, coach: str, seed: int,
                  settings: CareerSettings | None = None,
-                 sim: Simulator | None = None) -> CareerMeta:
+                 sim: Simulator | None = None,
+                 progress: Callable[[int], None] | None = None) -> CareerMeta:
     """Make the database a career at the start of the first season. ``CareerError`` when the
     team isn't an FBS team (or, in coach mode, isn't one of the openings) or the coach has no
-    name."""
+    name. ``progress`` hears each stage as it starts (its index in ``START_STAGES``)."""
+    report = progress or (lambda _stage: None)
     name = " ".join(coach.split())
     if not name or len(name) > COACH_NAME_MAX:
         raise CareerError(f"the coach needs a name of 1 to {COACH_NAME_MAX} characters")
@@ -106,6 +116,7 @@ def start_career(conn: Connection, *, mode: CareerMode, team: str, coach: str, s
                       season=year, game_date=game_def.career_start.isoformat(),
                       phase="preseason", week=0, record="0-0 (0-0)", seed=seed,
                       settings=settings or CareerSettings())
+    report(1)
     config = load_season_config()
     calendar = season_calendar(config.calendar, year, format_season=calendar_format_season(meta))
     schedule = season_schedule(seed, year, load_world(), config)
@@ -113,15 +124,21 @@ def start_career(conn: Connection, *, mode: CareerMode, team: str, coach: str, s
     first = min(g.week for g in schedule)
     meta = meta.model_copy(update={"week": first})
     simulator = sim or default_sim()
+    report(2)
     schemes = simulator.default_playbooks(conn, list(teams.by_key), season=year)
     conn.execute(team_scheme.insert(), [
         {"team_id": teams.by_key[key].id, "offense": offense, "defense": defense, "plan": "{}"}
         for key, (offense, defense) in sorted(schemes.items())])
+    report(3)
     setup_management(conn, meta, teams, simulator, schemes)
+    report(4)
     setup_money(conn, seed=seed, season=year, today=game_def.career_start)
     start_coach(conn, meta, teams)
+    report(5)
     recruiting_hooks.start(conn, meta)  # M7: the class recruited this season
+    report(6)
     preseason_polls(conn, seed=seed, season=year, teams=teams)
+    record_season_start(conn, year)  # overalls as the season begins
     desk = NewsDesk(conn, year)
     verb = "takes over" if mode == "classic" else "is hired"
     kickoff = calendar.week(first).saturday - timedelta(days=5)

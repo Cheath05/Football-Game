@@ -16,6 +16,7 @@ export const NAV = [
   { to: '/roster', label: 'Roster', icon: 'roster', tab: true },
   { to: '/schedule', label: 'Schedule', icon: 'schedule', tab: true },
   { to: '/recruiting', label: 'Recruiting', icon: 'recruiting', tab: true },
+  { to: '/calendar', label: 'Calendar', icon: 'calendar', tab: false },
   { to: '/scoreboard', label: 'Scoreboard', icon: 'scoreboard', tab: false },
   { to: '/standings', label: 'Standings', icon: 'standings', tab: false },
   { to: '/rankings', label: 'Rankings', icon: 'rankings', tab: false },

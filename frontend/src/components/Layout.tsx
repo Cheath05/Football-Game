@@ -15,13 +15,14 @@ import BrowseShell from './BrowseShell'
 import CoachSheets from './CoachSheets'
 import ContinueButton from './ContinueButton'
 import { Crest, MoreSheet, NavGlyph, type NavItem, TabBar } from './PhoneNav'
+import TeamSearch from './TeamSearch'
 import VersionTag from './VersionTag'
 
 // The frame around every page. With no career loaded (the server answers 409), or at /start, it is
 // the start page alone, except for the world's pages (teams and players) and exhibition games, which
 // have a light frame of their own (BrowseShell). With a career, a computer gets a header and a side menu; a phone gets
 // a compact header, the tab bar at the bottom and a More sheet for the other pages. The header has
-// Continue on every page (on a phone its menu holds Save too), and the frame shows what it played. The pages run
+// Continue on every page (on a phone its menu holds Save too) and the team search, and the frame shows what it played. The pages run
 // edge to edge in the iPhone app, so the header clears the status bar and the tab bar the home
 // indicator.
 export default function Layout() {
@@ -94,6 +95,7 @@ export default function Layout() {
               </Text>
             )}
           </div>
+          <TeamSearch />
           {!phone && (
             <Button variant="default" size="md" loading={saveCareer.isPending} onClick={onSave} style={{ flexShrink: 0 }}>
               {saveLabel}

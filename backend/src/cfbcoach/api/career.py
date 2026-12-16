@@ -6,6 +6,7 @@ Every route needs a loaded career (409 otherwise, like /api/career), except star
 openings, which read the base world. The career's seed is drawn here, never in the simulation.
 """
 
+import datetime as dt
 import secrets
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -29,7 +30,7 @@ from cfbcoach.career.meta import (
     read_career,
     write_career,
 )
-from cfbcoach.career.new import ensure_management, openings
+from cfbcoach.career.new import START_STAGES, ensure_management, openings
 from cfbcoach.career.news import NewsDesk
 from cfbcoach.career.sim import Simulator, default_sim
 from cfbcoach.career.teams import TeamRow, load_teams_info
@@ -108,7 +109,8 @@ class OpeningsOut(BaseModel):
 
 class AdvanceIn(BaseModel):
     to: Literal["week", "next_event", "user_game", "regular_season_end", "postseason_end",
-                "season_end", "next_season"]
+                "season_end", "next_season", "date"]
+    date: dt.date | None = None  # ``to: "date"``: the day to sim to (its morning)
 
 
 class AdvanceOut(BaseModel):
@@ -155,6 +157,9 @@ class StandingsTable(BaseModel):
 class NewsItem(BaseModel):
     date: str
     kind: str
+    # Home's section (career/news.py's section_of): the user's team, his conference, recruiting
+    # (and the portal) or the rest of college football
+    section: Literal["team", "conference", "recruiting", "national"] = "national"
     headline: str
     body: str
 
@@ -235,6 +240,14 @@ class RankingsOut(BaseModel):
     week_labels: dict[int, str]  # "Preseason", "Week 5", "Final"
     rows: list[RankingRow]
     others: list[OtherVotes]
+
+
+class RanksOut(BaseModel):
+    """The AP top 25 as it stands (GET /api/ranks), for the "#12" before a ranked team's name."""
+    season: int  # the poll's: last season's before this season's first poll
+    week: int | None  # null: no poll at all yet
+    label: str | None  # "Week 5", "Preseason", "Final", "2026 final"
+    ranks: dict[str, int]  # team key -> rank, best first
 
 
 class BracketTeam(TeamBrief):
@@ -392,6 +405,22 @@ def new_career(body: NewCareerIn, session: Session) -> CareerOut:
     return CareerOut(slot=body.slot, meta=read_meta(session.engine))
 
 
+class StartProgressOut(BaseModel):
+    stage: str  # what it's doing: "Hiring the coaching staffs"
+    done: int  # stages finished
+    total: int
+
+
+@router.get("/career/starting")
+def career_starting(session: Session) -> StartProgressOut | None:
+    """How far the career being started has got (null: none is). The start page polls it while
+    ``POST /career/new`` runs, which takes a few seconds; it never waits for the session's lock."""
+    stage = session.starting
+    if stage is None:
+        return None
+    return StartProgressOut(stage=START_STAGES[stage], done=stage, total=len(START_STAGES))
+
+
 @router.get("/career/openings")
 def career_openings(session: Session) -> OpeningsOut:
     """Coach mode's jobs: a few of the lowest-prestige FBS programs, from the base world (as
@@ -408,7 +437,7 @@ def advance_career(body: AdvanceIn, session: Session) -> AdvanceOut:
         before = read_career(conn)
         conn.rollback()
         result = advance(conn, body.to, sim=session.sim,
-                         on_week=lambda _week: session.autosave())
+                         on_week=lambda _week: session.autosave(), until=body.date)
         if not result.weeks_played:
             session.autosave()
         lines = queries.game_lines(conn, result.user_game_ids)
@@ -460,12 +489,23 @@ def rankings(session: Session, season: int | None = None, week: int | None = Non
         return RankingsOut.model_validate(queries.rankings(conn, season, week, poll))
 
 
+@router.get("/ranks")
+def ranks(session: Session) -> RanksOut:
+    """The AP top 25 by team key: the season's latest poll, or last season's final one before
+    this season's first."""
+    with session.read() as conn, _answers():
+        return RanksOut.model_validate(queries.current_ranks(conn))
+
+
 @router.get("/games/{game_id}")
 def game_report(game_id: int, session: Session) -> dict[str, Any]:
     """The game's report (docs/ENGINE.md, GameReport): the stored one for the user's games,
     otherwise rebuilt from the box scores with no plays, drives or scoring."""
     with session.read() as conn, _answers():
         report = queries.game_report(conn, game_id)
+        # Each side's AP rank going into the game's week, for "#12" before its name.
+        for side, rank in queries.game_ranks(conn, game_id).items():
+            report[side] = {**report[side], "rank": rank}
     # The setup kept to watch it again (POST /api/live {replay}) stays on the server.
     report["watchable"] = report.pop("live_setup", None) is not None
     return report
@@ -588,6 +628,7 @@ class DepthPlayer(BaseModel):
     class_label: str  # Fr, So, Jr, Sr or 5th
     seasons_left: int  # of eligibility, counting this one (5-in-5)
     potential: PotentialOut | None  # the staff's estimate (career/potential.py)
+    overall_start: int | None = None  # his overall as the season began (career/season_start.py)
 
 
 class DepthPosition(BaseModel):

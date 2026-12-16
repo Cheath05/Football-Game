@@ -1,4 +1,5 @@
 import { Skeleton, Stack, Text, Title } from '@mantine/core'
+import { Link } from '@tanstack/react-router'
 
 import { useHallOfFame } from '../api/hooks'
 import type { Inductee } from '../api/types'
@@ -20,7 +21,12 @@ export default function HallOfFamePage() {
   return (
     <Stack gap="lg" className="cc-honours">
       <PageBack parent="/history" />
-      <Title order={2}>Hall of Fame</Title>
+      <div className="cc-section-head">
+        <Title order={2}>Hall of Fame</Title>
+        <Link to="/alumni" className="cc-alumni-link">
+          Your alumni
+        </Link>
+      </div>
       {you && (
         <section className="cc-stat-section cc-hall-case" aria-labelledby="hall-you">
           <h3 className="cc-stat-title" id="hall-you">

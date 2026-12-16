@@ -1,10 +1,11 @@
 import { Skeleton, Stack, Text, Title } from '@mantine/core'
-import { Link } from '@tanstack/react-router'
+import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { useMemo } from 'react'
 
 import { useSchedule } from '../api/hooks'
 import type { GameLine } from '../api/types'
 import QueryProblem from '../components/QueryProblem'
+import SeasonPicker from '../components/SeasonPicker'
 import TeamCrest from '../components/TeamCrest'
 import { briefColors, matchup, rankPrefix, resultFor, shortDate, weekLabel } from '../lib/games'
 import { usePageHeader } from '../lib/pageHeader'
@@ -13,10 +14,13 @@ type Row = { week: number; game: GameLine } | { week: number; game: null }
 
 // The career team's season, week by week: each opponent (ranked or not, home or away, a rivalry's
 // name), and the result once it's played. A played game opens its report; one still to come opens
-// the opponent's page. Open dates between games show as such.
+// the opponent's page. Open dates between games show as such. A past season can be picked (kept in
+// the address, so Back from a game returns to it).
 export default function SchedulePage() {
   usePageHeader('Schedule')
-  const schedule = useSchedule()
+  const search = useSearch({ from: '/schedule' })
+  const navigate = useNavigate({ from: '/schedule' })
+  const schedule = useSchedule(undefined, search.season)
   const rows = useMemo<Row[]>(() => {
     const games = [...(schedule.data?.games ?? [])].sort((a, b) => a.week - b.week || a.date.localeCompare(b.date))
     if (!games.length) return []
@@ -33,7 +37,10 @@ export default function SchedulePage() {
   const data = schedule.data
   return (
     <Stack gap="md">
-      <Title order={2}>Schedule</Title>
+      <div className="cc-section-head">
+        <Title order={2}>Schedule</Title>
+        <SeasonPicker value={search.season} onChange={(season) => void navigate({ search: { season }, replace: true })} />
+      </div>
       {!data ? (
         <Skeleton h={480} radius="lg" />
       ) : (

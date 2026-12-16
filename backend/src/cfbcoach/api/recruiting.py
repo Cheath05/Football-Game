@@ -51,6 +51,15 @@ class ProspectBrief(BaseModel):
     matters: list[str]  # what matters most to him, in order
 
 
+class Chance(BaseModel):
+    """The user's chances with him (recruiting/chances.py)."""
+    label: Literal["good", "reach", "long_shot", "out_of_reach"]
+    expects: int  # the prestige a prospect of his rank hopes for
+    prestige: int  # the user's program's
+    miles: int  # from his home state to the campus
+    standing: int | None  # where the user stands with him (1: keenest); null: not recruiting him
+
+
 class Scouted(BaseModel):
     knowledge: float  # 0-1
     overall: list[int]  # [low, high]
@@ -179,6 +188,7 @@ class BoardRow(BaseModel):
     prospect: ProspectBrief
     interest: float
     standing: int  # 1: the school he's keenest on
+    chance: Chance | None
     offered: bool
     knowledge: float
     scouted: Scouted
@@ -200,6 +210,7 @@ class ProspectRow(ProspectBrief):
     on_board: bool
     offered: bool
     scouted: Scouted
+    chance: Chance | None  # null once his recruitment is over
 
 
 class ProspectsOut(BaseModel):
@@ -241,6 +252,7 @@ class ProspectOut(ProspectBrief):
     offers: list[OfferLine]
     visits: list[TeamVisit]
     timeline: list[Event]
+    chance: Chance | None  # this class only, while he's open or committed
 
 
 class ClassOut(BaseModel):
@@ -338,12 +350,12 @@ def board(session: Session) -> BoardOut:
 def prospects(session: Session, position: str | None = None, stars: int | None = None,
               state: str | None = None, min_interest: float | None = None,
               status: str | None = None, sort: Literal["rank", "interest"] = "rank",
-              limit: int = 50, offset: int = 0) -> ProspectsOut:
+              limit: int = 50, offset: int = 0, realistic: bool = False) -> ProspectsOut:
     with session.write() as conn, _answers():
         queries.ensure(conn)
         return ProspectsOut.model_validate(queries.prospects(
             conn, position=position, stars=stars, state=state, min_interest=min_interest,
-            status=status, sort=sort, limit=limit, offset=offset))
+            status=status, sort=sort, limit=limit, offset=offset, realistic=realistic))
 
 
 @router.get("/prospects/{recruit_id}")

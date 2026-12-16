@@ -90,3 +90,54 @@ position near the wanted overall and then shifts them. That idea is footsim's (`
 | frontend/src/lib/help.ts | frontend/src/lib/help.ts | the shape and the search; the guide is CFB Coach's own |
 
 New: `frontend/e2e/whatsnew.mjs`.
+
+## Finding things: team search, ranks before names, conference pickers
+
+| footsim | CFB Coach | Notes |
+|---|---|---|
+| frontend/src/components/ClubSearch.tsx | frontend/src/components/TeamSearch.tsx | a button that opens a search (a sheet on the phone) instead of an inline Select; matching on the device with aliases |
+| frontend/src/components/RankTag.tsx | frontend/src/components/RankTag.tsx | the AP top 25 from `GET /api/ranks` (footsim: the RPI top 25 of each division) |
+| frontend/src/components/NationPicker.tsx | frontend/src/components/ConferencePicker.tsx | All, the user's conference and the Power Four as buttons; "All conferences" searches by name or abbreviation; no continents |
+
+The rank lookup (`GET /api/ranks`, last season's final poll before this season's first) follows
+footsim's `GET /api/college/top25`; the code is new.
+
+## Player information: seasons, rating change, Previous and Next, the draft watch
+
+| footsim | CFB Coach | Notes |
+|---|---|---|
+| backend/src/footsim/world/overall_history.py | backend/src/cfbcoach/career/season_start.py | overalls are a stored column here; taken at the rollover before the offseason's growth (footsim: after its intake) |
+| backend/src/footsim/world/college/stay.py | backend/src/cfbcoach/career/stay.py | the draft's own declaration rule (history/draft.py) instead of MLS's SuperDraft; playing time from the depth chart and stat lines; asking only before the class is set; a table (`stay_pitch`) instead of the career meta |
+| frontend/src/lib/playerList.ts | frontend/src/lib/playerList.ts | the list keeps names and where it came from, for the arrows' labels |
+
+The player page's Seasons table (footsim 1.2) and Previous and Next (footsim 1.22) follow footsim's
+pages; the code is new. New: `frontend/e2e/player.mjs`.
+
+## The calendar and the start page
+
+| footsim | CFB Coach | Notes |
+|---|---|---|
+| frontend/src/pages/CalendarPage.tsx | frontend/src/pages/CalendarPage.tsx | Sunday-first weeks, key-date stripes for the football season, a day sheet (Sim to / Start next season), a compact phone month |
+| frontend/src/pages/StartPage.tsx (`StartingCareer`) | frontend/src/components/StartProgress.tsx | the stages come from `GET /api/career/starting` (footsim's `/saves/starting`) |
+
+The idea, not the code:
+- The start page's school dropdown (`TeamPicker`'s `select` variant) follows footsim's `PickSelect`.
+- The session's start stage (`CareerSession.starting`) follows footsim's `StartProgress`.
+
+New: `frontend/e2e/calendar.mjs`.
+
+## Management extras: saved game plans, recruiting chances, alumni, recent moves
+
+| footsim | CFB Coach | Notes |
+|---|---|---|
+| backend/src/footsim/world/tactic_presets.py | backend/src/cfbcoach/career/plans.py | playbooks and sliders instead of a formation and roles; the depth chart (optional) instead of the lineup; a table (`saved_plan`) instead of the career meta |
+| backend/src/footsim/world/college/coach.py (the recruit fit) | backend/src/cfbcoach/recruiting/chances.py | the game's own interest model (prestige against the recruit's expectation, distance, the standing in his race); thresholds in `recruiting.yaml` |
+| backend/src/footsim/api/hall_of_fame.py | backend/src/cfbcoach/history/alumni.py | stat lines, awards, All-America and the NFL Draft; favourites in a table (`alumni_favourite`) |
+| backend/src/footsim/api/routes.py (a club's transfers) | backend/src/cfbcoach/career/moves.py | the portal, signed classes, draft declarations and coaching changes |
+| frontend/src/components/SavedTactics.tsx | frontend/src/components/SavedPlans.tsx | two-step delete, "Save the depth chart too" |
+| frontend/src/pages/RecruitingPage.tsx (its fit labels) | frontend/src/components/ChanceBadge.tsx, frontend/src/lib/chances.ts | four labels instead of three |
+| frontend/src/pages/ClubPage.tsx (its transfers list) | frontend/src/components/RecentMoves.tsx | |
+| frontend/src/pages/HallOfFamePage.tsx | frontend/src/pages/AlumniPage.tsx | favourites and greats as cards, sorting |
+
+The idea, not the code: the Home page's news in sections (footsim 1.133) follows footsim's dashboard.
+New: `frontend/e2e/manage.mjs`.

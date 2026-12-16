@@ -119,3 +119,7 @@ depth:
 # football/playbook_fit.yaml that read his position, as a z-score against the league's:
 # center + per_sd x z. A playbook that doesn't lean on his position leaves him at null.
 scheme_fit: {center: 50, per_sd: 20}
+
+# Saved game plans (the Playbook page's Saved plans menu, career/plans.py): how many a career keeps,
+# and the longest name.
+saved_plans: {max: 20, name_length: 40}

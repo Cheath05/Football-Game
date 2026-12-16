@@ -32,6 +32,12 @@ export function careerTeam(meta: SaveMeta): string | null {
   return text(careerRow(meta).team)
 }
 
+/** The season the career is in (2026), when the save says. */
+export function careerSeason(meta: SaveMeta): number | null {
+  const season = Number(careerRow(meta).season)
+  return Number.isInteger(season) && season > 0 ? season : null
+}
+
 /** The school the career coaches, when the save says. */
 export function careerSchool(meta: SaveMeta): string | null {
   return first(meta, 'school', 'team', 'team_name', 'program')

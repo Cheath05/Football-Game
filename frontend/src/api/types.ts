@@ -60,6 +60,7 @@ export interface TeamSummary {
   fcs_rating: number | null
   players: number
   prestige?: number // 1–100, when the server sends it (a new career's school list shows it)
+  aliases?: string[] // what fans call it ("osu", "bama"): the team search finds it by these too
 }
 
 export interface Conference {
@@ -69,6 +70,7 @@ export interface Conference {
   level: Level
   tier: Tier
   teams: TeamSummary[] // strongest first
+  aliases?: string[] // "b1g", "mwc": the conference pickers find it by these too
 }
 
 /** GET /api/conferences: this season's conferences, Power Four first, then the Group of Six, the
@@ -103,6 +105,8 @@ export interface RosterPlayer {
   season_ending?: boolean
   scheme_fit?: number | null // 0-100 in his team's playbook
   potential?: Potential | null // the staff's view, in a career
+  overall_start?: number | null // his overall as the season began (a career's)
+  draft_watch?: DraftWatchStatus | null // the user's own players who may leave early
 }
 
 /** GET /api/teams/{key} */
@@ -169,6 +173,11 @@ export interface PlayerDetail {
   season_ending?: boolean
   scheme_fit?: SchemeFitBrief | null
   potential?: Potential | null // the staff's view, in a career
+  overall_start?: number | null // his overall as the season began (a career's)
+  seasons?: PlayerSeason[] // oldest first: a line per season and school
+  career_stats?: PlayerCareerStats | null // every season's totals; null: no stats yet
+  draft_watch?: DraftWatch | null // the user's own players who may leave early for the draft
+  stay?: StayPitch | null // asking him to stay: the user's likely leavers
 }
 
 /** What a save says about its career. Careers arrive in M3; until then it may hold anything. */
@@ -257,6 +266,7 @@ export interface TeamLine {
   periods: number[] // Q1..Q4, then one entry per overtime
   offense: string // playbook keys
   defense: string
+  rank?: number | null // a career's game: its AP rank going into the game's week
 }
 
 export interface TeamStats {
@@ -504,6 +514,7 @@ export interface AdvanceOut {
 export interface NewsItem {
   date: string
   kind: string
+  section: NewsSection // Home's section: your team, your conference, recruiting, the rest
   headline: string
   body: string
 }
@@ -541,7 +552,7 @@ export interface DashboardOut {
   last_game: GameLine | null
   top25: RankedTeam[] // the latest AP poll, all 25
   standings: StandingsTable // the user's conference
-  news: NewsItem[] // newest first, 10
+  news: NewsItem[] // newest first, up to 8 a section
   game_day?: boolean // Continue stopped on the user's game day, his game still to play: Watch or Sim
 }
 
@@ -901,6 +912,7 @@ export interface DepthPlayer {
   class_label?: string // Fr, So, Jr, Sr or 5th
   seasons_left?: number // of eligibility, counting this one (5-in-5)
   potential?: Potential | null // the staff's estimate
+  overall_start?: number | null // his overall as the season began
 }
 
 export interface DepthPosition {
@@ -1092,6 +1104,7 @@ export interface BoardRow {
   prospect: ProspectBrief
   interest: number
   standing: number // 1: the school he's keenest on
+  chance: Chance | null
   offered: boolean
   knowledge: number
   scouted: Scouted
@@ -1114,6 +1127,7 @@ export interface ProspectRow extends ProspectBrief {
   on_board: boolean
   offered: boolean
   scouted: Scouted
+  chance: Chance | null // null once his recruitment is over
 }
 
 /** GET /api/recruiting/prospects */
@@ -1130,6 +1144,7 @@ export interface ProspectFilters {
   min_interest?: number
   status?: RecruitStatus
   sort?: 'rank' | 'interest'
+  realistic?: boolean // his chances a good fit or a reach
 }
 
 /** GET /api/recruiting/prospects/{id}, and what an offer or visit answers. */
@@ -1147,6 +1162,7 @@ export interface ProspectOut extends ProspectBrief {
   offers: { team: TeamBrief; status: string; made_on: string }[]
   visits: { team: TeamBrief; kind: string; date: string; status: string }[]
   timeline: { date: string; kind: string; team: TeamBrief | null }[]
+  chance: Chance | null // this class only, while he's open or committed
 }
 
 /** GET /api/recruiting/class */
@@ -1616,3 +1632,111 @@ export interface PortalAssistantOut {
   targets: TargetAdvice[]
   needs: Record<string, { portal: number; high_school: number }>
 }
+
+/** GET /api/ranks: the AP top 25 as it stands, for "#12" before a ranked team's name. Before a
+ * season's first poll, last season's final one. */
+export interface RanksOut {
+  season: number
+  week: number | null // null: no poll yet
+  label: string | null // "Week 5", "Preseason", "Final", "2026 final"
+  ranks: Record<string, number> // team key -> rank
+}
+
+/** POST /api/career/advance {to: 'date', date}: to the morning of a day after today (by National
+ * Signing Day): everything before it played as Continue would; the user's game that day waits. */
+export interface AdvanceToDate {
+  to: 'date'
+  date: string
+}
+
+/** GET /api/calendar: the season a day at a time: the user's games and the key dates. */
+export type KeyDateKind = 'season' | 'poll' | 'recruiting' | 'postseason' | 'cfp' | 'bowls' | 'portal' | 'draft'
+export interface KeyDate {
+  key: string
+  label: string
+  kind: KeyDateKind
+  start: string
+  end: string // the same as start for a single day
+}
+export interface SimTarget {
+  key: 'next-game' | 'early-signing' | 'selection' | 'portal' | 'signing-day'
+  label: string
+  date: string
+}
+export interface CalendarOut {
+  season: number
+  today: string
+  phase: CareerPhase
+  start: string // July 1
+  end: string // the next season's July 1 (the rollover)
+  last_stop: string | null // the latest day a date advance reaches (National Signing Day)
+  game_day: number | null // the user's game waiting today
+  games: GameLine[] // the user's; the opponent's rank going into the game
+  dates: KeyDate[]
+  targets: SimTarget[] // Continue's "Sim to" days still ahead, soonest first
+}
+
+/** GET /api/career/starting: how far the career being started has got (null: none is). */
+export interface StartProgress {
+  stage: string // "Hiring the coaching staffs"
+  done: number // stages finished
+  total: number
+}
+
+// --- Player information: seasons, the change since the season began, the draft watch ------------
+
+/** A stat group's totals: field -> total ("long" the longest play). Groups: passing, rushing,
+ * receiving, defense, kicking, punting, returns. */
+export type StatTotals = Record<string, Record<string, number>>
+
+export interface PlayerSeason {
+  season: number
+  team: { key: string; school: string; abbr: string; colors: [string, string] } | null
+  games: number // with a stat line
+  current: boolean // the season still being played
+  stats: StatTotals
+}
+
+export interface PlayerCareerStats {
+  seasons: number
+  games: number
+  stats: StatTotals
+}
+
+/** likely: "May leave" (would declare if the season ended today); watch: next in line; staying:
+ * agreed to stay this season; declared: the draft class is set and he declared. */
+export type DraftWatchStatus = 'likely' | 'watch' | 'staying' | 'declared'
+
+export interface DraftWatch {
+  status: DraftWatchStatus
+  chance: number // of declaring, 0-1
+}
+
+export interface StayPitch {
+  can_ask: boolean
+  chance: number // that he agrees, 0-1
+  asked: 'stays' | 'leaving' | null // once asked this season
+  reason: string | null // why he can't be asked
+}
+
+/** POST /api/players/{id}/stay */
+export interface StayOut {
+  stays: boolean
+  chance: number
+  message: string
+}
+
+// --- Recruiting chances and news sections (docs/SEASON.md) ------------------------------------------
+
+export type ChanceLabel = 'good' | 'reach' | 'long_shot' | 'out_of_reach'
+
+/** The user's chances with a prospect (recruiting/chances.py). */
+export interface Chance {
+  label: ChanceLabel
+  expects: number // the prestige a prospect of his rank hopes for
+  prestige: number // the user's program's
+  miles: number // from his home state to the campus
+  standing: number | null // where the user stands with him; null: not recruiting him
+}
+
+export type NewsSection = 'team' | 'conference' | 'recruiting' | 'national'

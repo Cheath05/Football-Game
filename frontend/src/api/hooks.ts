@@ -11,6 +11,10 @@ import type {
   RecordsOut,
   WatchOut,
   AdvanceTo,
+  AdvanceToDate,
+  CalendarOut,
+  StartProgress,
+  StayOut,
   CandidatesOut,
   Career,
   CareerSettings,
@@ -63,6 +67,7 @@ import type {
   RecruitingOut,
   RevenueShareOut,
   CfpProjectionOut,
+  RanksOut,
 } from './types'
 
 // Refetched on focus once stale, so a page left open across an update notices the new server.
@@ -179,7 +184,11 @@ export function useNewCareer() {
 /** Play the season forward (and autosave). Every query is fetched again afterwards. */
 export function useAdvance() {
   const invalidate = useInvalidateAll()
-  return useMutation({ mutationKey: ['advance'], mutationFn: (to: AdvanceTo) => api.post<AdvanceOut>('/career/advance', { to }), onSuccess: invalidate })
+  return useMutation({
+    mutationKey: ['advance'],
+    mutationFn: (to: AdvanceTo | AdvanceToDate) => api.post<AdvanceOut>('/career/advance', typeof to === 'string' ? { to } : to),
+    onSuccess: invalidate,
+  })
 }
 
 /** The career's home page: its team, next and last games, standings, the AP top 25 and the news. */
@@ -362,7 +371,7 @@ export const useRecruitingBoard = () =>
 export const useProspects = (filters: ProspectFilters, limit: number) =>
   useQuery({
     queryKey: ['recruiting', 'prospects', filters, limit],
-    queryFn: () => api.get<ProspectsOut>(`/recruiting/prospects${query({ ...filters, limit })}`),
+    queryFn: () => api.get<ProspectsOut>(`/recruiting/prospects${query({ ...filters, realistic: filters.realistic ? 'true' : undefined, limit })}`),
     ...CAREER,
     enabled: useCareerLoaded(),
     placeholderData: keepPreviousData, // the last list stays up while a filter changes
@@ -584,6 +593,55 @@ export function useSetPortalAssistant() {
     onSuccess: (out) => {
       client.setQueryData(['portal', 'assistant'], out)
       void client.invalidateQueries({ queryKey: ['portal'] })
+    },
+  })
+}
+
+const NO_RANKS: ReadonlyMap<string, number> = new Map()
+const rankMap = (out: RanksOut): ReadonlyMap<string, number> => new Map(Object.entries(out.ranks))
+
+/** The AP top 25 as it stands, team key -> rank (GET /api/ranks), for "#12" before ranked teams'
+ * names. One small request, shared by every page; none without a career (exhibitions, browsing). */
+export function useRanks(): ReadonlyMap<string, number> {
+  const query = useQuery({
+    queryKey: ['ranks'],
+    queryFn: () => api.get<RanksOut>('/ranks'),
+    ...CAREER,
+    enabled: useCareerLoaded(),
+    staleTime: 60_000,
+    select: rankMap,
+  })
+  return query.data ?? NO_RANKS
+}
+
+/** The season a day at a time (GET /api/calendar): the user's games, the key dates and the "Sim to"
+ * days ahead. Continue's menu reads it too. */
+export const useCalendar = (season?: number) =>
+  useQuery({
+    queryKey: ['calendar', season ?? null],
+    queryFn: () => api.get<CalendarOut>(`/calendar${query({ season })}`),
+    ...CAREER,
+    enabled: useCareerLoaded(),
+  })
+
+/** How far the career being started has got, polled while ``starting`` (the start takes seconds). */
+export const useStartProgress = (starting: boolean) =>
+  useQuery({
+    queryKey: ['career-starting'],
+    queryFn: () => api.get<StartProgress | null>('/career/starting'),
+    enabled: starting,
+    refetchInterval: starting ? 300 : false,
+    gcTime: 0,
+  })
+
+/** Ask one of the user's players who may leave early for the NFL Draft to stay (once a season).
+ * His page, the roster and the plans that count him are fetched again. */
+export function useAskToStay(id: number) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: () => api.post<StayOut>(`/players/${id}/stay`),
+    onSuccess: () => {
+      for (const key of ['player', 'team', 'portal', 'recruiting']) void client.invalidateQueries({ queryKey: [key] })
     },
   })
 }

@@ -19,7 +19,7 @@ from cfbcoach.career.meta import CareerMeta
 from cfbcoach.career.news import NewsDesk
 from cfbcoach.career.teams import Teams
 from cfbcoach.core.rng import chance, derive_random, normal
-from cfbcoach.history.config import DraftDef, load_history
+from cfbcoach.history.config import DeclareDef, DraftDef, load_history
 from cfbcoach.history.tables import draft_entry, draft_pick
 from cfbcoach.persistence.schema import player, player_attr, portal_entry
 
@@ -53,27 +53,49 @@ def _in_portal(conn: Connection, season: int) -> set[int]:
         select(portal_entry.c.player_id).where(portal_entry.c.season == season))}
 
 
-def declarations(conn: Connection, meta: CareerMeta, teams: Teams, desk: NewsDesk,
-                 stamp: str) -> int:
-    """Set the season's draft class. Returns how many underclassmen declared."""
+def board(conn: Connection, teams: Teams, season: int) -> list[tuple[float, Any]]:
+    """The season's prospects by draft grade, best first: every FBS player but this offseason's
+    transfer portal entrants, with his grade."""
     cfg = load_history().draft
-    season = meta.season
     portal = _in_portal(conn, season)
     rows = [r for r in _prospects(conn, teams) if int(r.id) not in portal]
-    graded = sorted(((grade(cfg, r.position, int(r.overall), int(r.potential), int(r.speed or 0),
-                            int(r.height_in)), r) for r in rows), key=lambda x: (-x[0], x[1].id))
+    return sorted(((grade(cfg, r.position, int(r.overall), int(r.potential), int(r.speed or 0),
+                          int(r.height_in)), r) for r in rows), key=lambda x: (-x[0], x[1].id))
+
+
+def early_rule(cfg: DraftDef, season: int, enrolled: int, last: int) -> DeclareDef | None:
+    """The declaration rule for a player with eligibility left after ``season`` (by his year in
+    the program), or None: too young, or out of eligibility (he's in the class anyway)."""
+    if last <= season or not cfg.declare:
+        return None
     by_year = {d.class_year: d for d in cfg.declare}
-    top = max(by_year) if by_year else 0
+    year = season - enrolled + 1
+    if year < min(by_year):
+        return None
+    return by_year.get(min(year, max(by_year)))
+
+
+def declarations(conn: Connection, meta: CareerMeta, teams: Teams, desk: NewsDesk,
+                 stamp: str) -> int:
+    """Set the season's draft class. Returns how many underclassmen declared. Those who agreed
+    to stay (career/stay.py) don't."""
+    from cfbcoach.career.stay import staying
+
+    cfg = load_history().draft
+    season = meta.season
+    graded = board(conn, teams, season)
+    kept = staying(conn, season)
     entries: list[dict[str, Any]] = []
     for rank, (g, r) in enumerate(graded, start=1):
         done = int(r.last_season) <= season
         declared = False
         if not done:
-            year = season - int(r.enrolled_season) + 1
-            rule = by_year.get(min(year, top))
-            if rule is None or year < min(by_year) or rank > rule.best:
+            rule = early_rule(cfg, season, int(r.enrolled_season), int(r.last_season))
+            if rule is None or rank > rule.best:
                 continue
-            if not chance(derive_random(meta.seed, "declare", season, r.key), rule.chance):
+            # The draw comes first, so agreeing to stay changes nobody else's.
+            if not chance(derive_random(meta.seed, "declare", season, r.key), rule.chance) \
+                    or int(r.id) in kept:
                 continue
             declared = True
         entries.append({"season": season, "player_id": int(r.id), "team_id": int(r.team_id),

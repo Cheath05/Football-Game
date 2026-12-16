@@ -13,7 +13,7 @@ from sqlalchemy import Connection, and_, func, or_, select
 from cfbcoach.career.meta import CareerError, read_career
 from cfbcoach.career.teams import Teams, load_teams_info
 from cfbcoach.defs.recruiting import FACTORS, load_recruiting
-from cfbcoach.recruiting import cycle
+from cfbcoach.recruiting import chances, cycle
 from cfbcoach.recruiting.actions import planned_hours
 from cfbcoach.recruiting.assistant import suggest
 from cfbcoach.recruiting.hooks import calendar_of, read_state, start, sundays
@@ -165,6 +165,7 @@ def user_board(conn: Connection) -> dict[str, Any]:
     visits = {v.recruit_id: v for v in board.visits
               if v.team_id == me.id and v.status != cycle.CANCELLED}
     per = board.defs.rules.actions.coach_visit.per_recruit
+    program = chances.program(conn, me.id, board.defs)
     out = []
     for x in sorted(rows, key=lambda x: found[x.recruit_id].national_rank):
         r = found[x.recruit_id]
@@ -172,9 +173,13 @@ def user_board(conn: Connection) -> dict[str, Any]:
         o = board.offers.get((x.recruit_id, me.id))
         suitors = sorted(((y.interest, y.team_id) for (rid, _), y in board.rows.items()
                           if rid == x.recruit_id), reverse=True)
+        standing = 1 + sum(1 for i, t in suitors if i > x.interest and t != me.id)
         out.append({
             "prospect": _brief(r, teams), "interest": round(x.interest, 1),
-            "standing": 1 + sum(1 for i, t in suitors if i > x.interest and t != me.id),
+            "standing": standing,
+            "chance": chances.chance(program, national_rank=int(r.national_rank),
+                                     state=r.home_state, status=r.status, team_id=r.team_id,
+                                     standing=standing, defs=board.defs),
             "offered": o is not None and o.status in (cycle.OFFERED, cycle.ACCEPTED),
             "knowledge": round(x.knowledge, 2),
             "scouted": scouted(r, x.knowledge, meta.seed, meta.team),
@@ -192,10 +197,10 @@ def user_board(conn: Connection) -> dict[str, Any]:
 def prospects(conn: Connection, *, position: str | None = None, stars: int | None = None,
               state: str | None = None, min_interest: float | None = None,
               status: str | None = None, sort: str = "rank", limit: int = 50,
-              offset: int = 0) -> dict[str, Any]:
+              offset: int = 0, realistic: bool = False) -> dict[str, Any]:
     """ProspectsOut: the class, filtered: position, stars (0 = unrated), home state, the user's
-    interest at least ``min_interest`` (0: any he's recruiting), status; by national rank or
-    the user's interest."""
+    interest at least ``min_interest`` (0: any he's recruiting), status, and ``realistic`` (his
+    chances a good fit or a reach); by national rank or the user's interest."""
     meta, rstate, teams = _context(conn)
     me = teams.by_key[meta.team].id
     mine = recruit_interest.alias("mine")
@@ -215,16 +220,33 @@ def prospects(conn: Connection, *, position: str | None = None, stars: int | Non
         query = query.where(mine.c.interest >= min_interest)
     if status:
         query = query.where(recruit.c.status == status)
-    total = conn.execute(select(func.count()).select_from(query.subquery())).scalar() or 0
     order = ([mine.c.interest.desc().nulls_last(), recruit.c.national_rank]
              if sort == "interest" else [recruit.c.national_rank])
-    rows = conn.execute(query.order_by(*order).limit(max(1, min(limit, 200)))
-                        .offset(max(0, offset))).all()
+    query = query.order_by(*order)
+    program = chances.program(conn, me)
+    limit, offset = max(1, min(limit, 200)), max(0, offset)
+
+    def chance(r: Any, standing: dict[int, int]) -> dict[str, Any] | None:
+        return chances.chance(program, national_rank=int(r.national_rank), state=r.home_state,
+                              status=r.status, team_id=r.team_id,
+                              standing=standing.get(int(r.id)))
+
+    if realistic:  # the label decides, so every match is scored (a cheap sum per row)
+        standing = chances.standings(conn, me, rstate.class_year)
+        scored: list[tuple[Any, dict[str, Any] | None]] = [
+            (r, c) for r in conn.execute(query)
+            if (c := chance(r, standing)) is not None and c["label"] in chances.REALISTIC]
+        total, page = len(scored), scored[offset:offset + limit]
+    else:
+        total = conn.execute(select(func.count()).select_from(query.subquery())).scalar() or 0
+        rows = conn.execute(query.limit(limit).offset(offset)).all()
+        standing = chances.standings(conn, me, rstate.class_year, [int(r.id) for r in rows])
+        page = [(r, chance(r, standing)) for r in rows]
     return {"class_year": rstate.class_year, "total": int(total), "rows": [
         {**_brief(r, teams), "interest": None if r.interest is None else round(r.interest, 1),
          "on_board": bool(r.on_board), "offered": r.offer in ("open", "accepted"),
-         "scouted": scouted(r, float(r.knowledge or 0.0), meta.seed, meta.team)}
-        for r in rows]}
+         "scouted": scouted(r, float(r.knowledge or 0.0), meta.seed, meta.team), "chance": c}
+        for r, c in page]}
 
 
 def prospect(conn: Connection, recruit_id: int) -> dict[str, Any]:
@@ -266,6 +288,12 @@ def prospect(conn: Connection, recruit_id: int) -> dict[str, Any]:
                             .order_by(recruit_event.c.date, recruit_event.c.id))]}
     out["offered"] = any(o["team"]["key"] == meta.team and o["status"] == "open"
                          for o in out["offers"])
+    out["chance"] = None
+    if r.class_year == state.class_year:
+        out["chance"] = chances.chance(
+            chances.program(conn, me), national_rank=int(r.national_rank), state=r.home_state,
+            status=r.status, team_id=r.team_id,
+            standing=chances.standings(conn, me, state.class_year, [recruit_id]).get(recruit_id))
     if board is not None:
         p, mine = board.prospects[recruit_id], board.user
         factors = board.factors(p, mine)

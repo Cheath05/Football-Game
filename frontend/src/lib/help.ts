@@ -29,6 +29,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       ],
       'The game saves itself (an autosave) every time you press Continue. Save, in the bar at the top (on a phone, in Continue’s menu), keeps a copy of your own. On the start page, Load opens your own save and Autosave the game’s; Delete removes a career for good (it asks first). Save / Load in the menu takes you back there.',
       'Browse teams, on the start page, lets you look at every school and player before you start.',
+      'Picking a school: type its name (or a nickname or abbreviation) in the school box, or scroll the list, strongest first; OVR is the team’s rating and PRS its prestige. Setting up a career takes a few seconds, and a progress bar shows each stage.',
     ],
   },
   {
@@ -45,6 +46,20 @@ export const HELP_TOPICS: HelpTopic[] = [
       ],
       'Home is your dashboard: your next game, with Watch (see it live and coach it) or Sim (play it instantly); your last result; your ranking and conference standings; the AP Top 25; the news; the week’s practice focus; the Heisman watch; and your hot seat.',
       'Schedule, Scoreboard, Standings and Rankings (the AP poll, the Coaches poll and, late in the season, the playoff committee’s) show the rest of the country. Standings always run from the best record to the worst: by overall record until conference play starts, then by conference record, with the conference’s tiebreakers splitting teams that are level (the sorted column is highlighted). Open any game for its box score; your own games keep every drive and play too.',
+      'Continue’s menu also sims to the morning of the key days ahead: your next game day, the early signing period, selection day, the portal’s opening and National Signing Day.',
+      'The Calendar (in the menu; under More on a phone) shows the season a month at a time: your games (home or away, the opponent’s rank, the result) and the key dates, each with a coloured stripe (see the legend). Tap a day to open it. On a coming day, Sim to plays everything before it as Continue would and stops that morning: if you play that day, your game waits for you to Watch or Sim. A sim stops early if you’re fired or offered a job. You can sim as far as National Signing Day; the NFL Draft and the next season come with Next season.',
+      'News on Home comes in sections: Your team, Your conference, Recruiting and College football, newest first.',
+    ],
+  },
+  {
+    id: 'finding',
+    title: 'Finding your way around',
+    summary: 'Searching for a team, ranks before names, Back, conference buttons, past seasons.',
+    blocks: [
+      'Search for any team from the top of the screen (the magnifier on a phone, or press / on a computer). Type a school, its abbreviation or a nickname (bama, osu, roll tide) and pick a result, or press Enter for the first one.',
+      '#12 before a team is its AP Top 25 rank. On a game it is the rank the team had going into that week; before a season’s first poll, last season’s final poll is shown.',
+      'Pages remember their tab, filters, sort, week and season, so Back returns you to the same view. Schedule, Scoreboard, Standings and Rankings have a Season menu for past seasons.',
+      'Standings, the Scoreboard and the teams list have buttons for your conference and the Power Four; type in All conferences to find any other by name or abbreviation (mwc, b1g).',
     ],
   },
   {
@@ -62,6 +77,9 @@ export const HELP_TOPICS: HelpTopic[] = [
       ],
       'Morale goes up when you win and when a player starts, and down when you lose or when one of a position’s best players sits on the bench. Chemistry is how many of last season’s starters came back.',
       'A player can play five seasons at most, and the roster holds 85 to 105 players. Each offseason the oldest leave, some go to the NFL, and your recruits arrive.',
+      'The small green ▲ or red ▼ under an overall is how much he has changed since the season began, including what he gained over the offseason.',
+      'A player’s page lists his stats for every season and school, with his career totals. Previous and Next (or the arrow keys on a computer) step through the list you opened him from, in the same order; Back returns to it. On the depth chart, pick a player and tap Player page.',
+      'Draft watch: players tagged May leave would declare early for the NFL Draft if the season ended today; Draft watch means next in line. The news warns you after the regular season. On a May leave player’s page, Ask him to stay (once a season, before the season ends) shows his chance: higher if he starts and your program is strong, lower the better a prospect he is. If he agrees, he stays another year and your roster plan counts on him.',
     ],
   },
   {
@@ -78,6 +96,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         'Each slider says in words what it will make the team do. Left alone, a slider follows the playbook; Reset puts them all back.',
       ],
       'During a live game, the Plan and Depth tabs under the field change things for that game only, from the next snap.',
+      'Saved plans keeps a game plan under a name: both playbooks and every slider, and the depth chart if you switch it on. Load it later to put it all back; players who have left are skipped and the gaps fill as Auto-fill would. Saving under a name you’ve used replaces that plan; you can keep 20.',
     ],
   },
   {
@@ -131,6 +150,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       'He commits when he is ready to decide and one offer is clearly ahead of the rest (it weighs his interest and how well each school fits what he wants). A commitment can still flip to a much better offer, or fall apart if his interest sinks, so keep in touch with your commits. Most commitments sign on the early signing day (early December); National Signing Day in February signs the rest, and then it’s final. A class holds at most 28, and never takes your roster past 105. The page lists the positions you still need.',
       'Your needs come from the roster plan (Portal → Plan): next season’s depth at each position, after the players likely to leave, so the class fills the real holes; the Recruiting page links to it and lists the starters better found in the portal.',
       'The recruiting assistant can run your board for you each week: targets, offers, calls and visits. Turn it off to do it yourself; it still suggests prospects who fit your needs. Your class and the national class rankings are on the same page.',
+      'Each prospect shows your chances: Good fit, Reach, Long shot or Out of reach. It weighs your prestige against what a recruit of his ranking expects, how far he lives from you, and where you stand in his race; a commitment elsewhere counts against you. Turn on Realistic for you to see only Good fits and Reaches.',
     ],
   },
   {
@@ -291,6 +311,8 @@ export const HELP_TOPICS: HelpTopic[] = [
         'Hall of Fame: great players and retired coaches are inducted each offseason. You can get in too.',
       ],
       'They are all under History in the menu, with every finished season and every champion. History starts with your program’s totals (conference titles first), marks each season you won your conference with a trophy, and shows your title game results; a team’s page shows the same for its seasons.',
+      'Alumni (from History) lists everyone who has played for you in this career: years, games, stats, honours, the draft and where they are now. The greats and your starred favourites get cards at the top; tap ☆ to star a player.',
+      'A team page’s Recent moves lists its transfers in and out, signed recruits, draft declarations and coaching changes, newest first.',
     ],
   },
   {

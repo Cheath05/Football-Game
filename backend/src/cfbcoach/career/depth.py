@@ -21,6 +21,7 @@ from sqlalchemy import Connection, select
 
 from cfbcoach.career.meta import CareerError, read_career
 from cfbcoach.career.potential import class_of, potentials
+from cfbcoach.career.season_start import start_overalls
 from cfbcoach.career.sim import Simulator
 from cfbcoach.defs.management import load_management
 from cfbcoach.domain.positions import POSITION_KEYS
@@ -134,6 +135,7 @@ def depth_view(conn: Connection, team_id: int) -> dict[str, Any]:
         .where(player.c.id.in_(ids)))}
     meta = read_career(conn)
     seen = potentials(conn, meta, ids)  # every row shows his class and potential
+    starts = start_overalls(conn, meta.season, ids)  # and his change since the season began
     hurt = {int(r.player_id): r for r in conn.execute(
         select(player_state.c.player_id, player_state.c.injury, player_state.c.injury_weeks,
                player_state.c.season_ending)
@@ -157,7 +159,7 @@ def depth_view(conn: Connection, team_id: int) -> dict[str, Any]:
                 "injury_weeks": 0 if h is None else int(h.injury_weeks),
                 "season_ending": False if h is None else bool(h.season_ending),
                 **class_of(int(p.enrolled_season), int(p.last_season), meta.season),
-                "potential": seen.get(i)})
+                "potential": seen.get(i), "overall_start": starts.get(i)})
         positions.append({"position": position, "slots": list(slots[position]),
                           "size": sizes[position], "players": rows})
     return {"stored": bool(stored), "positions": positions}

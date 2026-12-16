@@ -5,10 +5,12 @@ import { useState } from 'react'
 import { errorText } from '../api/client'
 import { useProspect, useRecruiting, useRecruitMove, type RecruitMove } from '../api/hooks'
 import type { ProspectOut, RecruitingOut } from '../api/types'
+import ChanceBadge from '../components/ChanceBadge'
 import PageBack from '../components/PageBack'
 import QueryProblem from '../components/QueryProblem'
 import { InterestBar, Stars, Stepper, VisitPicker } from '../components/RecruitBits'
 import TeamCell from '../components/TeamCell'
+import { CHANCE, chanceWhy } from '../lib/chances'
 import { usePageHeader } from '../lib/pageHeader'
 import { FACTORS, STATUS, composite, factorName, hometown, range, ranks, shortDate, size } from '../lib/recruiting'
 
@@ -99,6 +101,15 @@ function Work({ p, r, onMove, busy, onHost }: { p: ProspectOut; r: RecruitingOut
         Your recruitment
       </h3>
       <div className="cc-rec-card">
+        {p.chance && (
+          <div className="cc-rec-line cc-chance-line">
+            <span className="cc-label">Your chances</span>
+            <ChanceBadge chance={p.chance} />
+            <span className="cc-staff-sub">
+              {CHANCE[p.chance.label].about} {chanceWhy(p.chance)}.
+            </span>
+          </div>
+        )}
         {p.interest !== null && (
           <div className="cc-rec-line">
             <span className="cc-label">Interest in you</span>

@@ -107,6 +107,24 @@ draft:
     - {class_year: 3, best: 90, chance: 0.8}     # juniors in the top 90 prospects
     - {class_year: 4, best: 220, chance: 0.85}   # seniors: most go, a few use their fifth year
     - {class_year: 5, best: 400, chance: 0.95}
+  # The draft watch (career/stay.py): all season, the user's underclassmen who would declare if the
+  # season ended today ("May leave") and those next in line ("Draft watch"): ranked past their
+  # year's mark, up to this multiple of it.
+  watch: 1.35
+  # Asking a player who may leave to stay ("Ask him to stay", once a season, before the class is
+  # set). His chance: base + playing_time x his playing time (1 for a starter on the depth chart;
+  # backups backup_share x their share of the team's games with a stat line) + prestige per 10
+  # points of the program's prestige over prestige_par, - talent x how high he ranks (1 at the
+  # top of the board, 0 at his year's mark), kept between least and most.
+  stay:
+    base: 0.45
+    playing_time: 0.25
+    backup_share: 0.5
+    prestige: 0.05
+    prestige_par: 50
+    talent: 0.4
+    least: 0.05
+    most: 0.9
 
 records:
   keep: 5                   # each list's length
@@ -144,3 +162,12 @@ hall_of_fame:
     national_title: 5
     conference_title: 1
     playoff: 0.5
+
+# Program alumni (the Alumni page, history/alumni.py): a great gets a card at the top. He played at
+# least great_games games for the program and won a national award, made an All-America team, was
+# inducted into the Hall of Fame, went in the draft's first great_draft_round rounds, or reached
+# great_stat_share of one of the Hall of Fame's career stat bars (hall_of_fame.stats) for it.
+alumni:
+  great_games: 20
+  great_stat_share: 0.6
+  great_draft_round: 1

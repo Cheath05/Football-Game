@@ -1,10 +1,10 @@
 // Adapted from footsim frontend/src/router.tsx @124b08b
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent } from '@tanstack/react-router'
 
-import type { PollKind, RecordKind, Side } from './api/types'
+import type { PollKind, ProspectFilters, RecordKind, RecruitStatus, Side } from './api/types'
 import Layout from './components/Layout'
 import type { ResultTab } from './lib/exhibition'
-import { UNITS, type Unit } from './lib/positions'
+import { POSITIONS, UNITS, type Unit } from './lib/positions'
 import { NotFoundPage } from './pages/NotFoundPage'
 import HomePage from './pages/HomePage'
 
@@ -21,6 +21,7 @@ const PostseasonPage = lazyRouteComponent(() => import('./pages/PostseasonPage')
 const RankingsPage = lazyRouteComponent(() => import('./pages/RankingsPage'))
 const RosterPage = lazyRouteComponent(() => import('./pages/RosterPage'))
 const SchedulePage = lazyRouteComponent(() => import('./pages/SchedulePage'))
+const CalendarPage = lazyRouteComponent(() => import('./pages/CalendarPage'))
 const ScoreboardPage = lazyRouteComponent(() => import('./pages/ScoreboardPage'))
 const SettingsPage = lazyRouteComponent(() => import('./pages/SettingsPage'))
 const StaffPage = lazyRouteComponent(() => import('./pages/StaffPage'))
@@ -36,6 +37,7 @@ const AwardsPage = lazyRouteComponent(() => import('./pages/AwardsPage'))
 const DraftPage = lazyRouteComponent(() => import('./pages/DraftPage'))
 const RecordsPage = lazyRouteComponent(() => import('./pages/RecordsPage'))
 const HallOfFamePage = lazyRouteComponent(() => import('./pages/HallOfFamePage'))
+const AlumniPage = lazyRouteComponent(() => import('./pages/AlumniPage'))
 
 const rootRoute = createRootRoute({ component: Layout })
 
@@ -47,11 +49,13 @@ const text = (value: unknown) => (typeof value === 'string' && value.trim() ? va
 export interface WorldSearch {
   level?: 'fcs'
   q?: string
+  conference?: string // one conference's teams
 }
 
-/** /teams/$key?unit=defense (and /roster): the roster's filter. */
+/** /teams/$key?unit=defense&sort=overall (and /roster): the roster's filter and sort. */
 export interface TeamSearch {
   unit?: Unit
+  sort?: 'overall' | 'potential'
 }
 
 /** /roster?view=depth: the career's roster, or its depth chart. */
@@ -59,7 +63,10 @@ export interface RosterSearch extends TeamSearch {
   view?: 'depth'
 }
 
-const unitSearch = (search: Record<string, unknown>): TeamSearch => ({ unit: UNITS.find((u) => u.value === search.unit)?.value })
+const unitSearch = (search: Record<string, unknown>): TeamSearch => ({
+  unit: UNITS.find((u) => u.value === search.unit)?.value,
+  sort: search.sort === 'overall' || search.sort === 'potential' ? search.sort : undefined,
+})
 
 /** A whole number from the address, or nothing. */
 const whole = (value: unknown) => {
@@ -79,6 +86,21 @@ type RecruitingTab = 'board' | 'prospects' | 'class' | 'rankings'
 const RECRUITING_TABS: readonly RecruitingTab[] = ['board', 'prospects', 'class', 'rankings']
 type PortalView = 'plan' | 'at-risk' | 'entrants' | 'offers'
 const PORTAL_VIEWS: readonly PortalView[] = ['plan', 'at-risk', 'entrants', 'offers']
+const RECRUIT_STATUSES: readonly RecruitStatus[] = ['open', 'committed', 'signed', 'enrolled', 'gone']
+const position = (value: unknown) => POSITIONS.find((p) => p.key === value)?.key
+
+/** /recruiting?tab=prospects&position=QB&stars=4…: the tab, and the prospect list's filters and sort. */
+export interface RecruitingSearch extends ProspectFilters {
+  tab?: RecruitingTab
+}
+
+/** /portal?view=entrants&position=QB&status=open&min_overall=80: the view and the entrants' filters. */
+export interface PortalSearch {
+  view?: PortalView
+  position?: string
+  status?: string
+  min_overall?: number
+}
 
 // The world's pages (M1) and exhibition games (M2): with or without a career (Layout gives them a
 // light shell when there is none).
@@ -89,6 +111,7 @@ const browse = [
     validateSearch: (search: Record<string, unknown>): WorldSearch => ({
       level: search.level === 'fcs' ? 'fcs' : undefined,
       q: text(search.q),
+      conference: text(search.conference),
     }),
     component: WorldPage,
   }),
@@ -114,25 +137,47 @@ const career = [
     validateSearch: (search: Record<string, unknown>): RosterSearch => ({ ...unitSearch(search), view: search.view === 'depth' ? 'depth' : undefined }),
     component: RosterPage,
   }),
-  createRoute({ getParentRoute: () => rootRoute, path: '/schedule', component: SchedulePage }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/schedule',
+    validateSearch: (search: Record<string, unknown>): { season?: number } => ({ season: whole(search.season) }),
+    component: SchedulePage,
+  }),
+  // The season a month at a time (?month=2026-10), and simming to a day.
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/calendar',
+    validateSearch: (search: Record<string, unknown>): { month?: string } => ({
+      month: typeof search.month === 'string' && /^\d{4}-\d{2}$/.test(search.month) ? search.month : undefined,
+    }),
+    component: CalendarPage,
+  }),
   createRoute({
     getParentRoute: () => rootRoute,
     path: '/scoreboard',
-    validateSearch: (search: Record<string, unknown>): { week?: number } => ({ week: whole(search.week) }),
+    validateSearch: (search: Record<string, unknown>): { week?: number; season?: number; conference?: string } => ({
+      week: whole(search.week),
+      season: whole(search.season),
+      conference: text(search.conference),
+    }),
     component: ScoreboardPage,
   }),
   createRoute({
     getParentRoute: () => rootRoute,
     path: '/standings',
-    validateSearch: (search: Record<string, unknown>): { conference?: string } => ({ conference: text(search.conference) }),
+    validateSearch: (search: Record<string, unknown>): { conference?: string; season?: number } => ({
+      conference: text(search.conference),
+      season: whole(search.season),
+    }),
     component: StandingsPage,
   }),
   createRoute({
     getParentRoute: () => rootRoute,
     path: '/rankings',
-    validateSearch: (search: Record<string, unknown>): { poll?: PollKind; week?: number } => ({
+    validateSearch: (search: Record<string, unknown>): { poll?: PollKind; week?: number; season?: number } => ({
       poll: POLLS.find((p) => p === search.poll),
       week: whole(search.week),
+      season: whole(search.season),
     }),
     component: RankingsPage,
   }),
@@ -157,9 +202,11 @@ const career = [
   createRoute({
     getParentRoute: () => rootRoute,
     path: '/awards',
-    validateSearch: (search: Record<string, unknown>): { season?: number; conference?: string } => ({
+    validateSearch: (search: Record<string, unknown>): { season?: number; conference?: string; aa?: number; ac?: number } => ({
       season: whole(search.season),
       conference: text(search.conference),
+      aa: whole(search.aa), // which All-America team (1st, 2nd, 3rd)
+      ac: whole(search.ac), // which all-conference team
     }),
     component: AwardsPage,
   }),
@@ -182,23 +229,38 @@ const career = [
     component: RecordsPage,
   }),
   createRoute({ getParentRoute: () => rootRoute, path: '/hall-of-fame', component: HallOfFamePage }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/alumni', component: AlumniPage }), // the program's alumni, beside the Hall of Fame
   // Management (M6): the playbook and game plan, and the staff. The depth chart is the roster's.
   createRoute({ getParentRoute: () => rootRoute, path: '/playbook', component: PlaybookPage }),
   createRoute({ getParentRoute: () => rootRoute, path: '/staff', component: StaffPage }),
   createRoute({ getParentRoute: () => rootRoute, path: '/coach', component: CoachPage }),
-  // Recruiting (M7): ?tab=prospects|class|rankings, and a prospect's page.
+  // Recruiting (M7): ?tab=prospects|class|rankings and the prospects' filters, and a prospect's page.
   createRoute({
     getParentRoute: () => rootRoute,
     path: '/recruiting',
-    validateSearch: (search: Record<string, unknown>): { tab?: RecruitingTab } => ({ tab: RECRUITING_TABS.find((t) => t === search.tab) }),
+    validateSearch: (search: Record<string, unknown>): RecruitingSearch => ({
+      tab: RECRUITING_TABS.find((t) => t === search.tab),
+      position: position(search.position),
+      stars: whole(search.stars),
+      state: text(search.state),
+      min_interest: whole(search.min_interest),
+      status: RECRUIT_STATUSES.find((s) => s === search.status),
+      sort: search.sort === 'interest' ? 'interest' : undefined,
+      realistic: search.realistic === true || search.realistic === 'true' ? true : undefined,
+    }),
     component: RecruitingPage,
   }),
   createRoute({ getParentRoute: () => rootRoute, path: '/recruiting/$id', component: ProspectPage }),
-  // The transfer portal and money (M8): ?view=plan|at-risk|entrants|offers.
+  // The transfer portal and money (M8): ?view=plan|at-risk|entrants|offers and the entrants' filters.
   createRoute({
     getParentRoute: () => rootRoute,
     path: '/portal',
-    validateSearch: (search: Record<string, unknown>): { view?: PortalView } => ({ view: PORTAL_VIEWS.find((v) => v === search.view) }),
+    validateSearch: (search: Record<string, unknown>): PortalSearch => ({
+      view: PORTAL_VIEWS.find((v) => v === search.view),
+      position: position(search.position),
+      status: text(search.status),
+      min_overall: whole(search.min_overall),
+    }),
     component: PortalPage,
   }),
   createRoute({ getParentRoute: () => rootRoute, path: '/finances', component: FinancesPage }),

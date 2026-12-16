@@ -15,6 +15,7 @@ const HONOURS = [
   { to: '/draft', title: 'NFL Draft', about: 'Every pick, and your school’s draft history' },
   { to: '/records', title: 'Records', about: 'Single-game, season and career, yours and the FBS’s' },
   { to: '/hall-of-fame', title: 'Hall of Fame', about: 'The greats, players and coaches' },
+  { to: '/alumni', title: 'Alumni', about: 'Everyone who has played for you, and your favourites' },
 ] as const
 
 // The career's history: the honours (M9: awards, the draft, records, the Hall of Fame), every finished

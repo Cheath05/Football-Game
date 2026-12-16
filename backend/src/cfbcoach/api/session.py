@@ -14,7 +14,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.pool import ConnectionPoolEntry, QueuePool
 
 from cfbcoach.career.meta import CareerMeta, CareerMode, CareerSettings
-from cfbcoach.career.new import start_career
+from cfbcoach.career.new import START_STAGES, start_career
 from cfbcoach.career.sim import Simulator
 from cfbcoach.core.paths import data_dir, saves_dir
 from cfbcoach.persistence.database import (
@@ -103,6 +103,9 @@ class CareerSession:
         self.lock = threading.RLock()
         self._busy = False
         self._live: str | None = None  # the live game (api/live.py) holding the career
+        # The career being started: its stage in START_STAGES (None: none is). Read without the
+        # lock, by the start page's polling, while ``new_career`` holds it.
+        self.starting: int | None = None
 
     @property
     def busy(self) -> bool:
@@ -177,27 +180,41 @@ class CareerSession:
                 raise NoWorld(NOT_BUILT)
             if (self.saves.slot_dir(slot) / CAREER).exists():  # before closing anything
                 raise SaveError(f"slot {slot} already has a career")
-            if self.slot == slot:
-                self.close()
-            working = self.saves.new_career(slot, self.base_world)
-            engine = open_database(working)
+            self.starting = 0
             try:
-                migrate(engine)  # a base world from an older build gains the career tables
-                check_schema(engine)
-                with engine.connect() as conn:
-                    meta = start_career(conn, mode=mode, team=team, coach=coach, seed=seed,
-                                        settings=settings, sim=sim or self.sim)
-                    conn.commit()
-            except Exception:
-                engine.dispose()
-                for suffix in ("", "-wal", "-shm"):
-                    Path(f"{self.saves.slot_dir(slot) / WORKING}{suffix}").unlink(missing_ok=True)
-                raise
+                return self._new_career(slot, mode=mode, team=team, coach=coach, seed=seed,
+                                        settings=settings, sim=sim)
+            finally:
+                self.starting = None
+
+    def _new_career(self, slot: int, *, mode: CareerMode, team: str, coach: str, seed: int,
+                    settings: CareerSettings | None, sim: Simulator | None) -> CareerMeta:
+        if self.slot == slot:
             self.close()
-            self._engine = engine
-            self.slot = slot
-            self.saves.save(slot)
-            return meta
+        working = self.saves.new_career(slot, self.base_world)
+        engine = open_database(working)
+        try:
+            migrate(engine)  # a base world from an older build gains the career tables
+            check_schema(engine)
+            with engine.connect() as conn:
+                meta = start_career(conn, mode=mode, team=team, coach=coach, seed=seed,
+                                    settings=settings, sim=sim or self.sim,
+                                    progress=self._started)
+                conn.commit()
+        except Exception:
+            engine.dispose()
+            for suffix in ("", "-wal", "-shm"):
+                Path(f"{self.saves.slot_dir(slot) / WORKING}{suffix}").unlink(missing_ok=True)
+            raise
+        self.close()
+        self._engine = engine
+        self.slot = slot
+        self._started(len(START_STAGES) - 1)
+        self.saves.save(slot)
+        return meta
+
+    def _started(self, stage: int) -> None:
+        self.starting = stage
 
     def load(self, slot: int, autosave: bool = False) -> None:
         """Load the save (or autosave) in ``slot``. If that fails, a career open in another

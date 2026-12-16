@@ -1,12 +1,15 @@
 import { Button, Menu } from '@mantine/core'
 import type { ReactNode } from 'react'
 
+import { useCalendar } from '../api/hooks'
 import type { AdvanceTo } from '../api/types'
 import { useCareerPhase, useContinue } from '../lib/advance'
+import { shortDate } from '../lib/games'
 
 /** Continue: plays the next week (in the offseason, starts the next season). Its menu sims further,
  * by phase: to the next game day or the player's next game, to the end of the regular season, the
- * postseason or the season. In the frame's header on every page (``extra`` adds to its menu: the phone's
+ * postseason or the season; then to the morning of the key days still ahead (the calendar's "Sim to"
+ * days: his next game day, the early signing period, selection day, the portal, signing day). In the frame's header on every page (``extra`` adds to its menu: the phone's
  * Save), and big on Home, where ``detail`` says what comes next. */
 // What Continue's menu offers in each phase of the season.
 const MENU: Record<string, { to: AdvanceTo; label: string }[]> = {
@@ -34,15 +37,17 @@ export default function ContinueButton({ hero = false, detail, extra }: { hero?:
   const phase = useCareerPhase()
   const offseason = phase === 'offseason'
   const items = MENU[phase] ?? MENU.regular
+  const calendar = useCalendar().data
+  const targets = (calendar?.targets ?? []).filter((t) => t.date > (calendar?.today ?? ''))
   return (
-    <div className="cc-continue" data-hero={hero || undefined} data-alone={(items.length === 0 && !extra) || undefined}>
+    <div className="cc-continue" data-hero={hero || undefined} data-alone={(items.length === 0 && targets.length === 0 && !extra) || undefined}>
       <Button className="cc-continue-main" size={hero ? 'xl' : 'md'} loading={pending} onClick={() => run(offseason ? 'next_season' : 'week')}>
         <span className="cc-continue-label">
           {offseason ? (hero ? 'Start next season' : 'Next season') : 'Continue'}
           {hero && detail && <span className="cc-continue-detail">{detail}</span>}
         </span>
       </Button>
-      {(items.length > 0 || extra) && (
+      {(items.length > 0 || targets.length > 0 || extra) && (
         <Menu position="bottom-end" shadow="md" width={260} classNames={{ dropdown: 'cc-continue-menu' }}>
           <Menu.Target>
             <Button className="cc-continue-more" size={hero ? 'xl' : 'md'} disabled={pending} aria-label="More ways to continue">
@@ -55,9 +60,20 @@ export default function ContinueButton({ hero = false, detail, extra }: { hero?:
                 {item.label}
               </Menu.Item>
             ))}
-            {extra && (
+            {targets.length > 0 && (
               <>
                 {items.length > 0 && <Menu.Divider />}
+                <Menu.Label>Sim to the morning of</Menu.Label>
+                {targets.map((t) => (
+                  <Menu.Item key={t.key} data-target={t.key} onClick={() => run({ to: 'date', date: t.date })} rightSection={<span className="cc-continue-when">{shortDate(t.date)}</span>}>
+                    {t.label}
+                  </Menu.Item>
+                ))}
+              </>
+            )}
+            {extra && (
+              <>
+                {(items.length > 0 || targets.length > 0) && <Menu.Divider />}
                 {extra}
               </>
             )}

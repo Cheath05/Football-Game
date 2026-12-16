@@ -84,6 +84,8 @@ def config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     for name, text in (("conferences", CONFERENCES_YAML), ("teams_fbs", TEAMS_FBS_YAML),
                        ("teams_fcs", TEAMS_FCS_YAML), ("roster", ROSTER_YAML)):
         (root / "world" / f"{name}.yaml").write_text(text)
+    (root / "world" / "aliases.yaml").write_text(
+        "teams: {alabama: [bama, roll tide]}\nconferences: {sec: [southeastern]}\n")
     monkeypatch.setenv("CFBCOACH_CONFIG_DIR", str(root))
     return root
 
@@ -262,21 +264,22 @@ def test_conferences_power_four_first_and_teams_strongest_first(client: TestClie
     sec, mac, big_sky = data["conferences"]
     assert {k: v for k, v in sec.items() if k != "teams"} == {
         "key": "sec", "name": "Southeastern Conference", "short_name": "SEC", "level": "FBS",
-        "tier": "P4"}
+        "tier": "P4", "aliases": ["southeastern"]}
     assert [t["key"] for t in sec["teams"]] == ["georgia", "alabama"]
     georgia = sec["teams"][0]
     assert georgia == {
         "key": "georgia", "school": "Georgia", "short_name": "Georgia", "nickname": "Bulldogs",
         "abbr": "UGA", "colors": ["#ba0c2f", "#000000"], "rating": _expected_rating(GEORGIA),
-        "fcs_rating": None, "prestige": 92, "players": 9}
+        "fcs_rating": None, "prestige": 92, "players": 9, "aliases": []}
     assert georgia["rating"] == {"overall": 82, "offense": 85, "defense": 81, "special": 70}
     assert sec["teams"][1]["rating"] == _expected_rating(ALABAMA)
     assert sec["teams"][1]["players"] == 1
+    assert sec["teams"][1]["aliases"] == ["bama", "roll tide"]  # what fans call it, for the search
     # An FBS team with nobody on its roster has no rating yet.
     assert mac["teams"] == [{
         "key": "toledo", "school": "Toledo", "short_name": "Toledo", "nickname": "Rockets",
         "abbr": "TOL", "colors": ["#15397f", "#ffcc00"], "rating": None, "fcs_rating": None,
-        "prestige": 50, "players": 0}]
+        "prestige": 50, "players": 0, "aliases": []}]
     # FCS teams have a strength rating instead of a roster; the stronger first.
     assert [(t["key"], t["rating"], t["fcs_rating"], t["players"]) for t in big_sky["teams"]] == [
         ("montana-state", None, 66, 0), ("montana", None, 62, 0)]
@@ -304,9 +307,10 @@ def test_a_team_and_its_roster(client: TestClient, world: Path) -> None:
         "ea_position": "QB", "jersey": 14, "class_year": 3, "class_label": "Jr",
         "seasons_left": 3, "redshirted": True, "overall": 90, "height_in": 73,
         "weight_lb": 214, "home_town": "Tiger", "home_state": "GA", "source": "ea",
-        # Career state, and the staff's view of his potential: none in the base world.
+        # Career state, the staff's view of his potential, his change since the season began
+        # and the draft watch: none in the base world.
         "morale": None, "injury": None, "injury_weeks": 0, "season_ending": False,
-        "scheme_fit": None, "potential": None}
+        "scheme_fit": None, "potential": None, "overall_start": None, "draft_watch": None}
     # Class by year in the program: enrolled 2026 is a freshman, 2022 a fifth-year, 2021 too.
     assert [(p["id"], p["class_year"], p["class_label"]) for p in roster] == [
         (1, 3, "Jr"), (2, 1, "Fr"), (3, 2, "So"), (4, 4, "Sr"), (5, 5, "5th"), (6, 2, "So"),
@@ -356,7 +360,10 @@ def test_a_player_and_his_ratings(client: TestClient, world: Path) -> None:
         "last_season": 2028, "seasons_left": 3, "height_in": 73, "weight_lb": 214,
         "home_town": "Tiger", "home_state": "GA", "overall": 90, "source": "ea",
         "morale": None, "injury": None, "injury_weeks": 0, "season_ending": False,
-        "scheme_fit": None, "potential": None}
+        "scheme_fit": None, "potential": None,
+        # His seasons (none stored in the base world), and the career's own: none.
+        "overall_start": None, "seasons": [], "career_stats": None, "draft_watch": None,
+        "stay": None}
     # The true potential and trait stay hidden (the staff's view is null in the base world), and
     # EA's own overall and ids stay out of it.
     assert data["potential"] is None

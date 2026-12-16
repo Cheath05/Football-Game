@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { errorText } from '../api/client'
 import { useAssistant, useClassRankings, useProspects, useRecruitClass, useRecruiting, useRecruitingBoard, useRecruitMove, type RecruitMove } from '../api/hooks'
 import type { BoardRow, ProspectFilters, RecruitStatus, RecruitingOut } from '../api/types'
+import ChanceBadge from '../components/ChanceBadge'
 import QueryProblem from '../components/QueryProblem'
 import RecruitingHelp from '../components/RecruitingHelp'
 import { InterestBar, ProspectLink, Stars, Stepper, VisitPicker } from '../components/RecruitBits'
@@ -62,7 +63,7 @@ export default function RecruitingPage() {
       )}
       <Week r={r} />
       <Assistant r={r} onMove={act} busy={move.isPending} />
-      <Segmented label="Recruiting view" options={TABS} value={tab} onChange={(next) => void navigate({ search: { tab: next === 'board' ? undefined : next }, replace: true })} grow />
+      <Segmented label="Recruiting view" options={TABS} value={tab} onChange={(next) => void navigate({ search: (s) => ({ ...s, tab: next === 'board' ? undefined : next }), replace: true })} grow />
       {tab === 'board' && <Board r={r} onMove={act} busy={move.isPending} />}
       {tab === 'prospects' && <Prospects r={r} onMove={act} busy={move.isPending} />}
       {tab === 'class' && <MyClass r={r} />}
@@ -233,6 +234,11 @@ function BoardItem({ row, r, onMove, busy, closed, onHost }: { row: BoardRow; r:
         <span className="cc-staff-sub">
           Wants: {p.matters.map(factorName).join(', ')}
         </span>
+        {row.chance && (
+          <span className="cc-staff-sub">
+            <ChanceBadge chance={row.chance} />
+          </span>
+        )}
       </div>
       <div className="cc-rec-status">
         <InterestBar interest={row.interest} />
@@ -299,13 +305,16 @@ const INTEREST_OPTIONS = [
 const STATUS_OPTIONS = [{ value: '', label: 'Any' }, ...(Object.keys(STATUS) as RecruitStatus[]).map((s) => ({ value: s, label: STATUS[s] }))]
 const PAGE = 40
 
-/** The whole class, filtered, with a way onto the board. */
+/** The whole class, filtered, with a way onto the board. The filters and the sort are kept in the
+ * address, so Back from a prospect returns to the same list. */
 function Prospects({ r, onMove, busy }: { r: RecruitingOut; onMove: (m: RecruitMove) => void; busy: boolean }) {
-  const [filters, setFilters] = useState<ProspectFilters>({})
+  const search = useSearch({ from: '/recruiting' })
+  const navigate = useNavigate({ from: '/recruiting' })
+  const filters: ProspectFilters = { position: search.position, stars: search.stars, state: search.state, min_interest: search.min_interest, status: search.status, sort: search.sort, realistic: search.realistic }
   const [limit, setLimit] = useState(PAGE)
   const list = useProspects(filters, limit)
   const set = (change: Partial<ProspectFilters>) => {
-    setFilters((f) => ({ ...f, ...change }))
+    void navigate({ search: (s) => ({ ...s, ...change }), replace: true })
     setLimit(PAGE)
   }
   const full = r.board.count >= r.board.max
@@ -326,6 +335,7 @@ function Prospects({ r, onMove, busy }: { r: RecruitingOut; onMove: (m: RecruitM
         <NativeSelect className="cc-select" label="Interest" size="md" value={filters.min_interest === undefined ? '' : String(filters.min_interest)} onChange={(e) => set({ min_interest: e.currentTarget.value === '' ? undefined : Number(e.currentTarget.value) })} data={INTEREST_OPTIONS} />
         <NativeSelect className="cc-select" label="Status" size="md" value={filters.status ?? ''} onChange={(e) => set({ status: (e.currentTarget.value || undefined) as RecruitStatus | undefined })} data={STATUS_OPTIONS} />
       </div>
+      <Toggle label="Realistic for you" description="Only the prospects who are a good fit or a reach for your program" checked={!!filters.realistic} onChange={(on) => set({ realistic: on || undefined })} />
       <Segmented label="Sort" options={[{ value: 'rank', label: 'By rank' }, { value: 'interest', label: 'By interest in you' }]} value={filters.sort ?? 'rank'} onChange={(sort) => set({ sort: sort === 'rank' ? undefined : sort })} grow />
       {list.error ? (
         <QueryProblem error={list.error} onRetry={() => void list.refetch()} />
@@ -342,6 +352,9 @@ function Prospects({ r, onMove, busy }: { r: RecruitingOut; onMove: (m: RecruitM
                   <ProspectLink prospect={p} />
                   <span className="cc-staff-sub">
                     <Stars stars={p.stars} /> {p.position} · #{p.national_rank} · {composite(p.rating)} · {hometown(p)}
+                  </span>
+                  <span className="cc-staff-sub">
+                    <ChanceBadge chance={p.chance} />
                   </span>
                   <span className="cc-staff-sub">
                     {p.team ? `${STATUS[p.status]}: ${p.team.school}` : STATUS[p.status]}

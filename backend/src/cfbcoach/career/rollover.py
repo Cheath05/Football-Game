@@ -39,6 +39,7 @@ from cfbcoach.career.news import NewsDesk
 from cfbcoach.career.polls import preseason_polls
 from cfbcoach.career.portal import sign_transfers
 from cfbcoach.career.practice import set_chemistry, starters
+from cfbcoach.career.season_start import record_season_start
 from cfbcoach.career.sim import Simulator
 from cfbcoach.career.staff import development_boosts, rebudget
 from cfbcoach.career.teams import load_teams_info
@@ -147,6 +148,8 @@ def rollover(conn: Connection, meta: CareerMeta, sim: Simulator, desk: NewsDesk,
     store_schedule(conn, schedule, new_teams, year)
     preseason_polls(conn, seed=meta.seed, season=year, teams=new_teams)
     fill_depth(conn, sim, meta.team, season=year)
+    # Overalls as the season begins: before the offseason's growth (the freshmen as they came).
+    record_season_start(conn, year, {pid: o for pid, (_, o) in before.items()})
 
     start = load_game().career_start.replace(year=year)
     post_months(conn, done, start - timedelta(days=1))

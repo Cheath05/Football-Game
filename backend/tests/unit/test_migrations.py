@@ -199,3 +199,22 @@ def test_a_newer_or_unreadable_version_is_refused(tmp_path: Path, version: objec
     with pytest.raises(SchemaMismatch, match="newer than this build"):
         migrations.migrate(engine)
     engine.dispose()
+
+
+def test_a_v8_career_gets_saved_plans_and_favourites(tmp_path: Path) -> None:
+    """v9: the user's saved game plans and alumni favourites, empty."""
+    from cfbcoach.persistence.schema import MANAGE_V9_TABLES
+
+    engine = create_database(tmp_path / "v8.sqlite")
+    with engine.begin() as conn:
+        for table in reversed(MANAGE_V9_TABLES):
+            table.drop(conn)
+    write_meta(engine, {"schema_version": 8})
+    assert migrations.migrate(engine) == 8
+    with engine.connect() as conn:
+        names = set(inspect(conn).get_table_names())
+        assert conn.execute(text("SELECT COUNT(*) FROM saved_plan")).scalar() == 0
+    assert {t.name for t in MANAGE_V9_TABLES} <= names
+    assert read_meta(engine)["schema_version"] == SCHEMA_VERSION
+    assert migrations.migrate(engine) == SCHEMA_VERSION  # again: nothing to do
+    engine.dispose()

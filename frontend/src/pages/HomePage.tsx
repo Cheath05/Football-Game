@@ -12,13 +12,14 @@ import { useContinue } from '../lib/advance'
 import GameCard from '../components/GameCard'
 import GameDayCard from '../components/GameDayCard'
 import HonourRow from '../components/HonourRow'
+import NewsSections from '../components/NewsSections'
 import QueryProblem from '../components/QueryProblem'
 import StandingsTable from '../components/StandingsTable'
 import TeamCell from '../components/TeamCell'
 import TeamCrest from '../components/TeamCrest'
 import { useDevice } from '../lib/device'
 import { longDate } from '../lib/format'
-import { briefColors, matchup, rankPrefix, shortDate, weekLabel } from '../lib/games'
+import { briefColors, matchup, rankPrefix, weekLabel } from '../lib/games'
 import { practiceEffects } from '../lib/management'
 import { usePageHeader } from '../lib/pageHeader'
 import { bannerColors } from '../lib/teamColors'
@@ -102,19 +103,7 @@ export default function HomePage() {
         <h3 className="cc-stat-title" id="home-news">
           News
         </h3>
-        {d.news.length === 0 ? (
-          <p className="cc-stat-empty">Nothing yet.</p>
-        ) : (
-          <ul className="cc-news">
-            {d.news.map((item, i) => (
-              <li key={i} className="cc-news-item" data-kind={item.kind}>
-                <span className="cc-news-date">{shortDate(item.date)}</span>
-                <span className="cc-news-headline">{item.headline}</span>
-                {item.body && <span className="cc-news-body">{item.body}</span>}
-              </li>
-            ))}
-          </ul>
-        )}
+        <NewsSections items={d.news} />
       </section>
     </div>
   )
@@ -183,7 +172,7 @@ function Top25Row({ team, mine }: { team: RankedTeam; mine: boolean }) {
   return (
     <li className="cc-top25-row" data-mine={mine || undefined}>
       <span className="cc-top25-rank">{team.rank}</span>
-      <TeamCell team={team} />
+      <TeamCell team={team} rank={null} />
       <Text component="span" size="sm" c="dimmed" className="cc-top25-record">
         {team.record}
       </Text>

@@ -106,6 +106,7 @@ async function standIn(page, requests) {
         state.career = { coach: body.coach }
         return json(route, { slot: 1, meta: { schema_version: 3, career: careerMeta() } })
       }
+      if (p === '/career/starting') return json(route, null) // the start is instant here
       if (!state.career) return json(route, { detail: 'no career loaded' }, 409)
       if (p === '/career' && method === 'GET') return json(route, { slot: 1, meta: { schema_version: 3, career: careerMeta() } })
       if (p === '/career/openings') return json(route, F.openings)
@@ -126,6 +127,17 @@ async function standIn(page, requests) {
         return json(route, week === 1 ? F['scoreboard-1'] : week === 0 ? F['scoreboard-0'] : { ...F['scoreboard-2'], week })
       }
       if (p === '/standings') return json(route, F[state.step === 2 ? 'standings-2' : 'standings-0'])
+      // A team's recent moves (the team page): none in the stand-in.
+      const moves = p.match(/^\/teams\/([^/]+)\/moves$/)
+      if (moves) {
+        const rows = F['rankings-ap'].rows
+        return json(route, { team: (rows.find((r) => r.team.key === moves[1]) ?? rows[0]).team, moves: [] })
+      }
+      // Ranks before names: the AP poll's ranks by team (the fixture's, every step).
+      if (p === '/ranks') {
+        const ap = F['rankings-ap']
+        return json(route, { season: ap.season, week: ap.week, label: `Week ${ap.week}`, ranks: Object.fromEntries(ap.rows.map((r) => [r.team.key, r.rank])) })
+      }
       if (p === '/rankings') {
         const poll = url.searchParams.get('poll') ?? 'ap'
         const data = F[`rankings-${poll}`]
@@ -153,6 +165,11 @@ async function standIn(page, requests) {
       if (p === '/awards/watch') return json(route, F['awards-watch'])
       // The projected playoff under Rankings → CFP: none before the committee's first ranking.
       if (p === '/cfp-projection') return json(route, { season: 2026, selected: false, week: null, cfp: null, champions: [] })
+      // The calendar: Continue's menu reads its "Sim to" days (none in the stand-in).
+      if (p === '/calendar') {
+        const meta = careerMeta()
+        return json(route, { season: 2026, today: meta.game_date, phase: meta.phase, start: '2026-07-01', end: '2027-07-01', last_stop: '2027-02-03', game_day: null, games: [], dates: [], targets: [] })
+      }
       return json(route, { detail: `the stand-in has no ${method} ${p}` }, 404)
     },
   )
@@ -223,10 +240,18 @@ async function walk(size, context, phone) {
   await flow.getByRole('radio', { name: /^Classic/ }).click()
   await next.click()
   await flow.getByText('Step 2 of 4').waitFor()
-  const fcs = await flow.getByRole('region', { name: 'FCS teams' }).count()
-  check(fcs === 0, `${where('new career: school')}: FCS teams are offered for a Classic career`)
-  await flow.getByRole('textbox', { name: 'Search teams' }).fill(SCHOOL.search)
-  await flow.getByRole('button', { name: SCHOOL.option, exact: true }).click()
+  // The school: a dropdown you can type in, FBS only, strongest first; the school picked shows below.
+  const schoolBox = flow.getByRole('combobox', { name: 'School' })
+  await schoolBox.click()
+  const schools = page.getByRole('option')
+  await schools.first().waitFor()
+  const offered = await page.locator('.cc-team-select-detail').allTextContents()
+  check(offered.length > 100 && offered.length < 160, `${where('new career: school')}: ${offered.length} schools offered for a Classic career (FBS only)`)
+  const ovr = offered.map((d) => Number(/OVR (\d+)/.exec(d)?.[1] ?? 0))
+  check(ovr.every((v, i) => i === 0 || v <= ovr[i - 1]), `${where('new career: school')}: the schools aren't strongest first (${ovr.slice(0, 8).join(', ')}…)`)
+  await schoolBox.fill(SCHOOL.search)
+  await schools.filter({ has: page.locator('.cc-team-select-name', { hasText: new RegExp(`^${SCHOOL.school}$`) }) }).click()
+  await flow.getByTestId('picked-school').filter({ hasText: SCHOOL.school }).waitFor()
   await at('new career: school')
   await shoot('new-school')
   await next.click()
@@ -381,8 +406,8 @@ async function walk(size, context, phone) {
   await tables.first().waitFor()
   const all = await tables.count()
   check(all >= 2, `${where('standings')}: ${all} conferences stacked`)
-  const conference = page.getByRole('combobox', { name: 'Conference' })
-  await conference.selectOption({ index: 1 })
+  // The conference picker: All, then the user's own conference one tap away.
+  await page.getByRole('radiogroup', { name: 'Conference' }).getByRole('radio').nth(1).click()
   await page.waitForURL((url) => url.searchParams.has('conference'))
   check((await tables.count()) === 1, `${where('standings')}: ${await tables.count()} tables for one conference`)
   if (!real) check((await page.locator('.cc-stat-table tr[data-mine]').count()) === 1, `${where('standings')}: the player's team isn't marked`)

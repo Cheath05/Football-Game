@@ -1,17 +1,19 @@
 import type { GameReport, Side } from '../../api/types'
 import { useDevice } from '../../lib/device'
 import { SIDES, finalLabel, periodLabel, periodName, teamColors } from '../../lib/gameReport'
+import { rankPrefix } from '../../lib/games'
 import { bannerColors } from '../../lib/teamColors'
 import TeamCrest from '../TeamCrest'
 
-/** The final score in both teams' colours: each one's crest, abbreviation, school and score, the
- * winner marked, and FINAL (FINAL/OT after overtime). The visitors first: on a phone the two teams
+/** The final score in both teams' colours: each one's crest, abbreviation, school (with "#12" when
+ * it went into the game in the AP top 25) and score, the winner marked, and FINAL (FINAL/OT after
+ * overtime). The visitors first: on a phone the two teams
  * are stacked, on a computer they face each other across the result. */
 export function Scoreboard({ report }: { report: GameReport }) {
   const { phone } = useDevice()
   const status = finalLabel(report.overtimes)
   const site = report.neutral ? 'Neutral site' : `at ${report.home.school}`
-  const said = `Final${report.overtimes ? ` after ${report.overtimes === 1 ? 'overtime' : `${report.overtimes} overtimes`}` : ''}: ${report.away.school} ${report.away.score}, ${report.home.school} ${report.home.score}`
+  const said = `Final${report.overtimes ? ` after ${report.overtimes === 1 ? 'overtime' : `${report.overtimes} overtimes`}` : ''}: ${rankPrefix(report.away.rank)}${report.away.school} ${report.away.score}, ${rankPrefix(report.home.rank)}${report.home.school} ${report.home.score}`
   return (
     <section className="cc-scoreboard" aria-label={said}>
       <ScoreSide report={report} side="away" crest={phone ? 44 : 64} />
@@ -40,6 +42,7 @@ function ScoreSide({ report, side, crest }: { report: GameReport; side: Side; cr
       <div className="cc-sb-name">
         <span className="cc-sb-abbr">{team.abbr}</span>
         <span className="cc-sb-school" style={{ color: colors.dim }}>
+          {rankPrefix(team.rank)}
           {team.school} {team.nickname}
         </span>
       </div>

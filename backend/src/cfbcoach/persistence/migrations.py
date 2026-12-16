@@ -22,9 +22,11 @@ from cfbcoach.persistence.database import SchemaMismatch, read_meta
 from cfbcoach.persistence.schema import (
     CAREER_TABLES,
     HISTORY_TABLES,
+    MANAGE_V9_TABLES,
     MANAGEMENT_TABLES,
     MONEY_TABLES,
     PLAYER_STATE_V5,
+    PLAYER_V10_TABLES,
     SCHEMA_VERSION,
     WORLD_TABLES,
     game_meta,
@@ -83,6 +85,27 @@ def _v8_honours(conn: Connection) -> None:
         table.create(conn, checkfirst=True)
 
 
+def _v9_saved_plans(conn: Connection) -> None:
+    """v9: the user's saved game plans and his alumni favourites, empty to start."""
+    for table in MANAGE_V9_TABLES:
+        table.create(conn, checkfirst=True)
+
+
+def _v10_season_start(conn: Connection) -> None:
+    """v10: players' overalls as the season began, and the user asking players to stay for
+    another season. A career under way starts its season's row from today's overalls (the
+    change since shows from now; the next rollover takes them as the season begins)."""
+    for table in PLAYER_V10_TABLES:
+        table.create(conn, checkfirst=True)
+    raw = conn.execute(text("SELECT value FROM game_meta WHERE key = 'career'")).scalar()
+    career = json.loads(raw) if raw is not None else None
+    if isinstance(career, dict) and isinstance(career.get("season"), int):
+        conn.execute(text(
+            "INSERT OR IGNORE INTO player_season_start (season, player_id, overall) "
+            "SELECT :season, id, overall FROM player WHERE status = 'active' "
+            "AND team_id IS NOT NULL"), {"season": career["season"]})
+
+
 # Target version -> the step that upgrades from the version before it.
 MIGRATIONS: dict[int, Callable[[Connection], None]] = {
     2: _v2_world_tables,
@@ -92,6 +115,8 @@ MIGRATIONS: dict[int, Callable[[Connection], None]] = {
     6: _v6_money,
     7: _v7_recruiting,
     8: _v8_honours,
+    9: _v9_saved_plans,
+    10: _v10_season_start,
 }
 
 

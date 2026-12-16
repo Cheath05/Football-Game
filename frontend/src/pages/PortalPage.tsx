@@ -90,7 +90,7 @@ export default function PortalPage() {
           setOffering({ kind: p.kind, id: p.id, name: p.name, worth: p.worth, start: { revenue_share: p.revenue_share, nil: p.nil, role: (p.role as PayRole | null) ?? null }, about: p.about })
         }
       />
-      <Segmented label="Portal view" options={VIEWS} value={view} onChange={(next) => void navigate({ search: { view: next }, replace: true })} grow />
+      <Segmented label="Portal view" options={VIEWS} value={view} onChange={(next) => void navigate({ search: (s) => ({ ...s, view: next }), replace: true })} grow />
       {view === 'plan' && <RosterPlan />}
       {view === 'at-risk' && (
         <AtRisk
@@ -214,10 +214,14 @@ const OVERALLS = [
   { value: '85', label: '85+' },
 ]
 
+/** The entrants, filtered. The filters are kept in the address, so Back from a player returns to
+ * the same list. */
 function Entrants({ busy, onOffer, onWithdraw }: { busy: boolean; onOffer: (e: Entrant) => void; onWithdraw: (e: Entrant) => void }) {
-  const [filters, setFilters] = useState<{ position?: string; status?: string; min_overall?: number }>({})
+  const search = useSearch({ from: '/portal' })
+  const navigate = useNavigate({ from: '/portal' })
+  const filters = { position: search.position, status: search.status, min_overall: search.min_overall }
   const portal = usePortal(filters)
-  const set = (change: Partial<typeof filters>) => setFilters((f) => ({ ...f, ...change }))
+  const set = (change: Partial<typeof filters>) => void navigate({ search: (s) => ({ ...s, ...change }), replace: true })
   return (
     <section className="cc-stat-section" aria-labelledby="portal-entrants">
       <div className="cc-section-head">

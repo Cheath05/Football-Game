@@ -120,7 +120,7 @@ export default function LivePage() {
 
   const user = view.userSide
   const offenseBook = user ? (user === 'home' ? home : away).offense : null
-  const pregameSheet = <PregameSheet opened={pregame} gameCalls={callsOf(view.callers)} onStart={kickOff} />
+  const pregameSheet = <PregameSheet opened={pregame} gameCalls={callsOf(view.callers)} onStart={kickOff} home={home} away={away} />
   if (field) {
     return (
       <>

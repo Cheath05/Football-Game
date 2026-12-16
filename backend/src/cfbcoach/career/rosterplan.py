@@ -5,10 +5,10 @@ By position:
 
 - **Returning:** the players with eligibility left next season (5-in-5: ``last_season`` after
   this one), each with his chance of leaving: an NFL Draft declaration (the draft's own rule:
-  an underclassman of his year among the best prospects by draft grade declares with its chance;
-  once the class is set, whether he did) and the transfer portal (his entry chance before the
-  window; once it opens, whether he entered). A returner at least ``leaving`` likely to go isn't
-  counted on.
+  an underclassman of his year among the best prospects by draft grade declares with its chance,
+  unless he agreed to stay (career/stay.py); once the class is set, whether he did) and the
+  transfer portal (his entry chance before the window; once it opens, whether he entered). A
+  returner at least ``leaving`` likely to go isn't counted on.
 - **Coming:** the class's commitments and signees, and the transfers committed to the team.
 - **Ideal depth:** the recruiting's ideal roster at its target size, and the starters a position
   needs (the team rating's lineup).
@@ -31,48 +31,23 @@ from cfbcoach.career.potential import CLASS_LABELS
 from cfbcoach.career.teams import Teams
 from cfbcoach.defs.money import load_money
 from cfbcoach.domain.positions import POSITION_KEYS
-from cfbcoach.persistence.schema import game_meta, player, player_attr, portal_entry
+from cfbcoach.persistence.schema import game_meta, player, portal_entry, stay_pitch
 
 CACHE_KEY = "roster_plan"  # game_meta: what the recruiting needs read (see ``refresh``)
 
 
-def _draft_chances(conn: Connection, meta: CareerMeta, team_id: int
+def _draft_chances(conn: Connection, meta: CareerMeta, team_id: int, teams: Teams
                    ) -> dict[int, tuple[float, str]]:
-    """Each of the team's players' chance of declaring for the draft, and why."""
-    from cfbcoach.history.config import load_history
-    from cfbcoach.history.draft import grade
-    from cfbcoach.history.tables import draft_entry, ensure_tables
+    """Each of the team's players' chance of declaring for the draft, and why: the draft's own
+    rule as the draft watch runs it (career/stay.py). A player who agreed to stay won't."""
+    from cfbcoach.career.stay import DECLARED, LIKELY, draft_watch
 
-    ensure_tables(conn)
-    season = meta.season
-    entries = conn.execute(select(draft_entry.c.player_id, draft_entry.c.declared)
-                           .where(draft_entry.c.season == season)).all()
-    if entries:
-        return {int(r.player_id): (1.0, "declared for the NFL Draft") for r in entries
-                if r.declared}
-    cfg = load_history().draft
-    rules = {d.class_year: d for d in cfg.declare}
-    if not rules:
-        return {}
-    first, top = min(rules), max(rules)
-    graded = []
-    for pid, tid, position, overall, potential, height, enrolled, last, speed in conn.execute(
-            select(player.c.id, player.c.team_id, player.c.position, player.c.overall,
-                   player.c.potential, player.c.height_in, player.c.enrolled_season,
-                   player.c.last_season, player_attr.c.speed)
-            .join(player_attr, player_attr.c.player_id == player.c.id)
-            .where(player.c.status == "active", player.c.team_id.is_not(None))):
-        g = grade(cfg, position, int(overall), int(potential), int(speed or 0), int(height))
-        graded.append((g, int(pid), int(tid), int(enrolled), int(last)))
-    graded.sort(key=lambda x: (-x[0], x[1]))
     out = {}
-    for rank, (_, pid, tid, enrolled, last) in enumerate(graded, start=1):
-        if tid != team_id or last <= season:
-            continue
-        year = season - enrolled + 1
-        rule = rules.get(min(year, top))
-        if rule is not None and year >= first and rank <= rule.best:
-            out[pid] = (rule.chance, f"a top-{rule.best} draft prospect")
+    for pid, w in draft_watch(conn, meta, team_id, teams).items():
+        if w.status == DECLARED:
+            out[pid] = (1.0, "declared for the NFL Draft")
+        elif w.status == LIKELY:
+            out[pid] = (w.chance, f"a top-{w.best} draft prospect")
     return out
 
 
@@ -103,7 +78,7 @@ def roster_plan(conn: Connection, meta: CareerMeta, teams: Teams) -> dict[str, A
     ideal = ideal_roster(load_recruiting().rules.programs.target_roster)
     lineup = starters()
     levels = starter_levels(conn)
-    draft = _draft_chances(conn, meta, user.id)
+    draft = _draft_chances(conn, meta, user.id, teams)
     portal = _portal_chances(conn, meta, teams, user.id)
     returning: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for r in conn.execute(select(player.c.id, player.c.first_name, player.c.last_name,
@@ -203,7 +178,9 @@ def _signature(conn: Connection, meta: CareerMeta) -> list[int]:
         portal_entry.c.season == meta.season, portal_entry.c.to_team_id == user_id)).scalar() or 0
     drafted = conn.execute(select(func.count()).select_from(draft_entry).where(
         draft_entry.c.season == meta.season)).scalar() or 0
-    return [int(entrants), int(coming), int(drafted)]
+    kept = conn.execute(select(func.count()).select_from(stay_pitch).where(
+        stay_pitch.c.season == meta.season)).scalar() or 0
+    return [int(entrants), int(coming), int(drafted), int(kept)]
 
 
 def refresh(conn: Connection, meta: CareerMeta, *, force: bool = False) -> None:

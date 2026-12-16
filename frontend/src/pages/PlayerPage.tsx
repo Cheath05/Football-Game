@@ -1,16 +1,23 @@
-import { Card, Skeleton, Stack, Text, Title } from '@mantine/core'
-import { Link, useParams } from '@tanstack/react-router'
+import { Alert, Button, Card, Skeleton, Stack, Text, Title } from '@mantine/core'
+import { Link, useNavigate, useParams } from '@tanstack/react-router'
+import { useEffect } from 'react'
 
-import { usePlaybooks, usePlayer } from '../api/hooks'
+import { errorText } from '../api/client'
+import { useAskToStay, usePlaybooks, usePlayer, useTeam } from '../api/hooks'
 import type { AttributeGroup, PlayerDetail } from '../api/types'
 import PageBack from '../components/PageBack'
+import { DraftTag, OverallChange } from '../components/PlayerBits'
+import PlayerSeasons from '../components/PlayerSeasons'
+import RankTag from '../components/RankTag'
 import TeamCrest from '../components/TeamCrest'
 import { WorldProblem } from '../components/WorldProblem'
+import { DRAFT_WATCH } from '../lib/draftWatch'
 import { usePageHeader } from '../lib/pageHeader'
 import { injuryText, moraleColor, moraleWord, playerFitWord } from '../lib/management'
 import { className, height, hometown, ratingColor, weight } from '../lib/players'
 import { groupsFor, isKeyGroup } from '../lib/positions'
 import { traitWord } from '../lib/potential'
+import { playerList, recallPlayerList, type PlayerList } from '../lib/playerList'
 import { alpha } from '../lib/teamColors'
 import { NotFoundPage } from './NotFoundPage'
 
@@ -39,8 +46,10 @@ export default function PlayerPage() {
   return (
     <Stack gap="md">
       <PageBack parent={parent} />
+      <PlayerNav player={p} />
       <Header player={p} />
       <CareerState player={p} />
+      <PlayerSeasons position={p.position} seasons={p.seasons ?? []} career={p.career_stats ?? null} inCareer={p.morale !== null && p.morale !== undefined} />
       <Ratings player={p} />
     </Stack>
   )
@@ -74,7 +83,10 @@ function Header({ player: p }: { player: PlayerDetail }) {
         {p.team ? (
           <Link to="/teams/$key" params={{ key: p.team.key }} className="cc-team-link">
             <TeamCrest abbr={p.team.abbr} colors={p.team.colors} size={32} />
-            <span>{p.team.school}</span>
+            <span>
+              <RankTag team={p.team.key} />
+              {p.team.school}
+            </span>
             <ChevronGlyph />
           </Link>
         ) : (
@@ -86,6 +98,7 @@ function Header({ player: p }: { player: PlayerDetail }) {
       <div className="cc-ovr-box" style={{ color: ratingColor(p.overall) }} aria-label={`Overall ${p.overall}`}>
         <span className="cc-ovr-value">{p.overall}</span>
         <span className="cc-ovr-label">OVR</span>
+        <OverallChange now={p.overall} start={p.overall_start} />
       </div>
       <div className="cc-player-facts">
         <Fact label="Seasons left" value={p.seasons_left > 0 ? String(p.seasons_left) : 'None'} />
@@ -116,9 +129,10 @@ function CareerState({ player: p }: { player: PlayerDetail }) {
   const fit = p.scheme_fit ?? null
   const hurt = injuryText(p.injury, p.injury_weeks, p.season_ending)
   const pot = p.potential ?? null
-  if (morale === null && fit === null && !hurt && !pot) return null
+  if (morale === null && fit === null && !hurt && !pot && !p.draft_watch) return null
   return (
     <section className="cc-career-state" aria-label="This season">
+      {p.draft_watch && <DraftWatchTile key={p.id} player={p} />}
       {pot && (
         <div className="cc-career-tile" data-testid="player-potential">
           <div className="cc-label">{pot.own ? 'Potential (staff estimate)' : 'Potential (scouted)'}</div>
@@ -172,6 +186,111 @@ function CareerState({ player: p }: { player: PlayerDetail }) {
         </div>
       )}
     </section>
+  )
+}
+
+/** Previous and Next through the list he was opened from (a roster as sorted, the depth chart),
+ * or else his team's roster. Each step replaces the page in the history, so Back still returns to
+ * the list. On a computer the left and right arrow keys step too. */
+function PlayerNav({ player: p }: { player: PlayerDetail }) {
+  const remembered = recallPlayerList()
+  if (remembered && remembered.ids.includes(p.id)) return <Steps id={p.id} list={remembered} />
+  if (p.team) return <TeamSteps id={p.id} teamKey={p.team.key} />
+  return null
+}
+
+function TeamSteps({ id, teamKey }: { id: number; teamKey: string }) {
+  const team = useTeam(teamKey)
+  if (!team.data || !team.data.roster.some((r) => r.id === id)) return null
+  return <Steps id={id} list={playerList(team.data.roster, team.data.school)} />
+}
+
+function Steps({ id, list }: { id: number; list: PlayerList }) {
+  const navigate = useNavigate()
+  const at = list.ids.indexOf(id)
+  const previous = at > 0 ? list.ids[at - 1] : undefined
+  const next = at >= 0 && at < list.ids.length - 1 ? list.ids[at + 1] : undefined
+  const go = (to: number | undefined) => {
+    if (to !== undefined) void navigate({ to: '/players/$id', params: { id: String(to) }, replace: true })
+  }
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null
+      if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+      if (target && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)) return
+      if (document.querySelector('[role="dialog"]')) return
+      if (event.key === 'ArrowLeft') go(previous)
+      else if (event.key === 'ArrowRight') go(next)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+  if (list.ids.length < 2 || at < 0) return null
+  const name = (to: number | undefined) => (to === undefined ? undefined : list.names[to])
+  return (
+    <nav className="cc-player-nav" aria-label="Players in this list">
+      <Button variant="default" className="cc-player-step" disabled={previous === undefined} onClick={() => go(previous)} aria-label={previous === undefined ? 'Previous player' : `Previous: ${name(previous)}`} data-testid="player-prev">
+        <span aria-hidden="true">‹</span>
+        <span className="cc-player-step-name">{name(previous) ?? 'Previous'}</span>
+      </Button>
+      <span className="cc-player-nav-at">
+        {at + 1} of {list.ids.length}
+        {list.label && <span className="cc-player-nav-from">{list.label}</span>}
+      </span>
+      <Button variant="default" className="cc-player-step" data-next disabled={next === undefined} onClick={() => go(next)} aria-label={next === undefined ? 'Next player' : `Next: ${name(next)}`} data-testid="player-next">
+        <span className="cc-player-step-name">{name(next) ?? 'Next'}</span>
+        <span aria-hidden="true">›</span>
+      </Button>
+    </nav>
+  )
+}
+
+/** A player of the user's who may leave early for the NFL Draft, is next in line, agreed to stay or
+ * declared; with "Ask him to stay" (once a season) for one who may leave. */
+function DraftWatchTile({ player: p }: { player: PlayerDetail }) {
+  const ask = useAskToStay(p.id)
+  const watch = p.draft_watch
+  if (!watch) return null
+  const stay = p.stay ?? null
+  const pct = (x: number) => `${Math.round(x * 100)}%`
+  const answered = ask.data ?? null
+  return (
+    <div className="cc-career-tile cc-draft-tile" data-status={watch.status} data-testid="player-draft-watch">
+      <div className="cc-label">NFL Draft</div>
+      <div className="cc-career-value">
+        <DraftTag status={watch.status} />
+      </div>
+      <div className="cc-career-sub">
+        {DRAFT_WATCH[watch.status].about}
+        {watch.status === 'likely' && ` (${pct(watch.chance)} if he stays among the top prospects).`}
+        {watch.status === 'watch' && '.'}
+      </div>
+      {stay?.can_ask && !answered && (
+        <div className="cc-stay-ask">
+          <Text size="sm">
+            Ask him to stay another season: about a <b>{pct(stay.chance)}</b> chance he agrees. More playing time and a stronger program help; the bigger a prospect he is, the harder it gets. You can ask once a season.
+          </Text>
+          <Button onClick={() => ask.mutate()} loading={ask.isPending} data-testid="ask-to-stay">
+            Ask him to stay
+          </Button>
+        </div>
+      )}
+      {answered && (
+        <Alert color={answered.stays ? 'green' : 'orange'} variant="light" role="status" data-testid="stay-answer">
+          {answered.message}
+        </Alert>
+      )}
+      {!answered && stay?.asked && (
+        <Text size="sm" c="dimmed" data-testid="stay-answer">
+          {stay.asked === 'stays' ? 'He agreed to stay this season.' : `You asked him to stay this season (a ${pct(stay.chance)} chance); he still means to test the draft.`}
+        </Text>
+      )}
+      {ask.error && (
+        <Alert color="red" variant="light" role="alert">
+          {errorText(ask.error)}
+        </Alert>
+      )}
+    </div>
   )
 }
 

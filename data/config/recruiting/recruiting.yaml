@@ -185,3 +185,19 @@ assistant:
 # over the class, best first (unrated signees add nothing). With these a top class of about 25
 # averaging .93 scores about 300, as 247Sports' top classes do.
 rankings: {sigma: 10.0, base: 70.0}
+
+# Your chances with a prospect (recruiting/chances.py), the label every prospect shows: a score
+# from the program's prestige against what a prospect of his rank expects (interest's prestige
+# factor, one half when they match), how close the campus is (interest's proximity factor) and
+# where the user stands with him (his interest rank among the programs recruiting him), weighted
+# and summed. The first label whose threshold the score reaches is his; below the last, Out of
+# reach. Committed to the user: Good fit; committed elsewhere: less `committed_elsewhere`.
+chances:
+  prestige_weight: 0.75
+  proximity_weight: 0.25
+  # Where the user stands: [standing at most, score added], first match; not recruiting him yet
+  # (no interest at all) adds `not_recruiting`.
+  standing: [[1, 0.12], [3, 0.04], [6, -0.04], [99999, -0.1]]
+  not_recruiting: 0.0
+  committed_elsewhere: 0.15
+  labels: [[0.6, good], [0.42, reach], [0.27, long_shot]]

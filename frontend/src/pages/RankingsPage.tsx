@@ -5,6 +5,7 @@ import { useCareer, useRankings } from '../api/hooks'
 import type { PollKind, RankingRow } from '../api/types'
 import CfpProjection from '../components/CfpProjection'
 import QueryProblem from '../components/QueryProblem'
+import SeasonPicker from '../components/SeasonPicker'
 import Segmented from '../components/Segmented'
 import TeamCell from '../components/TeamCell'
 import WeekPicker from '../components/WeekPicker'
@@ -19,22 +20,25 @@ const POLLS: { value: PollKind; label: string }[] = [
 ]
 
 // The polls: the AP top 25, the coaches' poll and the playoff committee's ranking, a week at a time,
-// with each team's move since the week before and the others receiving votes. The poll and the week
-// are kept in the address.
+// with each team's move since the week before and the others receiving votes. The poll, the season
+// and the week are kept in the address.
 export default function RankingsPage() {
   usePageHeader('Rankings')
   const search = useSearch({ from: '/rankings' })
   const navigate = useNavigate({ from: '/rankings' })
   const poll = search.poll ?? 'ap'
-  const rankings = useRankings(poll, search.week)
+  const rankings = useRankings(poll, search.week, search.season)
   const career = useCareer()
   const mine = career.data ? careerTeam(career.data.meta) : null
   const data = rankings.data?.poll === poll ? rankings.data : undefined // not the last poll's while another loads
 
   return (
     <Stack gap="md">
-      <Title order={2}>Rankings</Title>
-      <Segmented label="Poll" options={POLLS} value={poll} onChange={(next) => void navigate({ search: { poll: next === 'ap' ? undefined : next }, replace: true })} grow />
+      <div className="cc-section-head">
+        <Title order={2}>Rankings</Title>
+        <SeasonPicker value={search.season} onChange={(season) => void navigate({ search: (s) => ({ ...s, season, week: undefined }), replace: true })} />
+      </div>
+      <Segmented label="Poll" options={POLLS} value={poll} onChange={(next) => void navigate({ search: (s) => ({ season: s.season, poll: next === 'ap' ? undefined : next }), replace: true })} grow />
       {rankings.error && !data ? (
         <QueryProblem error={rankings.error} onRetry={() => void rankings.refetch()} />
       ) : !data ? (
@@ -66,7 +70,7 @@ export default function RankingsPage() {
               ))}
             </Text>
           )}
-          {poll === 'cfp' && <CfpProjection mine={mine} />}
+          {poll === 'cfp' && !search.season && <CfpProjection mine={mine} />}
         </>
       )}
     </Stack>
@@ -79,7 +83,7 @@ function PollRow({ row, mine, points }: { row: RankingRow; mine: boolean; points
       <span className="cc-poll-rank">{row.rank}</span>
       <Move rank={row.rank} previous={row.previous} />
       <span className="cc-poll-team">
-        <TeamCell team={row.team} />
+        <TeamCell team={row.team} rank={null} />
         <span className="cc-poll-record">{row.team.record}</span>
       </span>
       {points && (

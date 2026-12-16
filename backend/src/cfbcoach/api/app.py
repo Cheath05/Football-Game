@@ -14,13 +14,16 @@ from fastapi.staticfiles import StaticFiles
 from starlette.convertors import Convertor, register_url_convertor
 
 from cfbcoach import __version__
+from cfbcoach.api.calendar import router as calendar_router
 from cfbcoach.api.career import router as career_router
 from cfbcoach.api.changelog import router as changelog_router
 from cfbcoach.api.coach import router as coach_router
 from cfbcoach.api.exhibition import router as exhibition_router
 from cfbcoach.api.history_routes import router as history_router
 from cfbcoach.api.live import router as live_router
+from cfbcoach.api.manage import router as manage_router
 from cfbcoach.api.money import router as money_router
+from cfbcoach.api.player_routes import router as player_router
 from cfbcoach.api.recruiting import router as recruiting_router
 from cfbcoach.api.routes import router
 from cfbcoach.api.session import CareerSession, LiveOpen, NoCareer, NoWorld, default_session
@@ -105,7 +108,10 @@ def create_app(session: CareerSession | None = None,
     app.include_router(live_router)
     app.include_router(recruiting_router)  # M7
     app.include_router(history_router)  # M9: awards, the draft, records, the Hall of Fame
+    app.include_router(manage_router)  # saved game plans, alumni, a team's recent moves
     app.include_router(changelog_router)  # the update log under the version tag
+    app.include_router(player_router)  # asking a player to stay
+    app.include_router(calendar_router)  # the calendar page
 
     if frontend is not None and (frontend / "index.html").exists():
         if (frontend / "assets").is_dir():  # a missing asset is a 404, never the page

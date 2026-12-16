@@ -128,3 +128,32 @@ def line_text(position: str, f: Mapping[str, float]) -> str:
     if f["kr_yds"] + f["pr_yds"] >= 400 and position not in ("QB",):
         parts.append(f"{_n(f['kr_yds'] + f['pr_yds'])} ret yds")
     return ", ".join(parts)
+
+
+def player_seasons(conn: Connection, player_id: int, current: int
+                   ) -> list[tuple[int, int, int, dict[str, dict[str, float]], bool]]:
+    """A player's seasons, oldest first: (season, team id, games with a line, the summed
+    groups, whether it is ``current`` and still being played). The stored season totals, then
+    the current season summed from its game lines (until the rollover stores it)."""
+    out: list[tuple[int, int, int, dict[str, dict[str, float]], bool]] = []
+    stored: set[tuple[int, int]] = set()
+    for r in conn.execute(select(player_season_stat)
+                          .where(player_season_stat.c.player_id == player_id)
+                          .order_by(player_season_stat.c.season, player_season_stat.c.team_id)):
+        total: dict[str, dict[str, float]] = {}
+        add_line(total, _groups(r))
+        out.append((int(r.season), int(r.team_id), int(r.games), total, False))
+        stored.add((int(r.season), int(r.team_id)))
+    live: dict[int, tuple[int, dict[str, dict[str, float]]]] = {}
+    for r in conn.execute(select(player_game_stat)
+                          .join(game, game.c.id == player_game_stat.c.game_id)
+                          .where(game.c.season == current,
+                                 player_game_stat.c.player_id == player_id)
+                          .order_by(game.c.date, game.c.id)):
+        n, total = live.get(int(r.team_id), (0, {}))
+        add_line(total, _groups(r))
+        live[int(r.team_id)] = (n + 1, total)
+    for team_id, (n, total) in sorted(live.items()):
+        if (current, team_id) not in stored:
+            out.append((current, team_id, n, total, True))
+    return out

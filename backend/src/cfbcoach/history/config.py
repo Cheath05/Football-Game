@@ -80,6 +80,18 @@ class SizeDef(DefModel):
     norms: dict[str, float]
 
 
+class StayDef(DefModel):
+    """Asking a player who may leave early to stay (career/stay.py)."""
+    base: float
+    playing_time: float = Field(ge=0)
+    backup_share: float = Field(ge=0, le=1)
+    prestige: float = Field(ge=0)  # per 10 points over prestige_par
+    prestige_par: float
+    talent: float = Field(ge=0)
+    least: float = Field(ge=0, le=1)
+    most: float = Field(ge=0, le=1)
+
+
 class DraftDef(DefModel):
     day: str  # "MM-DD"
     rounds: tuple[int, ...]
@@ -89,6 +101,8 @@ class DraftDef(DefModel):
     speed: SpeedDef
     size: SizeDef
     declare: tuple[DeclareDef, ...]
+    watch: float = Field(default=1.35, ge=1)  # the draft watch's reach past a year's mark
+    stay: StayDef
 
     @property
     def picks(self) -> int:
@@ -127,12 +141,19 @@ class HallDef(DefModel):
     coach: CoachHallDef
 
 
+class AlumniDef(DefModel):
+    great_games: int = Field(ge=0)  # games for the program, at least
+    great_stat_share: float = Field(gt=0)  # of the Hall of Fame's career stat bars
+    great_draft_round: int = Field(ge=0)  # drafted in this round or earlier (0: never counts)
+
+
 class HistoryDef(DefModel):
     awards: AwardsDef
     all_teams: AllTeamsDef
     draft: DraftDef
     records: RecordsDef
     hall_of_fame: HallDef
+    alumni: AlumniDef
 
 
 def load_history() -> HistoryDef:

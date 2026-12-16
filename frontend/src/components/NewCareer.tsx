@@ -2,14 +2,13 @@ import { Alert, Button, Modal, Skeleton, Stack, Text, TextInput } from '@mantine
 import { useState, type ReactNode } from 'react'
 
 import { errorText } from '../api/client'
-import { useConferences, useNewCareer, useOpenings, useTeam } from '../api/hooks'
+import { useConferences, useNewCareer, useOpenings, useStartProgress, useTeam } from '../api/hooks'
 import type { CareerMode, TeamBrief } from '../api/types'
 import { useDevice } from '../lib/device'
 import { briefColors } from '../lib/games'
-import { ratingColor } from '../lib/players'
-import SearchBox from './SearchBox'
+import StartProgress from './StartProgress'
 import TeamCrest from './TeamCrest'
-import TeamList from './TeamList'
+import TeamPicker, { TeamFigures as Figures } from './TeamPicker'
 
 type Step = 'mode' | 'school' | 'coach' | 'start'
 const STEPS: readonly Step[] = ['mode', 'school', 'coach', 'start']
@@ -29,11 +28,11 @@ export default function NewCareer({ slot, onClose, onStarted }: { slot: number |
   const [mode, setMode] = useState<CareerMode | null>(null)
   const [school, setSchool] = useState<string | null>(null)
   const [coach, setCoach] = useState('')
-  const [query, setQuery] = useState('')
   const opened = slot !== null
   const conferences = useConferences()
   const openings = useOpenings(opened && mode === 'coach')
   const start = useNewCareer()
+  const progress = useStartProgress(start.isPending)
   const at = STEPS.indexOf(step)
   const name = coach.trim().replace(/\s+/g, ' ')
   const ready = step === 'mode' ? mode !== null : step === 'school' ? school !== null : step === 'coach' ? name.length >= 2 : true
@@ -47,7 +46,6 @@ export default function NewCareer({ slot, onClose, onStarted }: { slot: number |
     setMode(null)
     setSchool(null)
     setCoach('')
-    setQuery('')
     start.reset()
   }
   const next = () => {
@@ -95,7 +93,14 @@ export default function NewCareer({ slot, onClose, onStarted }: { slot: number |
     ) : !conferences.data ? (
       <Skeleton h={400} />
     ) : (
-      <TeamList conferences={conferences.data.conferences} levels={['FBS']} query={query} value={school} onPick={setSchool} />
+      <Stack p="md" gap="sm">
+        <TeamPicker variant="select" label="School" conferences={conferences.data.conferences} value={school} onPick={setSchool} />
+        {!school && (
+          <Text size="sm" c="dimmed">
+            Every FBS program, strongest first: OVR is the team’s rating, PRS its prestige (what recruits and the money follow).
+          </Text>
+        )}
+      </Stack>
     )
   } else if (step === 'school') {
     content = openings.error ? (
@@ -147,6 +152,7 @@ export default function NewCareer({ slot, onClose, onStarted }: { slot: number |
             The career starts on July 1, before the season: the schedule is set and the preseason polls are out.
           </Text>
         </div>
+        {start.isPending && <StartProgress progress={progress.data ?? null} />}
         {start.error && (
           <Alert color="red" variant="light" title="The career couldn’t start">
             {errorText(start.error)}
@@ -157,7 +163,7 @@ export default function NewCareer({ slot, onClose, onStarted }: { slot: number |
   }
 
   return (
-    <Modal.Root opened={opened} onClose={close} fullScreen={phone} size="lg" yOffset="5dvh">
+    <Modal.Root opened={opened} onClose={start.isPending ? () => undefined : close} fullScreen={phone} size="lg" yOffset="5dvh">
       <Modal.Overlay backgroundOpacity={0.6} blur={2} />
       <Modal.Content className="cc-picker cc-new">
         <Modal.Header className="cc-picker-head">
@@ -173,11 +179,6 @@ export default function NewCareer({ slot, onClose, onStarted }: { slot: number |
               ))}
             </span>
           </div>
-          {step === 'school' && mode === 'classic' && (
-            <div className="cc-picker-search">
-              <SearchBox label="Search teams" value={query} onChange={setQuery} autoFocus={!touch} />
-            </div>
-          )}
         </Modal.Header>
         <Modal.Body className="cc-new-body">{content}</Modal.Body>
         <div className="cc-new-foot">
@@ -209,24 +210,6 @@ function Opening({ team, conference, active, onPick }: { team: TeamBrief; confer
       </span>
       <Figures overall={team.overall} prestige={team.prestige} />
     </button>
-  )
-}
-
-/** A team's overall rating and its prestige, labelled. */
-function Figures({ overall, prestige }: { overall: number | null; prestige: number | null }) {
-  return (
-    <span className="cc-figures">
-      <span className="cc-figure">
-        <span className="cc-num" style={{ color: overall === null ? 'var(--cc-dim)' : ratingColor(overall) }}>
-          {overall ?? '–'}
-        </span>
-        <span className="cc-figure-label">OVR</span>
-      </span>
-      <span className="cc-figure">
-        <span className="cc-num">{prestige ?? '–'}</span>
-        <span className="cc-figure-label">PRS</span>
-      </span>
-    </span>
   )
 }
 

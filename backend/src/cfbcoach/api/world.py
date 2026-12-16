@@ -17,14 +17,20 @@ from sqlalchemy.exc import DBAPIError
 
 from cfbcoach.api.routes import Session
 from cfbcoach.api.session import NoWorld
+from cfbcoach.career.coach import employed
 from cfbcoach.career.fit import player_fit
 from cfbcoach.career.meta import read_career
 from cfbcoach.career.potential import potentials
+from cfbcoach.career.season_start import start_overalls
+from cfbcoach.career.stay import Watch, draft_watch, pitch
+from cfbcoach.career.teams import load_teams_info
+from cfbcoach.defs.aliases import load_aliases
 from cfbcoach.defs.loader import load_game, load_world
 from cfbcoach.defs.management import load_management
 from cfbcoach.domain.attributes import ATTRIBUTES, GROUPS
 from cfbcoach.domain.positions import BY_KEY as POSITIONS
 from cfbcoach.domain.positions import POSITION_KEYS
+from cfbcoach.history.stats import add_line, player_seasons
 from cfbcoach.persistence.database import SchemaMismatch
 from cfbcoach.persistence.schema import (
     conference,
@@ -84,6 +90,7 @@ class TeamSummaryOut(BaseModel):
     fcs_rating: int | None  # FCS: a strength rating, as FCS rosters aren't stored
     prestige: int  # 1-100: the program's standing
     players: int
+    aliases: list[str] = []  # what fans call it ("osu", "bama"): data/config/world/aliases.yaml
 
 
 class ConferenceOut(BaseModel):
@@ -93,6 +100,7 @@ class ConferenceOut(BaseModel):
     level: str  # FBS or FCS
     tier: str  # P4, G6, IND or FCS
     teams: list[TeamSummaryOut]  # strongest first
+    aliases: list[str] = []  # "b1g", "mwc"
 
 
 class ConferencesOut(BaseModel):
@@ -141,6 +149,8 @@ class RosterPlayerOut(BaseModel):
     season_ending: bool = False
     scheme_fit: int | None = None  # 0-100 in his team's playbook (career/fit.py)
     potential: PotentialOut | None = None
+    overall_start: int | None = None  # his overall as the season began (career/season_start.py)
+    draft_watch: str | None = None  # the user's players: likely, watch, staying or declared
 
 
 class SchemeFitOut(BaseModel):
@@ -190,6 +200,36 @@ class AttributeGroupOut(BaseModel):
     items: list[AttributeOut]
 
 
+class PlayerSeasonOut(BaseModel):
+    """A player's season at a school: games with a stat line and every stat group's totals
+    (``long`` the longest play)."""
+    season: int
+    team: TeamRef | None
+    games: int
+    current: bool  # the season still being played
+    stats: dict[str, dict[str, float]]  # group (passing, rushing...) -> field -> total
+
+
+class PlayerCareerOut(BaseModel):
+    seasons: int
+    games: int
+    stats: dict[str, dict[str, float]]
+
+
+class DraftWatchOut(BaseModel):
+    """career/stay.py: likely ("May leave"), watch ("Draft watch"), staying (agreed to stay)
+    or declared (the class is set)."""
+    status: str
+    chance: float  # of declaring: his year's rule's for likely, 1 once declared, else 0
+
+
+class StayPitchOut(BaseModel):
+    can_ask: bool
+    chance: float  # that he agrees, 0-1
+    asked: str | None  # "stays" or "leaving" once asked this season
+    reason: str | None  # why he can't be asked
+
+
 class PlayerOut(BaseModel):
     id: int
     first_name: str
@@ -219,6 +259,11 @@ class PlayerOut(BaseModel):
     season_ending: bool = False
     scheme_fit: SchemeFitOut | None = None
     potential: PotentialOut | None = None
+    overall_start: int | None = None  # his overall as the season began
+    seasons: list[PlayerSeasonOut] = []  # oldest first: a line per season and school
+    career_stats: PlayerCareerOut | None = None  # every season's totals (null: no stats yet)
+    draft_watch: DraftWatchOut | None = None  # the user's own players who may leave early
+    stay: StayPitchOut | None = None  # asking him to stay: the user's likely leavers
 
 
 # --- Endpoints ------------------------------------------------------------------------------
@@ -247,6 +292,7 @@ def conferences(session: Session) -> ConferencesOut:
         year = _season(conn)
         ratings = team_ratings(conn, load_world().roster)
         counts = _player_counts(conn)
+        aliases = load_aliases()
         members: dict[int, list[TeamSummaryOut]] = defaultdict(list)
         query = (select(membership.c.conference_id, *_team_columns())
                  .join(team, team.c.id == membership.c.team_id)
@@ -258,11 +304,12 @@ def conferences(session: Session) -> ConferencesOut:
                 colors=(row.color_primary, row.color_secondary),
                 rating=_rating(ratings.get(row.id)),
                 fcs_rating=row.fcs_rating, prestige=row.prestige,
-                players=counts.get(row.id, 0)))
+                players=counts.get(row.id, 0), aliases=aliases.team(row.key)))
         confs = conn.execute(select(conference)).all()
     listed = [
         ConferenceOut(key=c.key, name=c.name, short_name=c.short_name, level=c.level,
-                      tier=c.tier, teams=sorted(members[c.id], key=_strongest_first))
+                      tier=c.tier, teams=sorted(members[c.id], key=_strongest_first),
+                      aliases=aliases.conference(c.key))
         for c in confs if members[c.id]
     ]
     listed.sort(key=lambda c: (TIER_ORDER.get(c.tier, len(TIER_ORDER)),
@@ -289,6 +336,8 @@ def team_detail(key: str, session: Session) -> TeamOut:
         schemes = _schemes(conn, row.id)
         attrs = _attributes(conn, [p.id for p in players]) if schemes else {}
         seen = _potentials(conn, [p.id for p in players])
+        starts = _starts(conn, year, [p.id for p in players])
+        watch = _watch(conn, row.id)
     roster = sorted(players, key=lambda p: (_POSITION_ORDER.get(p.position, len(POSITION_KEYS)),
                                             -p.overall, p.last_name, p.first_name, p.id))
     counts = dict.fromkeys(POSITION_KEYS, 0)
@@ -309,6 +358,8 @@ def team_detail(key: str, session: Session) -> TeamOut:
             home_town=p.home_town, home_state=p.home_state, source=p.source,
             scheme_fit=_fit(p, attrs.get(p.id), schemes, brief=True),
             seasons_left=max(0, p.last_season - year + 1), potential=seen.get(p.id),
+            overall_start=starts.get(p.id),
+            draft_watch=None if p.id not in watch else watch[p.id].status,
             **states.get(p.id, {}), **_class(p.enrolled_season, year)) for p in roster],
         position_counts=counts,
     )
@@ -331,6 +382,7 @@ def player_detail(player_id: int, session: Session) -> PlayerOut:
         state = _states(conn, [player_id]).get(player_id, {})
         schemes = None if p.team_id is None else _schemes(conn, p.team_id)
         seen = _potentials(conn, [player_id]).get(player_id)
+        extra = _player_career(conn, p, year)
     values: dict[str, Any] = {} if attrs is None else dict(attrs._mapping)
     fit = _fit(p, values, schemes, brief=False)
     groups = [
@@ -352,7 +404,7 @@ def player_detail(player_id: int, session: Session) -> PlayerOut:
         height_in=p.height_in, weight_lb=p.weight_lb, home_town=p.home_town,
         home_state=p.home_state, overall=p.overall, source=p.source, attributes=groups,
         scheme_fit=None if fit is None else SchemeFitOut.model_validate(fit),
-        potential=seen, **state, **_class(p.enrolled_season, year),
+        potential=seen, **state, **extra, **_class(p.enrolled_season, year),
     )
 
 
@@ -383,6 +435,68 @@ def _potentials(conn: Connection, ids: list[int]) -> dict[int, PotentialOut]:
         return {i: PotentialOut.model_validate(v) for i, v in potentials(conn, meta, ids).items()}
     except DBAPIError:  # a world without the career's tables
         return {}
+
+
+def _starts(conn: Connection, year: int, ids: list[int]) -> dict[int, int]:
+    """In a career, these players' overalls as the season began."""
+    try:
+        if not _in_career(conn):
+            return {}
+        return start_overalls(conn, year, ids)
+    except DBAPIError:  # a world without the career's tables
+        return {}
+
+
+def _watch(conn: Connection, team_id: int) -> dict[int, Watch]:
+    """The draft watch, for the user's own team while he coaches it (career/stay.py)."""
+    try:
+        if not _in_career(conn):
+            return {}
+        meta = read_career(conn)
+        if not employed(conn) or load_teams_info(conn, meta.season).by_key[meta.team].id \
+                != team_id:
+            return {}
+        return draft_watch(conn, meta, team_id)
+    except DBAPIError:
+        return {}
+
+
+def _player_career(conn: Connection, p: Any, year: int) -> dict[str, Any]:
+    """A player page's seasons (any world), and in a career his overall as the season began,
+    his draft watch and whether he can be asked to stay."""
+    out: dict[str, Any] = {}
+    try:
+        lines = player_seasons(conn, int(p.id), year)
+    except DBAPIError:
+        lines = []
+    if lines:
+        clubs = {int(r.id): r for r in conn.execute(
+            select(team.c.id, team.c.key, team.c.school, team.c.abbr, team.c.color_primary,
+                   team.c.color_secondary).where(team.c.id.in_({t for _, t, _, _, _ in lines})))}
+        total: dict[str, dict[str, float]] = {}
+        for _, _, _, groups, _ in lines:
+            add_line(total, groups)
+        out["seasons"] = [PlayerSeasonOut(
+            season=season, games=games, current=current, stats=groups,
+            team=None if (c := clubs.get(tid)) is None else TeamRef(
+                key=c.key, school=c.school, abbr=c.abbr,
+                colors=(c.color_primary, c.color_secondary)))
+            for season, tid, games, groups, current in lines]
+        out["career_stats"] = PlayerCareerOut(
+            seasons=len({season for season, *_ in lines}),
+            games=sum(games for _, _, games, _, _ in lines), stats=total)
+    out["overall_start"] = _starts(conn, year, [int(p.id)]).get(int(p.id))
+    if p.team_id is None:
+        return out
+    watch = _watch(conn, int(p.team_id)).get(int(p.id))
+    if watch is None:
+        return out
+    out["draft_watch"] = DraftWatchOut(status=watch.status, chance=watch.chance)
+    asked = pitch(conn, read_career(conn), int(p.id), watch)
+    if asked.can_ask or asked.asked is not None:
+        out["stay"] = StayPitchOut(can_ask=asked.can_ask, chance=asked.chance, asked=asked.asked,
+                                   reason=asked.reason)
+    return out
 
 
 def _in_career(conn: Connection) -> bool:

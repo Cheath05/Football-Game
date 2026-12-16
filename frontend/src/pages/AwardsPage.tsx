@@ -1,6 +1,5 @@
 import { NativeSelect, Skeleton, Stack, Text, Title } from '@mantine/core'
 import { useNavigate, useSearch } from '@tanstack/react-router'
-import { useState } from 'react'
 
 import { useAwards, useCareer, useHeismanWatch } from '../api/hooks'
 import type { AllTeam, AwardEntry, AwardsOut } from '../api/types'
@@ -26,7 +25,7 @@ export default function AwardsPage() {
   if (awards.error) return <QueryProblem error={awards.error} onRetry={() => void awards.refetch()} />
   const a = awards.data
   if (!a) return <Skeleton h={480} radius="lg" />
-  const set = (next: { season?: number; conference?: string }) => void navigate({ search: (s) => ({ ...s, ...next }), replace: true })
+  const set = (next: { season?: number; conference?: string; aa?: number; ac?: number }) => void navigate({ search: (s) => ({ ...s, ...next }), replace: true })
   return (
     <Stack gap="lg" className="cc-honours">
       <PageBack parent="/history" />
@@ -48,8 +47,8 @@ export default function AwardsPage() {
         <>
           <Heisman a={a} mine={mine} />
           <National a={a} mine={mine} />
-          <Teams title="All-America teams" teams={a.all_america} mine={mine} id="aa" />
-          <Conference a={a} mine={mine} onConference={(conference) => set({ conference })} />
+          <Teams title="All-America teams" teams={a.all_america} mine={mine} id="aa" no={search.aa} onNo={(aa) => set({ aa })} />
+          <Conference a={a} mine={mine} onConference={(conference) => set({ conference, ac: undefined })} no={search.ac} onNo={(ac) => set({ ac })} />
         </>
       )}
     </Stack>
@@ -135,9 +134,9 @@ function National({ a, mine }: { a: AwardsOut; mine: string | null }) {
   )
 }
 
-function Teams({ title, teams, mine, id }: { title: string; teams: AllTeam[]; mine: string | null; id: string }) {
-  const [no, setNo] = useState('1')
-  const shown = teams.find((t) => String(t.team_no) === no) ?? teams[0]
+/** First, second and third teams; which one is shown is the page's (kept in its address). */
+function Teams({ title, teams, mine, id, no, onNo }: { title: string; teams: AllTeam[]; mine: string | null; id: string; no?: number; onNo: (no: number | undefined) => void }) {
+  const shown = teams.find((t) => t.team_no === (no ?? 1)) ?? teams[0]
   if (!shown) return null
   const words = ['First', 'Second', 'Third']
   const short = ['1st', '2nd', '3rd']
@@ -151,7 +150,7 @@ function Teams({ title, teams, mine, id }: { title: string; teams: AllTeam[]; mi
         grow
         options={teams.map((t) => ({ value: String(t.team_no), label: `${short[t.team_no - 1] ?? t.team_no} team` }))}
         value={String(shown.team_no)}
-        onChange={setNo}
+        onChange={(picked) => onNo(picked === '1' ? undefined : Number(picked))}
       />
       <ul className="cc-honours-list" aria-label={`${title}: ${words[shown.team_no - 1]?.toLowerCase() ?? ''} team`}>
         {shown.players.map((p) => (
@@ -164,7 +163,7 @@ function Teams({ title, teams, mine, id }: { title: string; teams: AllTeam[]; mi
   )
 }
 
-function Conference({ a, mine, onConference }: { a: AwardsOut; mine: string | null; onConference: (c: string) => void }) {
+function Conference({ a, mine, onConference, no, onNo }: { a: AwardsOut; mine: string | null; onConference: (c: string) => void; no?: number; onNo: (no: number | undefined) => void }) {
   const c = a.conferences.find((x) => x.conference === a.all_conference.conference)
   return (
     <section className="cc-stat-section" aria-labelledby="conf-title">
@@ -194,7 +193,7 @@ function Conference({ a, mine, onConference }: { a: AwardsOut; mine: string | nu
           )}
         </ul>
       )}
-      <Teams key={a.all_conference.conference} title={`All-${a.all_conference.name}`} teams={a.all_conference.teams} mine={mine} id="allconf" />
+      <Teams key={a.all_conference.conference} title={`All-${a.all_conference.name}`} teams={a.all_conference.teams} mine={mine} id="allconf" no={no} onNo={onNo} />
     </section>
   )
 }

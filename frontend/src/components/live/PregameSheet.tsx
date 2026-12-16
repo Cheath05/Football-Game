@@ -1,7 +1,10 @@
 import { Button, Drawer, Modal, Stack, Text } from '@mantine/core'
 import { useState } from 'react'
 
+import { useRanks } from '../../api/hooks'
+import type { LiveTeam } from '../../api/types'
 import { useDevice } from '../../lib/device'
+import { rankPrefix } from '../../lib/games'
 import { type CallChoice, type ClockChoice, callersOf, setPrefs, useLivePrefs } from '../../lib/live/settings'
 import Segmented from '../Segmented'
 import Toggle from '../Toggle'
@@ -21,10 +24,13 @@ const CALLS: { value: CallChoice; label: string }[] = [
   { value: 'watch', label: 'Just watch' },
 ]
 
-/** Before kickoff: what the user calls, when to ask him, the clock while he chooses, and how much
- * to watch. It starts from his saved choices (else the game's own callers) and saves what he picks. */
-export default function PregameSheet({ opened, gameCalls, onStart }: { opened: boolean; gameCalls: CallChoice; onStart: (choice: PregameChoice) => void }) {
+/** Before kickoff: the matchup ("#12 Michigan at #3 Ohio State"), what the user calls, when to ask
+ * him, the clock while he chooses, and how much to watch. It starts from his saved choices (else the
+ * game's own callers) and saves what he picks. */
+export default function PregameSheet({ opened, gameCalls, onStart, home, away }: { opened: boolean; gameCalls: CallChoice; onStart: (choice: PregameChoice) => void; home?: LiveTeam; away?: LiveTeam }) {
   const { phone } = useDevice()
+  const ranks = useRanks()
+  const named = (team: LiveTeam) => `${rankPrefix(team.rank ?? ranks.get(team.key))}${team.school}`
   const prefs = useLivePrefs()
   const [calls, setCalls] = useState<CallChoice>(prefs.calls ?? gameCalls)
   const [askFourth, setAskFourth] = useState(prefs.askFourth)
@@ -38,6 +44,11 @@ export default function PregameSheet({ opened, gameCalls, onStart }: { opened: b
   const callers = callersOf(calls)
   const body = (
     <Stack gap="md" className="cc-pregame">
+      {home && away && (
+        <Text fw={700} className="cc-pregame-matchup">
+          {named(away)} at {named(home)}
+        </Text>
+      )}
       <div className="cc-pregame-row">
         <Text fw={700}>I call</Text>
         <Segmented label="I call" variant="chips" options={CALLS} value={calls} onChange={setCalls} />

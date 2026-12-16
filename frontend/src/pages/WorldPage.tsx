@@ -3,19 +3,22 @@ import { useDebouncedValue } from '@mantine/hooks'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
 
-import { useConferences } from '../api/hooks'
+import { useCareer, useConferences, useRanks } from '../api/hooks'
 import type { Conference, Level, TeamSummary } from '../api/types'
+import ConferencePicker from '../components/ConferencePicker'
 import SearchBox from '../components/SearchBox'
 import Segmented from '../components/Segmented'
 import TeamCrest from '../components/TeamCrest'
 import { WorldProblem } from '../components/WorldProblem'
+import { careerTeam } from '../lib/career'
+import { rankPrefix } from '../lib/games'
 import { useInBrowseShell, usePageHeader } from '../lib/pageHeader'
 import { count, ratingColor, tierName } from '../lib/players'
 import { teamMatcher } from '../lib/teamSearch'
 
 // Every team in the world, conference by conference (the Power Four first), FBS or FCS, with a
-// search. The division and the search are kept in the address, so coming back to the page brings
-// the same list.
+// search and a conference picker. The division, the conference and the search are kept in the
+// address, so coming back to the page brings the same list.
 export default function WorldPage() {
   usePageHeader('Teams')
   const inShell = useInBrowseShell()
@@ -32,18 +35,24 @@ export default function WorldPage() {
     if (q !== search.q) void navigate({ search: (prev) => ({ ...prev, q }), replace: true })
   }, [settled, search.q, navigate])
 
-  const setLevel = (next: Level) => void navigate({ search: (prev) => ({ ...prev, level: next === 'FCS' ? 'fcs' : undefined }), replace: true })
+  const setLevel = (next: Level) => void navigate({ search: (prev) => ({ ...prev, level: next === 'FCS' ? 'fcs' : undefined, conference: undefined }), replace: true })
+  const setConference = (key: string | null) => void navigate({ search: (prev) => ({ ...prev, conference: key ?? undefined }), replace: true })
+  const career = useCareer()
+  const mine = career.data ? careerTeam(career.data.meta) : null
 
   const conferences = useMemo(() => data.data?.conferences ?? [], [data.data])
   const matches = useMemo(() => teamMatcher(query), [query])
+  const picked = search.conference && conferences.some((c) => c.key === search.conference && c.level === level) ? search.conference : null
   const shown = useMemo(
     () =>
       conferences
-        .filter((c) => c.level === level)
+        .filter((c) => c.level === level && (!picked || c.key === picked))
         .map((c) => ({ ...c, teams: c.teams.filter(matches) }))
         .filter((c) => c.teams.length > 0),
-    [conferences, level, matches],
+    [conferences, level, matches, picked],
   )
+  const inLevel = useMemo(() => conferences.filter((c) => c.level === level), [conferences, level])
+  const own = inLevel.find((c) => c.teams.some((t) => t.key === mine))?.key ?? null
   const totals = useMemo(() => {
     const teams = (l: Level) => conferences.filter((c) => c.level === l).reduce((n, c) => n + c.teams.length, 0)
     return { FBS: teams('FBS'), FCS: teams('FCS') }
@@ -73,6 +82,7 @@ export default function WorldPage() {
         />
         <SearchBox label="Search teams" value={query} onChange={setQuery} />
       </div>
+      {inLevel.length > 1 && <ConferencePicker conferences={inLevel} value={picked} mine={own} onChange={setConference} />}
 
       {data.error ? (
         <WorldProblem error={data.error} onRetry={() => void data.refetch()} />
@@ -147,6 +157,7 @@ function ConferenceCard({ conference }: { conference: Conference }) {
 }
 
 function TeamRow({ team, fbs }: { team: TeamSummary; fbs: boolean }) {
+  const rank = useRanks().get(team.key)
   const r = team.rating
   const label = fbs
     ? `${team.school} ${team.nickname}: ${r ? `overall ${r.overall}, offense ${r.offense}, defense ${r.defense}` : 'not rated yet'}`
@@ -155,7 +166,10 @@ function TeamRow({ team, fbs }: { team: TeamSummary; fbs: boolean }) {
     <Link to="/teams/$key" params={{ key: team.key }} className="cc-team-row" aria-label={label}>
       <TeamCrest abbr={team.abbr} colors={team.colors} size={40} />
       <span className="cc-team-row-name">
-        <span className="cc-team-row-school">{team.school}</span>
+        <span className="cc-team-row-school">
+          {rank && <span className="cc-tc-rank">{rankPrefix(rank).trim()}</span>}
+          {team.school}
+        </span>
         <span className="cc-team-row-nickname">{team.nickname}</span>
       </span>
       <span className="cc-rating-cols cc-team-row-ratings" data-single={!fbs || undefined}>

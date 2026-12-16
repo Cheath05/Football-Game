@@ -1,21 +1,25 @@
 import { Card, Skeleton, Stack, Text, Title } from '@mantine/core'
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 
-import { useCareer, useTeam, useTeamSeasons } from '../api/hooks'
+import { useCareer, useRanks, useTeam, useTeamSeasons } from '../api/hooks'
 import type { RosterPlayer, TeamDetail } from '../api/types'
 import PageBack from '../components/PageBack'
+import { DraftTag, OverallChange } from '../components/PlayerBits'
+import RecentMoves from '../components/RecentMoves'
 import DepthChart from '../components/DepthChart'
 import Segmented from '../components/Segmented'
 import TeamCrest from '../components/TeamCrest'
 import TeamSeasons from '../components/TeamSeasons'
 import { WorldProblem } from '../components/WorldProblem'
 import { useDevice } from '../lib/device'
+import { DRAFT_WATCH } from '../lib/draftWatch'
 import { usePageHeader } from '../lib/pageHeader'
 import { injuryTag, injuryText, moraleColor, moraleWord } from '../lib/management'
 import { count, height, hometown, ratingColor, weight } from '../lib/players'
 import { POSITIONS, UNITS, positionInfo, type Unit } from '../lib/positions'
 import { potentialFigure, potentialKey, potentialText, traitWord } from '../lib/potential'
+import { playerList, rememberPlayerList } from '../lib/playerList'
 import { bannerColors } from '../lib/teamColors'
 
 export type Filter = Unit | 'all'
@@ -75,6 +79,7 @@ export function TeamView({ teamKey, filter, onFilter, own = false, view = 'playe
       ) : (
         <Roster team={t} filter={filter} onFilter={setFilter} view={own ? view : 'players'} onView={own ? onView : undefined} />
       )}
+      <RecentMoves teamKey={t.key} />
       <Seasons teamKey={t.key} />
     </Stack>
   )
@@ -82,6 +87,7 @@ export function TeamView({ teamKey, filter, onFilter, own = false, view = 'playe
 
 function Banner({ team }: { team: TeamDetail }) {
   const { phone } = useDevice()
+  const rank = useRanks().get(team.key) // "#12" while it's in the AP top 25
   const colors = bannerColors(team.colors)
   const where = [team.stadium && (team.capacity ? `${team.stadium} (${count(team.capacity)})` : team.stadium), `${team.city}, ${team.state}`].filter(Boolean)
   return (
@@ -96,6 +102,7 @@ function Banner({ team }: { team: TeamDetail }) {
           {[team.conference?.short_name, team.level].filter(Boolean).join(' · ')}
         </div>
         <Title order={2} className="cc-team-banner-school">
+          {rank && <span className="cc-team-banner-rank">#{rank} </span>}
           {team.school}
         </Title>
         <div className="cc-team-banner-nickname">{team.nickname}</div>
@@ -148,12 +155,18 @@ function Roster({ team, filter, onFilter, view, onView }: { team: TeamDetail; fi
   const missing = POSITIONS.filter((p) => (filter === 'all' || p.unit === filter) && !team.position_counts[p.key])
   const career = team.roster.some((p) => p.morale !== null && p.morale !== undefined) // a career's: fit, morale, injuries
   const scouted = team.roster.some((p) => p.potential) // a career's: the staff's view of potential
-  const [sort, setSort] = useState<RosterSort>('position')
+  // The sort is kept in the address (?sort=overall), so Back from a player returns to it.
+  const navigate = useNavigate()
+  const asked = useSearch({ strict: false }).sort
+  const sort: RosterSort = asked === 'overall' || asked === 'potential' ? asked : 'position'
+  const setSort = (next: RosterSort) => void navigate({ to: '.', search: (s) => ({ ...s, sort: next === 'position' ? undefined : next }), replace: true })
   const sorted = useMemo(() => {
     if (sort === 'position') return null
     const value = (p: RosterPlayer) => (sort === 'overall' ? p.overall : potentialKey(p.potential))
     return shown.flatMap((g) => g.players).sort((a, b) => value(b) - value(a) || b.overall - a.overall || a.last_name.localeCompare(b.last_name))
   }, [shown, sort])
+  // The players as listed (sorted, or by position), for Previous and Next on a player's page.
+  const remember = () => rememberPlayerList(playerList(sorted ?? shown.flatMap((g) => g.players), team.school))
 
   return (
     <Stack component="section" gap="sm" aria-labelledby="roster-title">
@@ -230,7 +243,7 @@ function Roster({ team, filter, onFilter, view, onView }: { team: TeamDetail; fi
         {sorted && (
           <div role="group" aria-label={`Sorted by ${sort}`}>
             {sorted.map((p) => (
-              <RosterRow key={p.id} player={p} career={career} scouted={scouted} />
+              <RosterRow key={p.id} player={p} career={career} scouted={scouted} onOpen={remember} />
             ))}
           </div>
         )}
@@ -241,7 +254,7 @@ function Roster({ team, filter, onFilter, view, onView }: { team: TeamDetail; fi
               <span className="cc-roster-group-count">{players.length}</span>
             </div>
             {players.map((p) => (
-              <RosterRow key={p.id} player={p} career={career} scouted={scouted} />
+              <RosterRow key={p.id} player={p} career={career} scouted={scouted} onOpen={remember} />
             ))}
           </div>
         ))}
@@ -278,7 +291,7 @@ function Position({ player: p }: { player: RosterPlayer }) {
   )
 }
 
-function RosterRow({ player: p, career, scouted }: { player: RosterPlayer; career: boolean; scouted: boolean }) {
+function RosterRow({ player: p, career, scouted, onOpen }: { player: RosterPlayer; career: boolean; scouted: boolean; onOpen: () => void }) {
   const name = `${p.first_name} ${p.last_name}`
   const town = hometown(p.home_town, p.home_state)
   const hurt = injuryText(p.injury, p.injury_weeks, p.season_ending)
@@ -300,7 +313,8 @@ function RosterRow({ player: p, career, scouted }: { player: RosterPlayer; caree
       to="/players/$id"
       params={{ id: String(p.id) }}
       className="cc-roster-row"
-      aria-label={`${name}, ${[p.position, eaPosition(p)].filter(Boolean).join(' ')}, ${p.class_label}, overall ${p.overall}${p.potential ? `, ${potentialText(p.potential)}` : ''}${hurt ? `, ${hurt}` : ''}`}
+      onClick={onOpen}
+      aria-label={`${name}, ${[p.position, eaPosition(p)].filter(Boolean).join(' ')}, ${p.class_label}, overall ${p.overall}${changeText(p.overall, p.overall_start)}${p.potential ? `, ${potentialText(p.potential)}` : ''}${hurt ? `, ${hurt}` : ''}${p.draft_watch ? `, ${DRAFT_WATCH[p.draft_watch].tag}` : ''}`}
     >
       <span className="cc-jersey">{p.jersey ?? '–'}</span>
       <span className="cc-roster-name">
@@ -311,6 +325,12 @@ function RosterRow({ player: p, career, scouted }: { player: RosterPlayer; caree
               {' '}
               {injuryTag(p.injury_weeks, p.season_ending)}
             </span>
+          )}
+          {p.draft_watch && (
+            <>
+              {' '}
+              <DraftTag status={p.draft_watch} />
+            </>
           )}
         </span>
         <span className="cc-roster-sub cc-narrow">
@@ -352,6 +372,7 @@ function RosterRow({ player: p, career, scouted }: { player: RosterPlayer; caree
       )}
       <span className="cc-ovr cc-num" style={{ color: ratingColor(p.overall) }}>
         {p.overall}
+        <OverallChange now={p.overall} start={p.overall_start} stacked />
       </span>
       {scouted && (
         <span className="cc-pot cc-num" data-range={(p.potential && !p.potential.own) || undefined} style={{ color: p.potential ? ratingColor(p.potential.value) : undefined }} title={p.potential ? potentialText(p.potential) : undefined}>
@@ -360,6 +381,12 @@ function RosterRow({ player: p, career, scouted }: { player: RosterPlayer; caree
       )}
     </Link>
   )
+}
+
+/** ", up 3 since the season began", for a row's spoken label. */
+function changeText(now: number, start: number | null | undefined): string {
+  if (start === null || start === undefined || start === now) return ''
+  return `, ${now > start ? 'up' : 'down'} ${Math.abs(now - start)} since the season began`
 }
 
 /** The team's finished seasons, in a career (the base world has none). */

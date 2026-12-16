@@ -106,7 +106,7 @@ function NationalPanel({ s, team }: { s: SeasonSummaryOut; team: string | null }
           {n.top10.map((t) => (
             <li key={t.key} className="cc-top25-row" data-mine={t.key === team || undefined}>
               <span className="cc-top25-rank">{t.rank}</span>
-              <TeamCell team={t} />
+              <TeamCell team={t} rank={null} />
               <Text component="span" size="sm" c="dimmed" className="cc-top25-record">
                 {t.record}
               </Text>

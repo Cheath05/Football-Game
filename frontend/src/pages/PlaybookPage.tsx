@@ -5,6 +5,7 @@ import { useScheme, useSetScheme } from '../api/hooks'
 import { PLAN_KEYS, type GamePlan, type PlaybookBrief, type SchemeOut } from '../api/types'
 import PlanSlider from '../components/PlanSlider'
 import QueryProblem from '../components/QueryProblem'
+import SavedPlans from '../components/SavedPlans'
 import { SLIDERS, fitShare, fitWord } from '../lib/management'
 import { usePageHeader } from '../lib/pageHeader'
 
@@ -12,7 +13,7 @@ type Side = 'offense' | 'defense'
 
 // The playbook (M6): the offense and defense the team runs, with how well the roster suits each and
 // which one the coordinator likes; the nine game-plan sliders, each with what it makes the team do;
-// a reset to the playbooks' own settings.
+// a reset to the playbooks' own settings; and the saved game plans, to bring a set-up back.
 export default function PlaybookPage() {
   usePageHeader('Playbook')
   const scheme = useScheme()
@@ -34,7 +35,10 @@ export default function PlaybookPage() {
   const chosen = { offense: pending?.offense ?? s.offense, defense: pending?.defense ?? s.defense }
   return (
     <div className="cc-manage">
-      <Title order={2}>Playbook</Title>
+      <div className="cc-section-head cc-plans-head">
+        <Title order={2}>Playbook</Title>
+        <SavedPlans scheme={s} />
+      </div>
       {set.error && (
         <Alert color="red" variant="light" role="alert">
           {errorText(set.error)}

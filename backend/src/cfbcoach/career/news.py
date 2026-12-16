@@ -14,6 +14,23 @@ from cfbcoach.season.rankings import Ranking
 
 UPSET_TOP = 10  # an upset: a team ranked this high or better loses to a lower or unranked one
 
+# Home's news sections, in order (docs/SEASON.md, "News in sections"): recruiting and the portal
+# by their kind, the rest by the team the item is about.
+SECTIONS = ("team", "conference", "recruiting", "national")
+RECRUITING_KINDS = frozenset({"recruiting", "portal"})
+
+
+def section_of(kind: str, team_id: int | None, user_id: int,
+               conference_ids: frozenset[int]) -> str:
+    """The section a news item goes under."""
+    if kind in RECRUITING_KINDS:
+        return "recruiting"
+    if team_id == user_id:
+        return "team"
+    if team_id is not None and team_id in conference_ids:
+        return "conference"
+    return "national"
+
 
 @dataclass(frozen=True)
 class FinishedGame:

@@ -276,6 +276,28 @@ class RankingsDef(DefModel):
     base: NonNegative
 
 
+ChanceLabel = Literal["good", "reach", "long_shot"]
+
+
+class ChancesDef(DefModel):
+    prestige_weight: NonNegative
+    proximity_weight: NonNegative
+    standing: tuple[tuple[int, float], ...]
+    not_recruiting: float
+    committed_elsewhere: NonNegative
+    labels: tuple[tuple[float, ChanceLabel], ...]
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        cuts = [t for t, _ in self.labels]
+        if not cuts or cuts != sorted(cuts, reverse=True):
+            raise ValueError("chances: labels need thresholds from highest to lowest")
+        tops = [n for n, _ in self.standing]
+        if not tops or tops != sorted(tops):
+            raise ValueError("chances: standing needs rising standings")
+        return self
+
+
 class RecruitingDef(DefModel):
     prospects: ProspectsDef
     interest: InterestDef
@@ -287,6 +309,7 @@ class RecruitingDef(DefModel):
     signing: SigningDef
     assistant: AssistantDef
     rankings: RankingsDef
+    chances: ChancesDef
 
 
 class StateDef(DefModel):

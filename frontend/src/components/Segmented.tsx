@@ -39,7 +39,7 @@ export default function Segmented<V extends string>({ options, value, onChange, 
           type="button"
           role="radio"
           aria-checked={o.value === value}
-          tabIndex={o.value === value ? 0 : -1}
+          tabIndex={o.value === value || (i === 0 && !options.some((x) => x.value === value)) ? 0 : -1} // none chosen: the first
           data-active={o.value === value || undefined}
           className="cc-seg-option"
           onClick={() => onChange(o.value)}

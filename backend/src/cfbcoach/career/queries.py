@@ -7,7 +7,7 @@ the scoreboard the poll going into that week.
 """
 
 import json
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -16,6 +16,7 @@ from typing import Any
 from sqlalchemy import Connection, or_, select
 
 from cfbcoach.career.meta import CareerError, CareerMeta, read_career
+from cfbcoach.career.news import section_of
 from cfbcoach.career.polls import latest_week, season_results
 from cfbcoach.career.store import read_report
 from cfbcoach.career.teams import TeamRow, Teams, load_teams_info, priors
@@ -30,6 +31,7 @@ from cfbcoach.persistence.schema import (
     team_game_stat,
     team_scheme,
 )
+from cfbcoach.persistence.schema import team as team_table
 from cfbcoach.season.rankings import power_ratings
 from cfbcoach.season.results import GameResult
 from cfbcoach.season.standings import conference_standings
@@ -74,6 +76,32 @@ class Record:
         return f"{self.conf_wins}-{self.conf_losses}"
 
 
+@dataclass(frozen=True)
+class ApPoll:
+    season: int
+    week: int
+    ranks: dict[int, int]  # team id -> rank, the 25 ranked teams
+
+
+def ap_poll(conn: Connection, season: int, week: int | None = None) -> ApPoll | None:
+    """The AP poll going into ``week`` of ``season`` (the latest at or before it; with no week,
+    the season's latest). Before the season's first poll, last season's final one, so a top-25
+    team keeps its "#12" until the new season's poll is out. Two small queries."""
+    for year, upto in ((season, week), (season - 1, None)):
+        query = select(poll.c.week).where(poll.c.season == year, poll.c.poll == "ap")
+        if upto is not None:
+            query = query.where(poll.c.week <= upto)
+        found = conn.execute(query.order_by(poll.c.week.desc()).limit(1)).scalar()
+        if found is None:
+            continue
+        ranks = {int(tid): int(rank) for tid, rank in conn.execute(
+            select(poll.c.team_id, poll.c.rank).where(
+                poll.c.season == year, poll.c.poll == "ap", poll.c.week == found,
+                poll.c.rank.is_not(None)))}
+        return ApPoll(season=year, week=int(found), ranks=ranks)
+    return None
+
+
 class View:
     """One request's reading of the career: its meta, teams and the season's results."""
 
@@ -99,14 +127,12 @@ class View:
 
     def ap_ranks(self, week: int | None = None) -> dict[str, int]:
         """AP ranks from the poll going into ``week`` (the latest at or before it), or the
-        latest poll."""
-        query = select(poll.c.week).where(poll.c.season == self.season, poll.c.poll == "ap")
-        if week is not None:
-            query = query.where(poll.c.week <= week)
-        found = self.conn.execute(query.order_by(poll.c.week.desc()).limit(1)).scalar()
+        latest poll; before the season's first poll, last season's final one (``ap_poll``)."""
+        found = ap_poll(self.conn, self.season, week)
         if found is None:
             return {}
-        return self.poll_ranks("ap", int(found))
+        return {self.teams.by_id[tid].key: rank for tid, rank in found.ranks.items()
+                if tid in self.teams.by_id}
 
     def poll_ranks(self, key: str, week: int) -> dict[str, int]:
         return {self.teams.by_id[tid].key: int(rank) for tid, rank in self.conn.execute(
@@ -163,9 +189,9 @@ def dashboard(conn: Connection) -> dict[str, Any]:
                 poll.c.season == view.season, poll.c.poll == "ap", poll.c.week == latest_ap,
                 poll.c.rank.is_not(None)).order_by(poll.c.rank)):
             top.append(view.ranked(view.teams.by_id[tid], ap, records))
-    items = conn.execute(select(news.c.date, news.c.kind, news.c.headline, news.c.body)
-                         .where(news.c.season == meta.season)
-                         .order_by(news.c.id.desc()).limit(10)).all()
+    items = _news_sections(conn, meta.season, user,
+                           frozenset(t.id for t in view.teams.by_id.values()
+                                     if t.conference == user.conference))
     return {
         "career": meta.model_dump(),
         "team": {**view.ranked(user, ap, records),
@@ -175,11 +201,32 @@ def dashboard(conn: Connection) -> dict[str, Any]:
         "last_game": view.line(played[-1], ap, records) if played else None,
         "top25": top,
         "standings": _tables(view, [user.conference], records, ap)[0],
-        "news": [{"date": n.date, "kind": n.kind, "headline": n.headline, "body": n.body}
-                 for n in items],
+        "news": items,
         "coach": _coach_brief(conn, meta, view.teams),
         "game_day": bool(upcoming) and game_day_game(conn) == upcoming[0].id,
     }
+
+
+NEWS_PER_SECTION = 8  # Home keeps this many of each section's newest
+NEWS_LOOK_BACK = 120  # of the season's newest items
+
+
+def _news_sections(conn: Connection, season: int, user: TeamRow,
+                   conference_ids: frozenset[int]) -> list[dict[str, Any]]:
+    """The season's newest news, up to NEWS_PER_SECTION a section, each with its section;
+    newest first."""
+    taken: Counter[str] = Counter()
+    out = []
+    for n in conn.execute(select(news.c.date, news.c.kind, news.c.team_id, news.c.headline,
+                                 news.c.body).where(news.c.season == season)
+                          .order_by(news.c.date.desc(), news.c.id.desc())
+                          .limit(NEWS_LOOK_BACK)):
+        section = section_of(n.kind, n.team_id, user.id, conference_ids)
+        if taken[section] < NEWS_PER_SECTION:
+            taken[section] += 1
+            out.append({"date": n.date, "kind": n.kind, "section": section,
+                        "headline": n.headline, "body": n.body})
+    return out
 
 
 def game_day_game(conn: Connection) -> int | None:
@@ -421,6 +468,40 @@ def game_report(conn: Connection, game_id: int) -> dict[str, Any]:
         "players": {"home": lines[home.id], "away": lines[away.id]},
         "scoring": [], "drives": [], "plays": [], "injuries": [],
     }
+
+
+def current_ranks(conn: Connection) -> dict[str, Any]:
+    """docs/SEASON.md's RanksOut: the AP top 25 as it stands, by team key, for the "#12" before
+    a ranked team's name wherever a page shows one. The season's latest poll; before its first,
+    last season's final one."""
+    meta = read_career(conn)
+    found = ap_poll(conn, meta.season)
+    if found is None:
+        return {"season": meta.season, "week": None, "label": None, "ranks": {}}
+    keys = {int(r.id): str(r.key) for r in conn.execute(
+        select(team_table.c.id, team_table.c.key).where(team_table.c.id.in_(list(found.ranks))))}
+    found_weeks: list[int] = list(conn.execute(select(poll.c.week).distinct().where(
+        poll.c.season == found.season, poll.c.poll == "ap").order_by(poll.c.week)).scalars())
+    weeks = [int(w) for w in found_weeks]
+    over = found.season < meta.season or meta.phase == "offseason"
+    label = poll_labels(weeks, final=over).get(found.week, f"Week {found.week}")
+    if found.season != meta.season:
+        label = f"{found.season} {label.lower()}"
+    return {"season": found.season, "week": found.week, "label": label,
+            "ranks": {keys[tid]: rank for tid, rank in sorted(found.ranks.items(),
+                                                               key=lambda item: item[1])
+                      if tid in keys}}
+
+
+def game_ranks(conn: Connection, game_id: int) -> dict[str, int | None]:
+    """Both teams' AP ranks going into a game's week (the poll its scoreboard shows)."""
+    row = conn.execute(select(game.c.season, game.c.week, game.c.home_id, game.c.away_id)
+                       .where(game.c.id == game_id)).first()
+    if row is None:
+        return {"home": None, "away": None}
+    found = ap_poll(conn, int(row.season), int(row.week))
+    ranks = found.ranks if found is not None else {}
+    return {"home": ranks.get(int(row.home_id)), "away": ranks.get(int(row.away_id))}
 
 
 def game_lines(conn: Connection, game_ids: Sequence[int]) -> list[dict[str, Any]]:

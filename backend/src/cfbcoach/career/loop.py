@@ -77,6 +77,7 @@ from cfbcoach.career.postseason import (
 from cfbcoach.career.practice import focus_of, practice_week, recovered, update_morale, with_focus
 from cfbcoach.career.sim import Played, Simulator, default_sim
 from cfbcoach.career.staff import book_lists, carousel, choose_schemes, coordinators
+from cfbcoach.career.stay import watch_news
 from cfbcoach.career.store import (
     injured,
     mark_season_ending,
@@ -94,7 +95,7 @@ from cfbcoach.season.calendar import SeasonCalendar, season_calendar
 from cfbcoach.season.results import GameResult
 
 AdvanceTo = Literal["week", "next_event", "user_game", "regular_season_end", "postseason_end",
-                    "season_end", "next_season"]
+                    "season_end", "next_season", "date"]
 # Events on the same day run in this order, setting up before playing.
 _ORDER = {"fcs": 0, "titles": 1, "selection": 2, "carousel": 3, "offers": 3, "portal": 3,
           "round": 4, "games": 5, "end": 9}
@@ -116,7 +117,8 @@ def career_calendar(meta: CareerMeta) -> SeasonCalendar:
 
 
 def advance(conn: Connection, to: AdvanceTo, *, sim: Simulator | None = None,
-            on_week: Callable[[int], None] | None = None) -> AdvanceResult:
+            on_week: Callable[[int], None] | None = None,
+            until: date | None = None) -> AdvanceResult:
     """Play the career forward:
     - ``week`` (Continue): to the next stop. The user's game day is one: it stops on that day
       before any of its games are played, for him to watch or sim his game (the Home's game-day
@@ -128,7 +130,13 @@ def advance(conn: Connection, to: AdvanceTo, *, sim: Simulator | None = None,
       day is played by the next advance;
     - ``regular_season_end``: through the regular season's last week;
     - ``postseason_end`` and ``season_end``: through the CFP final, the season's end;
-    - ``next_season``: to the season's end, then over to the next season's preseason.
+    - ``next_season``: to the season's end, then over to the next season's preseason;
+    - ``date`` (the calendar, and Continue's "Sim to" dates): to the morning of ``until``, every
+      day before it played as Continue would. When the user plays on ``until`` its set-up steps
+      run and it stops on his game day as ``week`` does; otherwise nothing of that day happens
+      and the career's date moves to it. Continue's other stops (fired, job offers) stop it too.
+      ``until`` must be after today and no later than National Signing Day (the draft and the
+      rollover come with ``next_season``).
 
     From the preseason, the first step moves the date to the first game week (``week`` and
     ``next_event`` stop there). ``conn`` must not be inside a transaction: every event is
@@ -137,6 +145,8 @@ def advance(conn: Connection, to: AdvanceTo, *, sim: Simulator | None = None,
     coached = read_coach(conn)
     if coached is not None and coached.status == "retired":
         raise CareerError("this career is over: the coach has retired")
+    if to == "date":
+        until = check_until(meta, until)
     simulator = sim or default_sim()
     if ensure_management(conn, meta, simulator) | ensure_money(conn, meta):  # saved before M6/M8
         conn.commit()
@@ -174,6 +184,9 @@ def advance(conn: Connection, to: AdvanceTo, *, sim: Simulator | None = None,
     if meta.phase == "preseason":
         first = meta.week if meta.week is not None else calendar.weeks[0].number
         start = calendar.week(first).saturday - timedelta(days=5)  # game week's Monday
+        if until is not None and until < start:  # a preseason day: only the date moves
+            meta = arrive(conn, meta, until)
+            return result()
         meta = meta.model_copy(update={"phase": "regular", "week": first,
                                        "game_date": start.isoformat()})
         desk.post(meta.game_date, "season", None, f"The {meta.season} season kicks off",
@@ -185,6 +198,10 @@ def advance(conn: Connection, to: AdvanceTo, *, sim: Simulator | None = None,
         if to in ("week", "next_event"):
             return result()
     if meta.phase == "offseason":
+        if to == "date":
+            offseason(conn, meta, simulator, desk, to, until=until)
+            meta = read_career(conn)
+            return result()
         if offseason(conn, meta, simulator, desk, to):
             meta = read_career(conn)
             return result()
@@ -194,11 +211,18 @@ def advance(conn: Connection, to: AdvanceTo, *, sim: Simulator | None = None,
     teams = load_teams_info(conn, meta.season)
     state = read_state(conn, meta.season)
     week_ends: date | None = None
+    halted = False  # stopped for the user (fired, job offers) or on a game day
     while True:
         event = next_event(conn, meta, teams, state, calendar)
         if event is None:
             break
         day, kind = event
+        if until is not None and day >= until and (
+                day > until or _user_game_on(conn, meta, teams, day) is None):
+            # The target's morning. (When the user plays that day, its set-up steps run and
+            # the game-day stop below ends the advance.)
+            meta = arrive(conn, meta, until)
+            return result()
         if to == "regular_season_end" and day > calendar.last_week.saturday:
             break
         if to == "week" and week_ends is not None and day > week_ends:
@@ -208,8 +232,9 @@ def advance(conn: Connection, to: AdvanceTo, *, sim: Simulator | None = None,
         only: int | None = None
         if kind == "games":
             waiting = _user_game_on(conn, meta, teams, day)
-            if waiting is not None and to in ("week", "next_event") \
-                    and state.extra.get("game_day") != day.isoformat():
+            if waiting is not None and to in ("week", "next_event", "date") \
+                    and state.extra.get("game_day") != day.isoformat() \
+                    and (until is None or day == until):
                 # The user's game day: stop on it, before its games (Watch or Sim on Home).
                 state.extra["game_day"] = day.isoformat()
                 write_state(conn, state)
@@ -218,6 +243,7 @@ def advance(conn: Connection, to: AdvanceTo, *, sim: Simulator | None = None,
                     "week": calendar.week_number(day)})
                 write_career(conn, meta)
                 conn.commit()
+                halted = True
                 break
             if waiting is not None and to == "user_game":
                 only = waiting
@@ -254,11 +280,44 @@ def advance(conn: Connection, to: AdvanceTo, *, sim: Simulator | None = None,
         conn.commit()
         if kind == "games" and on_week is not None:
             on_week(calendar.week_number(day))
+        halted = halted or stop
         if (kind == "end" or stop
                 or (to == "next_event" and kind == "games")
                 or (to == "user_game" and mine)):
             break
+    if until is not None and not halted:
+        # The season ended on the way (or nothing is left of it): the offseason's steps up to
+        # the target, then its morning.
+        meta = read_career(conn)
+        if meta.phase == "offseason":
+            offseason(conn, meta, simulator, desk, to, until=until)
+        else:
+            arrive(conn, meta, until)
+        meta = read_career(conn)
     return result()
+
+
+def check_until(meta: CareerMeta, until: date | None) -> date:
+    """A ``date`` advance's target, checked: after today, by National Signing Day."""
+    if until is None:
+        raise CareerError("pick a day to sim to")
+    if until <= date.fromisoformat(meta.game_date):
+        raise CareerError("pick a day after today")
+    last = career_calendar(meta).signing_day
+    if until > last:
+        raise CareerError(f"this season's last day to sim to is National Signing Day, "
+                          f"{last:%B} {last.day}: the draft and the next season come with "
+                          f"Next season")
+    return until
+
+
+def arrive(conn: Connection, meta: CareerMeta, until: date) -> CareerMeta:
+    """The morning of ``until``: the career's date moves there, and nothing else happens."""
+    meta = meta.model_copy(update={
+        "game_date": max(date.fromisoformat(meta.game_date), until).isoformat()})
+    write_career(conn, meta)
+    conn.commit()
+    return meta
 
 
 def next_event(conn: Connection, meta: CareerMeta, teams: Teams, state: PostseasonState,
@@ -532,6 +591,7 @@ def offseason_step(conn: Connection, meta: CareerMeta, sim: Simulator, teams: Te
                 won = res.winner == side
                 records[teams.by_key[side].id] = (w + won, l_ + (not won))
         stamp = meta.model_copy(update={"game_date": day.isoformat()})
+        watch_news(conn, meta, desk, day)  # who may leave early for the draft: ask them to stay
         fired = evaluate(conn, stamp, teams, desk, day)
         books = book_lists(sim.playbook_scores(conn, [meta.team], season=meta.season))
         expires = calendar.early_signing.start - timedelta(days=1)
@@ -561,9 +621,11 @@ def offseason_step(conn: Connection, meta: CareerMeta, sim: Simulator, teams: Te
 
 
 def offseason(conn: Connection, meta: CareerMeta, sim: Simulator, desk: NewsDesk,
-              to: AdvanceTo) -> bool:
+              to: AdvanceTo, *, until: date | None = None) -> bool:
     """After the season's end: the portal's rounds still to come (one for ``week`` and
-    ``next_event``, all of them otherwise), with the months they pass. True if any ran."""
+    ``next_event``, all of them otherwise; for ``date``, those before ``until``, then the date
+    moves to it unless a step stopped for the user), with the months they pass. True if any
+    ran."""
     calendar = career_calendar(meta)
     teams = load_teams_info(conn, meta.season)
     state = read_state(conn, meta.season)
@@ -574,6 +636,8 @@ def offseason(conn: Connection, meta: CareerMeta, sim: Simulator, desk: NewsDesk
             break
         day, kind = min(steps)
         day = max(day, date.fromisoformat(meta.game_date))
+        if until is not None and day >= until:
+            break
         stop = offseason_step(conn, meta, sim, teams, state, calendar, desk, kind, day)
         post_months(conn, meta.season, day)
         meta = read_career(conn).model_copy(update={"game_date": day.isoformat()})
@@ -582,5 +646,9 @@ def offseason(conn: Connection, meta: CareerMeta, sim: Simulator, desk: NewsDesk
         conn.commit()
         ran = True
         if to in ("week", "next_event") or (stop and to != "next_season"):
+            if stop:
+                return ran
             break
+    if until is not None:
+        arrive(conn, read_career(conn), until)
     return ran

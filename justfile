@@ -60,10 +60,13 @@ test-server:
 # career's playbook, depth chart, practice and staff; recruiting.mjs and money.mjs work its recruiting
 # board, finances and transfer portal; coach.mjs gets a coach career fired and hired (the test
 # server runs with CFBCOACH_TEST_HOOKS=1 for its POST /api/coach/test); awards.mjs sims a season and
-# the rollover and checks the awards, the NFL Draft, records and the Hall of Fame; whatsnew.mjs opens the
-# version tag's window (what's new and how to play) on a computer and a phone.
+# the rollover and checks the awards, the NFL Draft, records and the Hall of Fame; player.mjs starts a
+# career in slot 3 at the strongest program and checks seasons, rating changes, Previous/Next and the
+# draft watch; whatsnew.mjs opens the version tag's window (what's new and how to play) on a computer
+# and a phone; findthings.mjs starts a career in a free slot (else slot 3) and checks the team search,
+# ranks before names and Back returning to a filtered view.
 e2e url="http://127.0.0.1:8465":
-    cd {{frontend}} && node e2e/smoke.mjs {{url}} && node e2e/phone.mjs {{url}} && node e2e/exhibition.mjs {{url}} && node e2e/career.mjs {{url}} && node e2e/live.mjs {{url}} && node e2e/postseason.mjs {{url}} --real && node e2e/management.mjs {{url}} --real && node e2e/recruiting.mjs {{url}} --real && node e2e/money.mjs {{url}} --real && node e2e/coach.mjs {{url}} --real && node e2e/awards.mjs {{url}} --real && node e2e/whatsnew.mjs {{url}}
+    cd {{frontend}} && node e2e/smoke.mjs {{url}} && node e2e/phone.mjs {{url}} && node e2e/exhibition.mjs {{url}} && node e2e/career.mjs {{url}} && node e2e/live.mjs {{url}} && node e2e/postseason.mjs {{url}} --real && node e2e/management.mjs {{url}} --real && node e2e/recruiting.mjs {{url}} --real && node e2e/money.mjs {{url}} --real && node e2e/coach.mjs {{url}} --real && node e2e/awards.mjs {{url}} --real && node e2e/player.mjs {{url}} --real && node e2e/whatsnew.mjs {{url}} && node e2e/findthings.mjs {{url}} --real
 
 # iOS app (see ios/README.md).
 # Python packages for the phone, copied from footsim's build (same pins, no Rust needed)

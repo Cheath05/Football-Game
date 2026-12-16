@@ -124,12 +124,18 @@ class SchemeFitDef(DefModel):
     per_sd: float = Field(gt=0)
 
 
+class SavedPlansDef(DefModel):
+    max: int = Field(ge=1)  # saved game plans a career keeps
+    name_length: int = Field(ge=1)
+
+
 class ManagementDef(DefModel):
     staff: StaffDef
     practice: PracticeDef
     morale: MoraleDef
     depth: DepthDef
     scheme_fit: SchemeFitDef
+    saved_plans: SavedPlansDef
 
 
 def load_management() -> ManagementDef:

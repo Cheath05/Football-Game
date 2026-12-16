@@ -45,7 +45,11 @@ def test_dashboard(played: Engine) -> None:
     assert d["next_game"]["status"] == "scheduled" and d["last_game"]["status"] == "final"
     assert len(d["top25"]) == 25 and [r["rank"] for r in d["top25"]] == list(range(1, 26))
     assert d["standings"]["conference"] == "big-ten" and len(d["standings"]["rows"]) == 18
-    assert 1 <= len(d["news"]) <= 10 and d["news"][0]["date"] >= d["news"][-1]["date"]
+    # Up to 8 news items a section, newest first within each.
+    assert 1 <= len(d["news"]) <= 32
+    for section in {n["section"] for n in d["news"]}:
+        dates = [n["date"] for n in d["news"] if n["section"] == section]
+        assert len(dates) <= 8 and dates == sorted(dates, reverse=True)
 
 
 def test_schedule(played: Engine) -> None:

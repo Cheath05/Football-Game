@@ -8,6 +8,7 @@ import GameReportView from '../components/game/GameReportView'
 import PageBack from '../components/PageBack'
 import WatchButton from '../components/WatchButton'
 import QueryProblem from '../components/QueryProblem'
+import { rankPrefix } from '../lib/games'
 import { usePageHeader } from '../lib/pageHeader'
 import { NotFoundPage } from './NotFoundPage'
 
@@ -22,7 +23,7 @@ export default function GamePage() {
   const game = useGameReport(gameId)
   const catalog = usePlaybooks()
   const report = game.data
-  usePageHeader(report ? `${report.away.school} at ${report.home.school}` : null, '/schedule')
+  usePageHeader(report ? `${rankPrefix(report.away.rank)}${report.away.school} at ${rankPrefix(report.home.rank)}${report.home.school}` : null, '/schedule')
   const playbookName = useCallback(
     (kind: 'offense' | 'defense', key: string) => catalog.data?.[kind].find((p) => p.key === key)?.name ?? key,
     [catalog.data],

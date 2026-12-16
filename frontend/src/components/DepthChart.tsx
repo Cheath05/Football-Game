@@ -1,4 +1,5 @@
 import { Alert, Button, Modal, Skeleton, Text } from '@mantine/core'
+import { useNavigate } from '@tanstack/react-router'
 import { useMemo, useState, type DragEvent } from 'react'
 
 import { errorText } from '../api/client'
@@ -8,7 +9,9 @@ import { useDevice } from '../lib/device'
 import { injuryTag, injuryText } from '../lib/management'
 import { ratingColor } from '../lib/players'
 import { classLine, potentialFigure, potentialText, traitWord } from '../lib/potential'
+import { playerList, rememberPlayerList } from '../lib/playerList'
 import { positionInfo, type Unit } from '../lib/positions'
+import { OverallChange } from './PlayerBits'
 import QueryProblem from './QueryProblem'
 
 const RETURNERS: Record<string, string> = { KR: 'Kick returner', PR: 'Punt returner' }
@@ -35,6 +38,7 @@ export default function DepthChart({ teamKey, filter }: { teamKey: string; filte
   const [bringIn, setBringIn] = useState<Pick | 'add' | null>(null)
   const [addTo, setAddTo] = useState<string | null>(null)
   const [dragging, setDragging] = useState<Pick | null>(null)
+  const navigate = useNavigate()
 
   if (chart.error) return <QueryProblem error={chart.error} onRetry={() => void chart.refetch()} />
   const c = chart.data
@@ -103,6 +107,19 @@ export default function DepthChart({ teamKey, filter }: { teamKey: string; filte
           {picked && (
             <Button variant="light" onClick={() => setBringIn(picked)}>
               Bring someone in
+            </Button>
+          )}
+          {picked && (
+            <Button
+              variant="default"
+              data-testid="depth-open-player"
+              onClick={() => {
+                // Previous and Next on his page step through the chart as shown.
+                rememberPlayerList(playerList(positions.flatMap((pos) => pos.players), 'Depth chart'))
+                void navigate({ to: '/players/$id', params: { id: String(picked.id) } })
+              }}
+            >
+              Player page
             </Button>
           )}
           <Button variant="default" loading={set.isPending && set.variables === 'auto'} onClick={() => set.mutate('auto', { onSuccess: () => setPicked(null) })}>
@@ -239,6 +256,7 @@ function Row({ player: p, label, starter, picked, onTap, drag }: { player: Depth
       <span className="cc-depth-nums">
         <span className="cc-num cc-depth-ovr" style={{ color: ratingColor(p.overall) }}>
           {p.overall}
+          <OverallChange now={p.overall} start={p.overall_start} />
         </span>
         {p.potential && (
           <span className="cc-depth-pot" title={potentialText(p.potential)}>
