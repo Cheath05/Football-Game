@@ -6,6 +6,7 @@ Each slot directory holds:
   career.sqlite     the last manual save
   autosave.sqlite   the last autosave
   backups/          previous manual saves, newest kept
+  presim/           the career just before the latest sims (Undo last sim), newest kept
   slot.json         checksums and a summary for the load screen
 
 Saves copy with SQLite's online backup API into a temp file, verify it with
@@ -27,6 +28,7 @@ WORKING = "working.sqlite"
 CAREER = "career.sqlite"
 AUTOSAVE = "autosave.sqlite"
 BACKUPS = "backups"
+PRESIM = "presim"
 SLOT_INFO = "slot.json"
 
 
@@ -130,6 +132,7 @@ class SaveManager:
         directory.mkdir(parents=True, exist_ok=True)
         for name in (CAREER, AUTOSAVE, SLOT_INFO):
             (directory / name).unlink(missing_ok=True)
+        self.clear_presim(slot)
         _copy_database(base_world, directory / WORKING)
         return directory / WORKING
 
@@ -197,6 +200,10 @@ class SaveManager:
             source = directory / name
         else:
             source = self._newest_intact_backup(directory, slot)
+        if not autosave:
+            # The pre-sim backups lead up to the autosave (taken after every sim), not to a
+            # manual save from another time: undoing from one would jump somewhere else.
+            self.clear_presim(slot)
         _copy_database(source, directory / WORKING)
         return directory / WORKING
 
@@ -233,3 +240,76 @@ class SaveManager:
                 )
             )
         return summaries
+
+    # --- Pre-sim backups (Undo last sim) -------------------------------------------------------
+
+    def _presims(self, slot: int) -> list[tuple[int, Path]]:
+        """The slot's pre-sim backups, oldest first: (number, path)."""
+        found = []
+        for path in (self.slot_dir(slot) / PRESIM).glob("presim-*.sqlite"):
+            number = path.stem.removeprefix("presim-")
+            if number.isdigit():
+                found.append((int(number), path))
+        return sorted(found)
+
+    def presim_backup(self, slot: int, keep: int) -> None:
+        """Copy the game in progress aside before a sim (SQLite's backup API, safe with the game
+        open), keeping the newest ``keep``. Numbered, not timed: nothing here reads the clock."""
+        directory = self.slot_dir(slot)
+        working = directory / WORKING
+        if not working.exists():
+            raise SaveError(f"slot {slot} has no game in progress")
+        folder = directory / PRESIM
+        folder.mkdir(exist_ok=True)
+        existing = self._presims(slot)
+        target = folder / f"presim-{(existing[-1][0] + 1 if existing else 1):06d}.sqlite"
+        tmp = target.with_suffix(".sqlite.tmp")
+        try:
+            _copy_database(working, tmp)
+            _fsync(tmp)
+            os.replace(tmp, target)
+        finally:
+            tmp.unlink(missing_ok=True)
+            _remove_sidecars(tmp)
+        info = {"meta": _read_game_meta(target),
+                "saved_at": datetime.now(UTC).isoformat(timespec="seconds")}
+        target.with_suffix(".json").write_text(json.dumps(info, indent=2))
+        for _number, old in self._presims(slot)[: -keep]:
+            old.unlink(missing_ok=True)
+            old.with_suffix(".json").unlink(missing_ok=True)
+
+    def latest_presim(self, slot: int) -> dict[str, Any] | None:
+        """The newest pre-sim backup's summary ({"meta", "saved_at"}), or None."""
+        found = self._presims(slot)
+        if not found:
+            return None
+        info_path = found[-1][1].with_suffix(".json")
+        try:
+            info: dict[str, Any] = json.loads(info_path.read_text())
+        except (OSError, ValueError):
+            info = {"meta": _read_game_meta(found[-1][1]), "saved_at": None}
+        return info
+
+    def restore_presim(self, slot: int) -> Path:
+        """Put the newest pre-sim backup back as the game in progress, and drop it (the one
+        before it, if kept, is next). Only call this with the working copy closed. ``NoSave``
+        without one; a damaged one is dropped and the working copy left as it is."""
+        found = self._presims(slot)
+        if not found:
+            raise NoSave(f"slot {slot} has no sim to undo")
+        path = found[-1][1]
+        if not _is_intact(path):
+            path.unlink(missing_ok=True)
+            path.with_suffix(".json").unlink(missing_ok=True)
+            raise SaveError("the backup from before the last sim is damaged: it can't be undone")
+        working = self.slot_dir(slot) / WORKING
+        _copy_database(path, working)
+        path.unlink()
+        path.with_suffix(".json").unlink(missing_ok=True)
+        return working
+
+    def clear_presim(self, slot: int) -> None:
+        """Forget the slot's pre-sim backups."""
+        folder = self.slot_dir(slot) / PRESIM
+        if folder.exists():
+            shutil.rmtree(folder)

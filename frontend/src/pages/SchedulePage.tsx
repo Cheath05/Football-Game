@@ -3,10 +3,12 @@ import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { useMemo } from 'react'
 
 import { useSchedule } from '../api/hooks'
+import { type Trophy, trophyOfGame, trophyStatus, useTrophies } from '../api/league'
 import type { GameLine } from '../api/types'
 import QueryProblem from '../components/QueryProblem'
 import SeasonPicker from '../components/SeasonPicker'
 import TeamCrest from '../components/TeamCrest'
+import { TrophyGlyph } from '../components/TeamSeasons'
 import { briefColors, matchup, rankPrefix, resultFor, shortDate, weekLabel } from '../lib/games'
 import { usePageHeader } from '../lib/pageHeader'
 
@@ -21,6 +23,7 @@ export default function SchedulePage() {
   const search = useSearch({ from: '/schedule' })
   const navigate = useNavigate({ from: '/schedule' })
   const schedule = useSchedule(undefined, search.season)
+  const trophies = useTrophies()
   const rows = useMemo<Row[]>(() => {
     const games = [...(schedule.data?.games ?? [])].sort((a, b) => a.week - b.week || a.date.localeCompare(b.date))
     if (!games.length) return []
@@ -53,7 +56,7 @@ export default function SchedulePage() {
             <Text c="dimmed">No games scheduled.</Text>
           ) : (
             <ol className="cc-schedule">
-              {rows.map((row, i) => (row.game ? <ScheduleRow key={row.game.game_id} game={row.game} team={data.team.key} /> : <ByeRow key={`bye-${row.week}-${i}`} week={row.week} />))}
+              {rows.map((row, i) => (row.game ? <ScheduleRow key={row.game.game_id} game={row.game} team={data.team.key} trophy={trophyOfGame(trophies.data, row.game.game_id)} /> : <ByeRow key={`bye-${row.week}-${i}`} week={row.week} />))}
             </ol>
           )}
         </>
@@ -62,11 +65,12 @@ export default function SchedulePage() {
   )
 }
 
-function ScheduleRow({ game, team }: { game: GameLine; team: string }) {
+function ScheduleRow({ game, team, trophy }: { game: GameLine; team: string; trophy?: Trophy }) {
   const m = matchup(game, team)
   if (!m) return null
   const result = resultFor(game, team)
   const notes = [result ? null : m.them.record, game.name, game.conference_game && 'Conference', game.neutral && 'Neutral site'].filter(Boolean).join(' · ')
+  const prize = trophy ? trophyNote(trophy, game, team) : null
   const body = (
     <>
       <span className="cc-sched-when">
@@ -81,6 +85,11 @@ function ScheduleRow({ game, team }: { game: GameLine; team: string }) {
             {m.them.school}
           </span>
           {notes && <span className="cc-sched-notes">{notes}</span>}
+          {prize && (
+            <span className="cc-sched-trophy">
+              <TrophyGlyph /> {prize}
+            </span>
+          )}
         </span>
       </span>
       <span className="cc-sched-result" data-outcome={result?.outcome}>
@@ -121,4 +130,11 @@ function ChevronGlyph() {
       <path d="m9 5.5 6.5 6.5L9 18.5" />
     </svg>
   )
+}
+
+/** A trophy game's line: what was won or lost once played, else who holds it and the series. */
+function trophyNote(trophy: Trophy, game: GameLine, team: string): string {
+  const met = trophy.meetings.find((m) => m.game_id === game.game_id)
+  if (met?.winner) return met.winner === team ? `Won the ${trophy.name}` : `Lost the ${trophy.name}`
+  return `${trophy.name} · ${trophyStatus(trophy)}`
 }

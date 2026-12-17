@@ -1,5 +1,5 @@
 import { NativeSelect, Skeleton, Stack, Text, Title } from '@mantine/core'
-import { useNavigate, useSearch } from '@tanstack/react-router'
+import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 
 import { useAwards, useCareer, useHeismanWatch } from '../api/hooks'
 import type { AllTeam, AwardEntry, AwardsOut } from '../api/types'
@@ -208,17 +208,20 @@ function Watch() {
         Heisman watch
       </h3>
       <Text size="sm" c="dimmed">
-        The awards come at the season’s end. These are the leaders so far.
+        The awards come at the season’s end. These are the leading candidates so far.{' '}
+        <Link to="/leaders" className="cc-text-link">
+          National leaders ›
+        </Link>
       </Text>
       {!w ? (
         <Skeleton h={200} />
       ) : w.players.length === 0 ? (
-        <p className="cc-stat-empty">No games played yet.</p>
+        <p className="cc-stat-empty">The Heisman watch starts once {w.starts_after ?? 2} weeks of the season have been played.</p>
       ) : (
         <ol className="cc-honours-list" aria-label="Heisman watch">
           {w.players.map((p) => (
             <li key={p.rank}>
-              <HonourRow lead={p.rank} player={p.player} team={p.team} line={p.line} />
+              <HonourRow lead={p.rank} player={p.player} team={p.team} line={p.reason ?? p.line} />
             </li>
           ))}
         </ol>

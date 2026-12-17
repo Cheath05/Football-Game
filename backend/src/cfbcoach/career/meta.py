@@ -27,6 +27,11 @@ class CareerSettings(BaseModel):
     cfp_format: CfpFormat = "auto"
     # Classic mode: whether the athletic director can fire the user (coach mode: always).
     allow_firing: bool = False
+    # Quick results (career/quick.py): games between two FBS teams from conferences the user
+    # doesn't follow are played on the score model, with player lines made up from the result.
+    # Followed: his own conference and those listed here.
+    quick_results: bool = False
+    followed: list[str] = Field(default_factory=list)  # conference keys
 
 
 class CareerMeta(BaseModel):

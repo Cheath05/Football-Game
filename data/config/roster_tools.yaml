@@ -1,0 +1,20 @@
+# The roster's tools (docs/SEASON.md, "Player information"): comparing two players, the roster's
+# potential filter and the depth chart's warnings for positions thin next season.
+
+compare:
+  key_attributes: 8   # a position's ratings shown side by side: those its overall leans on most
+  candidates: 40      # people the compare picker lists at most
+
+# Potential tiers, best first: a player's potential as the user sees it (his staff's estimate, or
+# a scouted range's middle) at least ``min`` is in the tier. The last tier takes everyone else.
+potential_tiers:
+  - {key: elite, label: Elite, min: 85}
+  - {key: high, label: High, min: 78}
+  - {key: solid, label: Solid, min: 70}
+  - {key: limited, label: Limited, min: 0}
+
+# Thin next season: a position needs its starting slots (management.yaml's depth chart) and this
+# many backups, counting the returners the roster plan counts on (career/rosterplan.py), the
+# transfers coming and the class's commitments. Short of that, the depth chart warns.
+backups: {QB: 2, RB: 1, FB: 0, WR: 2, TE: 1, OT: 2, OG: 2, C: 1, EDGE: 2, DT: 2, LB: 2, CB: 2,
+          S: 2, K: 0, P: 0, LS: 0}

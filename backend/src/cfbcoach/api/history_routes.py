@@ -102,12 +102,15 @@ class WatchPlayer(BaseModel):
     player: PlayerRef | None
     team: TeamBrief | None
     line: str | None
+    reason: str | None  # his season, his team's rank and record: "... · #3 Oregon, 8-1"
     games: int | None
 
 
 class WatchOut(BaseModel):
     season: int
     final: bool  # the vote is in: these are its top ten
+    starts_after: int  # the watch shows once this many weeks are played
+    weeks_played: int
     players: list[WatchPlayer]
 
 

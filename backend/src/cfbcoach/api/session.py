@@ -24,7 +24,7 @@ from cfbcoach.persistence.database import (
     read_meta,
 )
 from cfbcoach.persistence.migrations import migrate
-from cfbcoach.persistence.saves import CAREER, WORKING, SaveError, SaveManager
+from cfbcoach.persistence.saves import CAREER, WORKING, NoSave, SaveError, SaveManager
 from cfbcoach.persistence.schema import SCHEMA_VERSION
 
 OLDEST_WORLD = 2  # the oldest schema whose world tables the pages can browse (v2: M1)
@@ -135,16 +135,52 @@ class CareerSession:
             raise LiveOpen("a game is being watched live: finish it or leave it first")
 
     @contextmanager
-    def simulating(self) -> Iterator[None]:
+    def simulating(self, backup: bool = False) -> Iterator[None]:
         """Hold the career while the season is played forward: the lock (one writer), and
-        ``busy`` for the routes that would swap or delete it."""
+        ``busy`` for the routes that would swap or delete it. ``backup``: first copy the career
+        aside, so the sim can be undone (``undo_sim``)."""
         with self.lock:
             self.refuse_live()
+            if backup:
+                self.presim_backup()
             self._busy = True
             try:
                 yield
             finally:
                 self._busy = False
+
+    def presim_backup(self) -> None:
+        """The career as it is, kept to undo the coming sim (weekly.yaml's ``undo.keep``). A
+        backup that fails never stops the sim: the older ones are dropped instead, so an undo
+        can't jump back past it."""
+        from cfbcoach.defs.weekly import load_weekly
+
+        with self.lock:
+            if self.slot is None:
+                return
+            try:
+                self.saves.presim_backup(self.slot, keep=load_weekly().undo.keep)
+            except (OSError, sqlite3.Error, SaveError):
+                self.saves.clear_presim(self.slot)
+
+    def undo_sim(self) -> None:
+        """Put the career back as it was before its last sim: close it, restore the backup and
+        open it again (and autosave it, so the autosave agrees). Refused while a game is watched
+        live; ``NoSave`` when there's nothing to undo."""
+        with self.lock:
+            self.refuse_live()
+            slot = self.slot
+            if slot is None:
+                raise NoCareer("no career loaded")
+            if self.saves.latest_presim(slot) is None:
+                raise NoSave("there's no sim to undo")
+            working = self.saves.working_path(slot)
+            self.close()
+            try:
+                self.saves.restore_presim(slot)
+            finally:
+                self._open(slot, working)  # restored, or as it was if the backup was damaged
+            self.saves.autosave(slot)
 
     @property
     def active(self) -> bool:

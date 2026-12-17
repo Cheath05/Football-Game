@@ -2176,6 +2176,125 @@ a.cc-honour:focus-visible { outline: 2px solid var(--cc-accent); outline-offset:
 @media (prefers-reduced-motion: reduce) {
   .cc-fv-panel, .cc-fv-panel[data-leaving] { animation: none; }
 }
+/* Instant replay (docs/LIVE.md, "Replay"): a Replay button beside the menu button (Field view) or
+   among the controls, and the replay's bar: what's replayed, play/pause, the scrub bar, the speed,
+   "Back to live". In Field view the bar sits over the bottom of the field. */
+.cc-fv-replay-button {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 6px);
+  right: calc(env(safe-area-inset-right) + 60px);
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(10, 14, 20, 0.82);
+  color: #f2f5f8;
+  z-index: 4;
+}
+.cc-fv[data-replays] .cc-fv-bug { right: calc(env(safe-area-inset-right) + 112px); }
+.cc-fv-replay {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 10px calc(env(safe-area-inset-right) + 12px) calc(env(safe-area-inset-bottom) + 8px) calc(env(safe-area-inset-left) + 12px);
+  border-radius: 18px 18px 0 0;
+  background: rgba(12, 16, 23, 0.86);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  z-index: 2;
+}
+.cc-replay { display: grid; gap: 6px; min-width: 0; }
+.cc-live > .cc-replay { padding: 10px 12px; border-radius: 14px; border: 1px solid var(--cc-border); background: var(--cc-surface); }
+.cc-replay-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.cc-replay-tag {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--cc-accent);
+  color: var(--cc-ink);
+  font-family: var(--cc-heading);
+  font-weight: 700;
+  font-size: 0.85rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.cc-replay-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 0.85rem;
+  color: #dfe6ee;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.cc-replay-live { flex: none; }
+.cc-replay-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.cc-replay-play {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: var(--cc-surface-2);
+  color: #f2f5f8;
+}
+.cc-replay-scrub { flex: 1 1 150px; min-width: 0; padding-block: 10px; }
+.cc-replay-row > .cc-seg { flex: none; }
+.cc-replay-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-surface-2);
+  color: #f2f5f8;
+  font-weight: 600;
+}
+.cc-replay-play:focus-visible, .cc-replay-button:focus-visible, .cc-fv-replay-button:focus-visible { outline: 2px solid var(--cc-accent); outline-offset: 2px; }
+.cc-live-log-replay, .cc-sheet-replay {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--cc-border);
+  background: var(--cc-surface-2);
+  color: #f2f5f8;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.cc-live-log-replay { margin-top: 6px; }
+.cc-sheet-title-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; }
+.cc-replay-list { display: grid; gap: 6px; }
+.cc-replay-list-title, .cc-fv-menu-label { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--cc-dim); }
+.cc-replay-list-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: #dfe6ee;
+  text-align: left;
+  font-size: 0.85rem;
+  min-width: 0;
+}
+.cc-replay-list-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cc-fv-menu-field, .cc-prefs-field { display: grid; gap: 6px; }
+.cc-prefs-volume .mantine-Slider-root { padding-block: 10px; }
 /* The pre-game sheet. */
 .cc-pregame-row { display: grid; gap: 6px; }
 .cc-pregame-asks { display: grid; gap: 8px; }
@@ -2419,3 +2538,174 @@ a.cc-honour:focus-visible { outline: 2px solid var(--cc-accent); outline-offset:
 .cc-star { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; flex: none; border: 0; border-radius: 10px; background: transparent; color: var(--cc-accent); font-size: 1.4rem; cursor: pointer; }
 .cc-star:hover { background: rgba(255, 193, 7, 0.1); }
 .cc-star:focus-visible { outline: 2px solid var(--cc-accent); outline-offset: 2px; }
+
+/* Comparing two people (pages/ComparePage.tsx): two heads side by side, then lines of value | name |
+   value with the better value marked; fits 375 px in two columns. */
+.cc-compare-heads { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.cc-compare-head { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--cc-border); background: var(--cc-surface); }
+.cc-compare-head[data-changing] { border-color: var(--cc-accent); }
+.cc-compare-empty { justify-content: center; border-style: dashed; }
+.cc-compare-name { display: flex; align-items: center; min-height: 44px; font-weight: 700; line-height: 1.2; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+.cc-compare-name:hover { text-decoration: underline; }
+.cc-compare-where { overflow-wrap: anywhere; }
+.cc-compare-change { align-self: flex-start; min-height: 44px; margin-top: 6px; }
+.cc-compare-tools { display: flex; justify-content: center; }
+.cc-compare-tools .mantine-Button-root { min-height: 44px; }
+.cc-compare { border-radius: 14px; border: 1px solid var(--cc-border); background: var(--cc-surface); overflow: hidden; }
+.cc-compare-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(76px, 34%) minmax(0, 1fr); align-items: center; min-height: 46px; border-top: 1px solid rgba(42, 54, 68, 0.6); font-variant-numeric: tabular-nums; }
+.cc-compare-row:first-child { border-top: 0; }
+.cc-compare-label { padding: 4px 6px; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; text-align: center; color: var(--cc-dim); overflow-wrap: anywhere; }
+.cc-compare-val { display: flex; align-items: center; justify-content: center; align-self: stretch; padding: 6px 8px; font-weight: 600; text-align: center; overflow-wrap: anywhere; }
+.cc-compare-val[data-best] { background: rgba(255, 193, 7, 0.12); box-shadow: inset 0 -2px 0 var(--cc-accent); color: var(--cc-accent-text); }
+.cc-compare-rating { display: inline-flex; flex-direction: column; align-items: center; line-height: 1.15; }
+.cc-compare-rating .cc-num { font-size: 1.15rem; font-weight: 700; }
+.cc-compare-sub { font-size: 0.66rem; font-weight: 600; color: var(--cc-dim); text-transform: uppercase; letter-spacing: 0.04em; }
+.cc-compare-picker { display: grid; gap: 10px; }
+.cc-compare-pick { display: grid; margin: 0; padding: 0; list-style: none; border-radius: 14px; border: 1px solid var(--cc-border); background: var(--cc-surface); overflow: hidden; }
+.cc-compare-cand { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 8px 14px; border: 0; border-top: 1px solid rgba(42, 54, 68, 0.6); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.cc-compare-pick li:first-child .cc-compare-cand { border-top: 0; }
+.cc-compare-cand:hover { background: var(--cc-surface-2); }
+.cc-compare-cand:focus-visible { outline: 2px solid var(--cc-accent); outline-offset: -2px; }
+.cc-compare-cand[data-same] .cc-staff-name { color: var(--cc-accent-text); }
+.cc-compare-cand-who { display: flex; flex-direction: column; min-width: 0; }
+.cc-compare-cand-ovr { font-size: 1.1rem; font-weight: 700; }
+
+/* The roster's filters and its compare mode (pages/TeamPage.tsx), and the depth chart's warnings for
+   positions thin next season. */
+.cc-roster-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.cc-roster-tools .cc-rec-chip { flex: 1 1 auto; }
+.cc-roster-row[data-picked] { background: rgba(255, 193, 7, 0.14); box-shadow: inset 3px 0 0 var(--cc-accent); }
+.cc-roster-picking { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--cc-accent); background: rgba(255, 193, 7, 0.08); font-size: 0.9rem; }
+.cc-thin { display: grid; gap: 0; border-radius: 14px; border: 1px solid #f59f00; background: rgba(245, 159, 0, 0.07); overflow: hidden; }
+.cc-thin-head { padding: 10px 14px 4px; font-weight: 700; color: #ffc078; }
+.cc-thin-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 10px 14px; border-top: 1px solid rgba(245, 159, 0, 0.25); }
+.cc-thin-row:first-of-type { border-top: 0; }
+.cc-thin-what { font-weight: 600; }
+.cc-thin-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.cc-thin-links a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--cc-border); background: var(--cc-surface-2); color: inherit; font-weight: 600; text-decoration: none; }
+.cc-thin-links a:hover { border-color: var(--cc-accent); }
+@media (min-width: 48em) {
+  .cc-thin-row { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+}
+.cc-roster-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (min-width: 48em) {
+  .cc-roster-filters { grid-template-columns: repeat(3, minmax(0, 12rem)); }
+}
+
+/* --- The weekly flow: Home's to-do card, the scouting report, the summary after a game, undo --- */
+.cc-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.cc-todo-done { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 14px; border-radius: 12px; border: 1px solid var(--cc-border); background: var(--cc-surface); font-weight: 600; color: var(--cc-dim); }
+.cc-todo-check { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--cc-good); color: #fff; font-size: 0.8rem; font-weight: 800; }
+.cc-todo-count { display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 8px; border-radius: 13px; background: var(--cc-accent); color: var(--cc-ink); font-weight: 800; font-size: 0.85rem; }
+.cc-todo-list { margin: 0; padding: 0; list-style: none; border-radius: 14px; border: 1px solid var(--cc-border); background: var(--cc-surface); overflow: hidden; }
+.cc-todo-item { display: flex; align-items: center; gap: 8px; padding-right: 10px; min-width: 0; border-left: 4px solid var(--cc-border); }
+.cc-todo-item + .cc-todo-item { border-top: 1px solid rgba(42, 54, 68, 0.6); }
+.cc-todo-item[data-kind="depth"], .cc-todo-item[data-kind="injury"] { border-left-color: #e8590c; }
+.cc-todo-item[data-kind="deadline"] { border-left-color: #f03e3e; }
+.cc-todo-item[data-kind="plan"] { border-left-color: var(--cc-accent); }
+.cc-todo-item[data-kind="recruiting"] { border-left-color: #4dabf7; }
+.cc-todo-link { flex: 1; display: grid; gap: 2px; min-width: 0; min-height: 44px; padding: 10px 12px; color: inherit; text-decoration: none; }
+.cc-todo-link:hover .cc-todo-title { text-decoration: underline; }
+.cc-todo-tag { font-size: 0.7rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--cc-dim); }
+.cc-todo-title { font-weight: 700; overflow-wrap: anywhere; }
+.cc-todo-detail { font-size: 0.85rem; color: var(--cc-dim); overflow-wrap: anywhere; }
+.cc-todo-action { flex-shrink: 0; min-height: 44px; }
+
+.cc-scout { display: grid; gap: 8px; min-width: 0; }
+.cc-scout-tips { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.cc-scout-tips > li { display: grid; gap: 2px; padding: 8px 12px; border-radius: 10px; background: var(--cc-surface-2); border-left: 3px solid var(--cc-accent); font-size: 0.9rem; line-height: 1.35; overflow-wrap: anywhere; }
+.cc-scout-coach { font-size: 0.7rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--cc-accent-text); }
+.cc-scout-more { display: grid; gap: 8px; min-width: 0; }
+.cc-scout-more > summary { display: flex; align-items: center; min-height: 44px; font-size: 0.875rem; font-weight: 700; color: var(--cc-accent-text); cursor: pointer; overflow-wrap: anywhere; }
+.cc-scout-body { display: grid; gap: 12px; min-width: 0; }
+.cc-scout-body section { display: grid; gap: 4px; min-width: 0; }
+.cc-scout-team { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.cc-scout-head { margin: 0; font-family: var(--cc-heading); font-size: 1rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--cc-dim); }
+.cc-scout-lines, .cc-scout-numbers { margin: 0; display: grid; gap: 4px; }
+.cc-scout-lines > div { display: grid; grid-template-columns: minmax(0, 9rem) minmax(0, 1fr); gap: 8px; font-size: 0.875rem; }
+.cc-scout-lines dt { color: var(--cc-dim); }
+.cc-scout-lines dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.cc-scout-numbers { grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); }
+.cc-scout-numbers > div { padding: 6px 10px; border-radius: 8px; background: var(--cc-surface-2); }
+.cc-scout-numbers dt { font-size: 0.75rem; color: var(--cc-dim); }
+.cc-scout-numbers dd { margin: 0; font-weight: 800; font-size: 1.1rem; }
+.cc-scout-per { font-size: 0.75rem; font-weight: 400; color: var(--cc-dim); }
+.cc-scout-recent, .cc-scout-players { margin: 0; padding: 0; list-style: none; display: grid; }
+.cc-scout-result { display: flex; align-items: center; gap: 6px; min-height: 44px; color: inherit; text-decoration: none; font-size: 0.9rem; overflow-wrap: anywhere; }
+.cc-scout-wl { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; font-weight: 800; font-size: 0.75rem; background: var(--cc-surface-2); }
+.cc-scout-result[data-result="W"] .cc-scout-wl { background: var(--cc-good); color: #fff; }
+.cc-scout-result[data-result="L"] .cc-scout-wl { background: #c92a2a; color: #fff; }
+.cc-scout-players > li { display: flex; align-items: center; gap: 8px; min-height: 44px; min-width: 0; font-size: 0.9rem; }
+.cc-scout-players > li + li { border-top: 1px solid rgba(42, 54, 68, 0.6); }
+.cc-scout-pos { width: 2.6rem; flex-shrink: 0; font-weight: 700; color: var(--cc-dim); font-size: 0.8rem; }
+.cc-scout-name { flex: 1; min-width: 0; min-height: 44px; display: flex; align-items: center; color: inherit; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cc-scout-class { font-size: 0.75rem; color: var(--cc-dim); }
+.cc-scout-hurt { font-size: 0.7rem; font-weight: 800; color: #ff8787; }
+.cc-scout-ovr { min-width: 2rem; text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+.cc-summary-game { display: grid; gap: 8px; min-width: 0; }
+.cc-postgame { display: grid; gap: 10px; min-width: 0; padding: 12px; border-radius: 12px; border: 1px solid var(--cc-border); background: var(--cc-surface); }
+.cc-postgame-head { font-family: var(--cc-heading); font-size: 1.3rem; font-weight: 800; letter-spacing: 0.02em; }
+.cc-postgame-head[data-result="W"] { color: #69db7c; }
+.cc-postgame-head[data-result="L"] { color: #ff8787; }
+.cc-postgame-label { font-size: 0.7rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--cc-dim); }
+.cc-postgame-pog { display: grid; gap: 2px; min-width: 0; }
+.cc-postgame-pog-name { font-weight: 700; font-size: 1.05rem; overflow-wrap: anywhere; }
+.cc-postgame-pog-name a, .cc-postgame-injuries a { color: inherit; }
+.cc-postgame-line { font-size: 0.875rem; color: var(--cc-dim); }
+.cc-postgame-dim { color: var(--cc-dim); font-weight: 400; font-size: 0.875rem; }
+.cc-postgame-stats { width: 100%; border-collapse: collapse; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+.cc-postgame-stats th, .cc-postgame-stats td { padding: 4px 6px; text-align: right; }
+.cc-postgame-stats th[scope="row"] { text-align: left; font-weight: 400; color: var(--cc-dim); }
+.cc-postgame-stats thead th { font-size: 0.75rem; color: var(--cc-dim); }
+.cc-postgame-stats td:nth-child(2) { font-weight: 800; }
+.cc-postgame-rank { margin: 0; font-weight: 600; font-size: 0.9rem; }
+.cc-postgame-rank[data-tone="good"] { color: #69db7c; }
+.cc-postgame-rank[data-tone="bad"] { color: #ff8787; }
+.cc-postgame-injuries { margin: 4px 0 0; padding-left: 1.1rem; display: grid; gap: 4px; font-size: 0.875rem; }
+.cc-undo-link { align-self: center; min-height: 44px; }
+
+/* The wider world: the AD's goals, rivalry trophies, quick results' followed conferences. */
+.cc-goals { display: grid; gap: 10px; }
+.cc-goal-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.cc-goal {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid var(--cc-border);
+  border-radius: 10px;
+  background: var(--cc-surface-2);
+}
+.cc-goal-text { display: grid; gap: 2px; min-width: 0; }
+.cc-goal-name { font-weight: 600; }
+.cc-goal-progress { color: var(--cc-dim); font-size: 0.85rem; overflow-wrap: anywhere; }
+.cc-goal-explain p { margin: 0 0 6px; }
+.cc-trophy-list, .cc-trophy-won { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.cc-trophy { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.cc-trophy[data-held] .cc-trophy-name { color: var(--cc-accent-text); }
+.cc-trophy-text { display: grid; gap: 2px; min-width: 0; }
+.cc-trophy-name { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; }
+.cc-trophy-sub { margin: 12px 0 6px; font-size: 0.95rem; }
+.cc-trophy-won li { display: flex; gap: 10px; align-items: baseline; }
+.cc-trophy-won-names { display: grid; gap: 4px; min-width: 0; }
+.cc-trophy-won-names a { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; flex-wrap: wrap; }
+.cc-sched-trophy { display: inline-flex; align-items: center; gap: 4px; color: var(--cc-accent-text); font-size: 0.8rem; }
+.cc-game-trophy { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--cc-accent-text); font-size: 0.9rem; }
+.cc-follow { display: grid; gap: 8px; }
+.cc-follow-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.cc-follow-chip {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--cc-border);
+  border-radius: 22px;
+  background: var(--cc-surface-2);
+  color: inherit;
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.cc-follow-chip[data-on] { background: var(--cc-accent); border-color: var(--cc-accent); color: var(--cc-ink); font-weight: 600; }
+.cc-fold > .cc-trophy-list { padding: 4px 14px 12px; }

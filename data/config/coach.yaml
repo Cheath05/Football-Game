@@ -49,3 +49,38 @@ offers:                       # open until the day before the early signing peri
   step_up: 5                  # an employed coach only hears from programs this much bigger
   chance: 0.7                 # each fitting opening offers this often
   decommit_chance: 0.5        # each recruit committed to his old school decommits this often
+
+# The athletic director's goals for each season (career/goals.py), set from the program as the
+# season begins: its prestige, the AD's expected wins (money.yaml), its conference and its rivals.
+# Rules are taken in order; a kind is used once (the first rule of it that fits the program's
+# prestige), up to `most` goals.
+goals:
+  most: 4
+  wins_lowest: 3              # "Win N games": the expected wins (+ offset), rounded, within these
+  wins_highest: 11
+  bowl_wins: 6
+  rules:
+    - {kind: wins}
+    - {kind: playoff, min_prestige: 82}
+    - {kind: bowl, min_prestige: 30, max_prestige: 81}
+    - {kind: conference_title, min_prestige: 90}
+    - {kind: conference_top, min_prestige: 72, max_prestige: 89, top: 3}
+    - {kind: conference_top, min_prestige: 50, max_prestige: 71, top: 5}
+    - {kind: conference_top, max_prestige: 49, share: 0.5}
+    - {kind: rival, within: 12}           # beat a rival on the schedule no more than 12 below
+    - {kind: recruiting, min_prestige: 80, top: 15}
+    - {kind: recruiting, min_prestige: 55, max_prestige: 79, top: 30}
+    - {kind: recruiting, max_prestige: 54, top: 60}
+  # Meeting them cools the hot seat and lifts reputation; missing them heats it. Bounded, so they
+  # sharpen the expected-wins verdict rather than replace it (AI coaches aren't judged by them).
+  effects:
+    heat_per_missed: 4
+    heat_per_met: 3
+    in_play_share: 0.5        # during the season, a goal behind (or on track) counts half
+    heat_cap: 10
+    last_missed: 3            # last season's goals at this school still count a little
+    last_met: 2
+    last_cap: 6
+    reputation_per_met: 1.0
+    reputation_per_missed: 1.0
+

@@ -5,6 +5,7 @@ import { useEffect } from 'react'
 import { errorText } from '../api/client'
 import { useAskToStay, usePlaybooks, usePlayer, useTeam } from '../api/hooks'
 import type { AttributeGroup, PlayerDetail } from '../api/types'
+import CompareLink from '../components/CompareLink'
 import PageBack from '../components/PageBack'
 import { DraftTag, OverallChange } from '../components/PlayerBits'
 import PlayerSeasons from '../components/PlayerSeasons'
@@ -19,6 +20,7 @@ import { groupsFor, isKeyGroup } from '../lib/positions'
 import { traitWord } from '../lib/potential'
 import { playerList, recallPlayerList, type PlayerList } from '../lib/playerList'
 import { alpha } from '../lib/teamColors'
+import { playerRef } from '../lib/compare'
 import { NotFoundPage } from './NotFoundPage'
 
 // A player: who he is, how long he can play, his overall and every rating, the groups that matter
@@ -48,6 +50,9 @@ export default function PlayerPage() {
       <PageBack parent={parent} />
       <PlayerNav player={p} />
       <Header player={p} />
+      <div>
+        <CompareLink person={playerRef(p.id)} name={`${p.first_name} ${p.last_name}`} />
+      </div>
       <CareerState player={p} />
       <PlayerSeasons position={p.position} seasons={p.seasons ?? []} career={p.career_stats ?? null} inCareer={p.morale !== null && p.morale !== undefined} />
       <Ratings player={p} />

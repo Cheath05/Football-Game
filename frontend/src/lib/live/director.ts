@@ -20,6 +20,11 @@ import { type ClockBase, gameAfter, parseClock, playAfter } from './clock'
 import { burstAway, flight, impacts, poses, slowFactor, type AnimEvent, type Impact } from './fx'
 import { breakPlan, Huddles, moveToward } from './huddle'
 import { getPrefs } from './settings'
+import { broadcastOn, BroadcastRig, landedBy, shotFor } from './broadcast'
+import { crowdBed, playCues, replayCues, type Cue } from './cues'
+import { haptic } from './haptics'
+import { animLength, clampTime, keepReplay, stepReplay, type Replay } from './replay'
+import { sound } from './sound'
 
 // The live game's director (docs/LIVE.md, "Viewer"): it takes the server's messages, queues the
 // snaps, and shows them at the viewer's pace, drawing every frame straight to the canvas. React
@@ -68,6 +73,18 @@ export interface LiveView {
   finishing: boolean
   plan: Partial<Record<PlanKey, number>> | null // the user's game plan as it stands (his own games)
   clocks: Clocks // what the scorebug's clocks read now
+  replay: ReplayView | null // an instant replay on screen (the game waits where it was)
+  replays: number[] // the snaps (play.n) that can be replayed, oldest first
+}
+
+/** The replay on screen: which snap, where the play head is, how fast, and whether it's running. */
+export interface ReplayView {
+  n: number
+  text: string
+  t: number
+  length: number
+  rate: number
+  playing: boolean
 }
 
 /** The clocks as the picture has them: the game clock (seconds; null in overtime) and the play
@@ -103,12 +120,6 @@ interface Effect {
   x: number
   y: number
   size: number // 0.6-1.3: how hard, from the players' speeds
-}
-
-declare global {
-  interface Window {
-    webkit?: { messageHandlers?: Record<string, { postMessage: (message: unknown) => void } | undefined> }
-  }
 }
 
 function reducedMotion(): boolean {
@@ -159,6 +170,18 @@ export class LiveDirector {
   private hits: { t: number; who: number; force: number }[] = []
   private hitsFired = 0
   private puffs: { at: number; x: number; y: number; size: number }[] = []
+  // Sound (cues.ts): the snap's cues, played as the picture reaches them.
+  private cues: Cue[] = []
+  private cuesFired = 0
+  // The broadcast camera (broadcast.ts), and a cut instead of easing on the next frame.
+  private rig = new BroadcastRig()
+  private cut = false
+  private wallDt = 0
+  private lastOffense: Side | null = null // the frame flips with the ball: the camera cuts
+  // Instant replay (replay.ts): the last snaps shown, and the one being replayed. The game waits.
+  private kept: Replay[] = []
+  private replaying: { item: Replay; t: number; rate: number; playing: boolean; moments: { event: AnimEvent; impact: Impact }[]; fired: number; cues: Cue[]; cuesFired: number; published: number } | null = null
+  private replayBodies = new Bodies()
   private readonly send: (message: LiveClientMessage) => void
 
   constructor(send: (message: LiveClientMessage) => void) {
@@ -186,6 +209,8 @@ export class LiveDirector {
       finishing: false,
       plan: null,
       clocks: { game: null, play: null, frozen: false, realtime: false },
+      replay: null,
+      replays: [],
     }
   }
 
@@ -361,12 +386,114 @@ export class LiveDirector {
 
   /** Play the rest at once: the picture stops, and the final report shows when it comes. */
   finish() {
+    if (this.replaying) this.endReplay()
     this.send({ type: 'finish' })
     this.queue = []
     this.current = null
     this.awaiting = false
     this.pendingDecision = null
     this.publish({ finishing: true, decision: null, card: null })
+  }
+
+  // --- Instant replay (docs/LIVE.md, "Replay") ------------------------------------------------
+  // Presentation only: nothing goes to the server, the game (its clocks, the next snap, a call
+  // owed) waits exactly where it was, and "Back to live" carries on from there.
+
+  /** Replay a kept snap (``n``: its play number; by default the last one shown). */
+  startReplay(n?: number) {
+    const item = n === undefined ? this.kept[this.kept.length - 1] : this.kept.find((r) => r.play.n === n)
+    if (!item) return
+    const moments = impacts(item.anim)
+    const before = { home: item.play.home, away: item.play.away } // only the hits and the whistle are used
+    const cues = replayCues(playCues(item.play, item.anim, before, 'home', false))
+    this.replaying = { item, t: 0, rate: this.replaying?.rate ?? 1, playing: true, moments, fired: 0, cues, cuesFired: 0, published: -1 }
+    this.replayBodies = new Bodies()
+    this.replayBodies.snap(item.anim, item.short)
+    this.settleReplay()
+    this.effects = []
+    this.puffs = []
+    this.cut = true
+    this.publishReplay(true)
+  }
+
+  /** Back to the game, where it was. */
+  endReplay() {
+    if (!this.replaying) return
+    this.replaying = null
+    this.effects = []
+    this.puffs = []
+    this.cut = true
+    this.last = performance.now()
+    this.publish({ replay: null })
+  }
+
+  /** Play or pause the replay (played from the start again once it has reached the end). */
+  setReplayPlaying(playing: boolean) {
+    const r = this.replaying
+    if (!r) return
+    if (playing && r.t >= animLength(r.item.anim) - 1e-3) this.seekReplay(0)
+    r.playing = playing
+    this.publishReplay(true)
+  }
+
+  setReplayRate(rate: number) {
+    if (!this.replaying) return
+    this.replaying.rate = rate
+    this.publishReplay(true)
+  }
+
+  /** The scrub bar: jump to snap time ``t`` (the replay pauses there). */
+  seekReplay(t: number) {
+    const r = this.replaying
+    if (!r) return
+    r.t = clampTime(t, animLength(r.item.anim))
+    r.playing = false
+    // the moments and sounds before here have been and gone
+    r.fired = r.moments.filter((m) => m.event.t <= r.t).length
+    r.cuesFired = r.cues.filter((c) => c.t <= r.t).length
+    this.effects = []
+    this.puffs = []
+    this.settleReplay()
+    this.publishReplay(true)
+  }
+
+  /** Turn the replay's figures the way they're going at its play head (as if it had run there). */
+  private settleReplay() {
+    const r = this.replaying
+    if (!r) return
+    for (let k = 6; k >= 0; k--) {
+      const at = Math.max(0, r.t - k * 0.05)
+      this.replayBodies.update(interpolate(r.item.anim, at).positions, at, 0.05, null, reducedMotion())
+    }
+  }
+
+  private publishReplay(force: boolean) {
+    const r = this.replaying
+    if (!r) return
+    // the scrub bar moves about ten times a second (React isn't asked every frame)
+    if (!force && Math.abs(r.t - r.published) < 0.1) return
+    r.published = r.t
+    this.publish({ replay: { n: r.item.play.n, text: r.item.play.text, t: r.t, length: animLength(r.item.anim), rate: r.rate, playing: r.playing } })
+  }
+
+  /** The replay moves on ``dt`` wall seconds: its big moments go off (no taps), the hits thud. */
+  private advanceReplay(dt: number) {
+    const r = this.replaying!
+    if (!r.playing) return
+    const still = reducedMotion()
+    const length = animLength(r.item.anim)
+    const step = stepReplay(r.t, dt, r.rate, still ? 1 : slowFactor(r.moments, r.t), length)
+    r.t = step.t
+    const anim = r.item.anim
+    while (r.fired < r.moments.length && r.moments[r.fired].event.t <= r.t) {
+      const { event, impact } = r.moments[r.fired++]
+      const pose = interpolate(anim, event.t)
+      const who = event.who ?? -1
+      this.effects.push({ impact, at: this.clock, x: who >= 0 ? pose.positions[2 * who] : pose.ball[0], y: who >= 0 ? pose.positions[2 * who + 1] : pose.ball[1], size: hitSize(anim, event) })
+    }
+    while (r.cuesFired < r.cues.length && r.cues[r.cuesFired].t <= r.t) sound.play(r.cues[r.cuesFired++])
+    if (step.ended) r.playing = false
+    this.publishReplay(step.ended)
   }
 
   // --- The picture ----------------------------------------------------------------------------
@@ -388,6 +515,18 @@ export class LiveDirector {
   private tick = (now: number) => {
     const dt = Math.min(0.25, (now - this.last) / 1000) // a background tab doesn't jump ahead
     this.last = now
+    this.wallDt = dt
+    if (this.replaying) {
+      // the game waits: no snaps, no clocks; only the replay moves
+      const r = this.replaying
+      const before = r.t
+      this.clock += dt
+      this.advanceReplay(dt)
+      this.frameDt = r.t - before
+      this.draw()
+      this.frame = requestAnimationFrame(this.tick)
+      return
+    }
     this.frameDt = this.view.paused ? 0 : dt * this.view.speed
     if (!this.view.paused) {
       this.clock += dt
@@ -416,6 +555,7 @@ export class LiveDirector {
     this.current = null
     this.phaseTime = 0
     this.phaseLength = this.tempo === 'no_huddle' ? NO_HUDDLE : HUDDLE
+    if (shown) sound.bed(crowdBed(shown.down, shown.period, shown.seconds ?? parseClock(shown.clock), shown.home - shown.away))
     this.publish({ phase: 'huddle', card: null, decision: this.answered ? null : this.pendingDecision })
   }
 
@@ -564,6 +704,11 @@ export class LiveDirector {
           .map((e) => ({ t: e.t, who: e.on ?? e.who!, force: e.force ?? 0.7 }))
       : []
     this.hitsFired = 0
+    const item = this.current
+    const shown = this.view.shown
+    const fan: Side = this.view.userSide ?? 'home'
+    this.cues = item && anim ? playCues(item.play, anim, shown ? { home: shown.home, away: shown.away } : null, fan, this.view.userSide !== null) : []
+    this.cuesFired = 0
     this.enter('play', playLength(anim))
   }
 
@@ -603,7 +748,12 @@ export class LiveDirector {
       const x = who >= 0 ? pose.positions[2 * who] : pose.ball[0]
       const y = who >= 0 ? pose.positions[2 * who + 1] : pose.ball[1]
       this.effects.push({ impact, at: this.clock, x, y, size: hitSize(anim, event) })
-      if (impact.haptic) window.webkit?.messageHandlers?.haptic?.postMessage(impact.haptic)
+      haptic(impact.haptic)
+    }
+    while (this.cuesFired < this.cues.length && this.cues[this.cuesFired].t <= this.phaseTime) {
+      const cue = this.cues[this.cuesFired++]
+      sound.play(cue)
+      haptic(cue.haptic)
     }
   }
 
@@ -635,9 +785,7 @@ export class LiveDirector {
       this.camY = item.anim.pre[1] ?? item.play.yardline
       this.setFrom = null
       // a run stopped at the line, or a short-yardage run, piles bodies up around the ball
-      const p = item.play
-      const short = p.kind === 'run' && !p.tags.includes('td') && (Math.abs(p.yards) <= 2 || (p.distance !== null && p.distance <= 2 && p.yards <= p.distance + 1))
-      this.bodies.snap(item.anim, short)
+      this.bodies.snap(item.anim, shortYardage(item.play))
       // the huddle breaks and they run to the formation (too far, or less motion: they're in it)
       const still = reducedMotion()
       const huddle = this.huddles.now(still)
@@ -660,7 +808,11 @@ export class LiveDirector {
     const tone: ResultCard['tone'] = tags.includes('td') || tags.includes('safety') ? 'score' : tags.includes('turnover') ? 'turnover' : 'plain'
     this.phaseTime = 0
     this.phaseLength = tone === 'plain' ? RESULT : HOLD
+    if (item.anim) {
+      this.kept = keepReplay(this.kept, { play: item.play, anim: item.anim, short: shortYardage(item.play) })
+    }
     this.publish({
+      replays: this.kept.map((r) => r.play.n),
       phase: 'result',
       card: { text: item.play.text, tone },
       shown: item.state,
@@ -672,6 +824,7 @@ export class LiveDirector {
     const ended = this.endMessage!
     this.queue = []
     this.current = null
+    sound.bed(0)
     this.publish({ phase: 'ended', report: ended.report, gameId: ended.game_id, decision: null, card: null, finishing: false })
   }
 
@@ -692,8 +845,17 @@ export class LiveDirector {
     if (!ctx) return
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
 
-    const item = this.current
+    // an instant replay draws its own snap; the game waits underneath
+    const rp = this.replaying
+    const item: { play: Play; anim: Anim | null } | null = rp ? rp.item : this.current
+    const phase: Phase = rp ? 'play' : this.view.phase
+    const bodies = rp ? this.replayBodies : this.bodies
     const offenseSide: Side = item ? item.play.offense : (this.view.shown?.offense ?? 'home')
+    if (offenseSide !== this.lastOffense) {
+      // the picture's frame is the offense's: a change of possession turns the field round
+      if (this.lastOffense !== null) this.cut = true
+      this.lastOffense = offenseSide
+    }
     const offense = offenseSide === 'home' ? home : away
     const defense = offenseSide === 'home' ? away : home
     const shown = this.view.shown
@@ -707,12 +869,11 @@ export class LiveDirector {
     if (item?.anim) {
       los = item.play.yardline
       if (item.play.distance !== null && item.play.down !== null) firstDown = item.play.yardline + item.play.distance
-      const phase = this.view.phase
-      t = phase === 'set' ? 0 : phase === 'play' ? this.phaseTime : playLength(item.anim)
+      t = rp ? rp.t : phase === 'set' ? 0 : phase === 'play' ? this.phaseTime : playLength(item.anim)
       if (phase !== 'set' && t > 0.05) prev = interpolate(item.anim, t - 0.1, prevScratch)
       const pose = phase === 'set' ? setPose(item.anim) : interpolate(item.anim, t)
       positions = pose.positions
-      if (phase === 'set' && this.breakFrom) {
+      if (phase === 'set' && this.breakFrom && !rp) {
         moveToward(this.breakFrom, item.anim.pre, this.phaseTime, this.breakSpeed, this.breakOut)
         positions = this.breakOut
       }
@@ -724,7 +885,11 @@ export class LiveDirector {
       ball = [this.huddles.active ? this.huddles.ballX : 26.65, shown.yardline, 0]
       positions = this.huddles.now(reducedMotion())
     }
-    // The camera follows the ball, easing so it never jerks.
+    // The camera follows the ball, easing so it never jerks (a replay starting, or back to live, cuts).
+    if (ball && this.cut) {
+      this.camY = ball[1]
+      this.camX = ball[0]
+    }
     if (ball) this.camY += (ball[1] - this.camY) * 0.12
     if (ball) this.camX += (ball[0] - this.camX) * 0.12
     const still = reducedMotion()
@@ -737,7 +902,20 @@ export class LiveDirector {
       }
     }
     // a panel over the field (Field view): the ball stays in the part it leaves
-    const cam: Camera = camera(width, height, this.camY + (shake ? Math.sin(this.clock * 71) * shake : 0), this.inset, this.camX)
+    const shakeAlong = shake ? Math.sin(this.clock * 71) * shake : 0
+    let cam: Camera
+    if (broadcastOn(getPrefs().camera, width, height)) {
+      // the sideline broadcast (broadcast.ts): wider for passes and kicks, tighter on runs
+      const stage = !item?.anim ? 'between' : phase === 'set' ? 'set' : 'play'
+      const speed = ball && prev ? (ball[1] - prev.ball[1]) / 0.1 : 0
+      const shot = shotFor({ kind: item?.anim ? item.play.kind : null, stage, landed: landedBy(item?.anim ?? null, t) })
+      const target = { stage, shot, los: los ?? ball?.[1] ?? 50, ball: [ball?.[0] ?? FIELD_WIDTH / 2, ball?.[1] ?? 50] as [number, number], speed } as const
+      cam = this.rig.update(this.wallDt, width, height, target, this.inset, this.cut)
+      if (shakeAlong) cam = { ...cam, center: cam.center + shakeAlong }
+    } else {
+      cam = camera(width, height, this.camY + shakeAlong, this.inset, this.camX)
+    }
+    this.cut = false
     if (shake) ctx.translate(Math.cos(this.clock * 53) * shake * cam.scale * 0.6, 0)
     this.puffs = this.puffs.filter((p) => this.clock - p.at < PUFF)
     drawField(ctx, cam, {
@@ -752,14 +930,14 @@ export class LiveDirector {
     // a kickoff's tee, until the ball comes down
     const kick = item?.anim?.kick
     if (kick && (kick.kind === 'kickoff' || kick.kind === 'onside') && t < kick.land) drawTee(ctx, cam, kick.from[0], kick.from[1])
-    if (positions) {
-      const phase = this.view.phase
+    if (positions && !(rp && this.frameDt <= 0)) {
+      // (a replay held still keeps the facing it settled on)
       const snapT = item?.anim && (phase === 'play' || phase === 'result') ? t : null
-      this.bodies.update(positions, snapT, this.frameDt, phase === 'result' ? this.phaseTime : null, still, phase === 'set')
+      bodies.update(positions, snapT, this.frameDt, phase === 'result' ? this.phaseTime : null, still, phase === 'set')
     }
     if (positions && item?.anim) {
       const jerseys = item.anim.ids.map((id) => this.view.roster[String(id)]?.jersey ?? null)
-      const extras = { figures: this.bodies.figures, poses: poses(item.anim, t), burst: still ? 0 : burstAway(item.anim, t), prev: prev?.positions ?? null }
+      const extras = { figures: bodies.figures, poses: poses(item.anim, t), burst: still ? 0 : burstAway(item.anim, t), prev: prev?.positions ?? null }
       drawPlayers(ctx, cam, positions, { offense: [offense.color_primary, offense.color_secondary], defense: [defense.color_primary, defense.color_secondary], jerseys }, carrier, extras)
     } else if (positions) {
       drawPlayers(ctx, cam, positions, { offense: [offense.color_primary, offense.color_secondary], defense: [defense.color_primary, defense.color_secondary], jerseys: this.huddles.jerseys }, -1, { figures: this.bodies.figures })
@@ -785,6 +963,11 @@ export class LiveDirector {
 
 const round1 = (x: number) => Math.round(x * 10) / 10
 
+/** A run stopped at the line, or a short-yardage run: bodies pile up around the ball. */
+function shortYardage(p: Play): boolean {
+  return p.kind === 'run' && !p.tags.includes('td') && (Math.abs(p.yards) <= 2 || (p.distance !== null && p.distance <= 2 && p.yards <= p.distance + 1))
+}
+
 /** The browser checks' freeze-frames: `window.__cfbcoachStopAt = [{ name: 'sack', event: 'sack',
  * play?: 'punt', text?: 'return', after?: 0.2 }, ...]` pauses the picture that long after the first
  * such moment of a snap of that kind whose text has that in it. Each fires once, then is taken off
@@ -804,8 +987,7 @@ function clockRate(): number {
 
 /** How long a snap runs: its last frame's time. */
 function playLength(anim: Anim | null): number {
-  if (!anim || anim.frames.length === 0) return 0.5
-  return anim.frames[anim.frames.length - 1][0]
+  return animLength(anim)
 }
 
 interface Pose {

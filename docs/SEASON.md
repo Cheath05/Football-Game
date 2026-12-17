@@ -1379,3 +1379,53 @@ Settings: management.yaml's `saved_plans`, recruiting.yaml's `chances`, history.
 - **Alumni** (`/alumni`, from History and the Hall of Fame): favourites and greats as cards, then
   everyone, filtered (All, ★, Greats) and sorted (most recent, games, stats, honours, draft, name).
 - **Team page:** "Recent moves", 8 and then "Show all".
+
+## The weekly flow: the to-do card, scouting reports, game summaries, undo last sim
+
+Four helpers around the weekly loop; none changes how a game is played. The numbers are
+`data/config/weekly.yaml` (`defs/weekly.py`). No schema change: the to-do, the scouting report and
+the summary are worked out when asked; the one thing stored is game_meta `weekly_plan` (the game the
+user last set his game plan for), and the backups are files.
+
+### How it plays
+
+- **To-do** (`career/weekly.py`): a starting spot on the depth chart with no healthy player; an
+  injured player still listed as a starter; no game plan set for the coming opponent once the game is
+  `plan_days` away (setting the scheme, loading a saved plan or "Keep my plan" clears it until the
+  next game); recruiting (board empty, hours unplanned, scouting points left, official-visit places at
+  a home game coming up, the early signing period or Signing Day close with offers out to prospects
+  still deciding; none while the assistant runs the board). Most pressing first, `max_items` shown.
+- **Scouting report** (`career/scout_report.py`): the opponent's record, rank and latest results,
+  its best players by overall, its tendencies from its playbooks and plan (weighted the way its
+  coordinators call plays, at a neutral down and distance), its numbers this season once it has
+  played `min_games`, and up to `suggestions` tips from the user's OC and DC: `scouting.rules`, in
+  order, each a metric above or below a threshold.
+- **Game summary** (`career/postgame.py`): the player of the game (`postgame.score` over both box
+  scores), `key_stats_shown` key stats beside the opponent's, the AP move (`pending` until the week's
+  poll is out), and the injuries from the stored report with how long each is out.
+- **Undo last sim**: `POST /api/career/advance` first copies the working save to
+  `slot_N/presim/presim-NNNNNN.sqlite` (SQLite's backup API; `undo.keep` kept, numbered, never
+  timed). Undo closes the career, restores the newest backup, reopens it and autosaves. Refused while
+  a game is watched live. Loading a manual save or starting a new career forgets the backups (they
+  lead up to the autosave, not to it); loading the autosave keeps them. A failed backup never stops
+  the sim: the older ones are dropped instead.
+
+### API
+
+- `GET /api/todo` → `{items: [{key, kind, title, detail, link: {to, search}, action}], total}`;
+  `POST /api/todo/plan-checked` keeps the plan for the coming game and returns the list.
+- `GET /api/scouting?game_id=` (default: the user's next game; 422 for someone else's game) →
+  `{game, opponent, recent, players, offense, defense, stats, suggestions}`.
+- `GET /api/games/{id}/summary` (the user's played games; 409 unplayed, 422 others') →
+  `{game_id, result, score, opponent, player_of_game, key_stats, ranking, injuries}`.
+- `GET /api/undo` → `{available, reason, season, date, phase, week, record}`; `POST /api/undo`
+  (409 while live, 404 with nothing to undo).
+
+### Pages
+
+- **Home:** "This week" under Continue (or "All set for this week"); the scouting report's tips under
+  the coming game (and on the game-day card), the full report a tap away.
+- **Before kickoff** (watching live): the tips and the report in the pre-game sheet.
+- **After a game:** the summary under each of the user's games in Continue's summary, on the final
+  screen of a watched game and on the game's page; "Undo this sim" under Continue's summary.
+- **Settings:** Undo last sim, with where it goes back to; a dialog says what's lost first.

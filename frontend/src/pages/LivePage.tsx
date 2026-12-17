@@ -7,11 +7,13 @@ import { useCallback, useEffect, useState } from 'react'
 import { useCareer, usePlaybooks } from '../api/hooks'
 import type { LiveMode, Side } from '../api/types'
 import GameReportView from '../components/game/GameReportView'
+import GameSummaryCard from '../components/GameSummaryCard'
 import FieldCanvas from '../components/live/FieldCanvas'
 import FieldView from '../components/live/FieldView'
 import LiveTabs from '../components/live/LiveTabs'
 import PlayCallSheet from '../components/live/PlayCallSheet'
 import PregameSheet, { type PregameChoice } from '../components/live/PregameSheet'
+import ReplayBar, { ReplayButton } from '../components/live/ReplayBar'
 import Scorebug from '../components/live/Scorebug'
 import Segmented from '../components/Segmented'
 import Toggle from '../components/Toggle'
@@ -20,6 +22,7 @@ import type { ResultTab } from '../lib/exhibition'
 import { SPEEDS } from '../lib/live/director'
 import { callersOf, callsOf, setPrefs, useLivePrefs } from '../lib/live/settings'
 import { useLiveGame } from '../lib/live/useLiveGame'
+import { useLiveSound } from '../lib/live/sound'
 import { usePageHeader } from '../lib/pageHeader'
 
 const MODES: { value: LiveMode; label: string }[] = [
@@ -39,6 +42,7 @@ const pregameKey = (id: string) => `cfbcoach.live.pregame.${id}`
 export default function LivePage() {
   const { id } = useParams({ from: '/live/$id' })
   const { view, director } = useLiveGame(id)
+  useLiveSound()
   const navigate = useNavigate()
   const client = useQueryClient()
   const catalog = usePlaybooks()
@@ -101,17 +105,20 @@ export default function LivePage() {
           onSide={setSide}
           playbookName={playbookName}
           actions={
-            <div className="cc-game-buttons">
-              <Button
-                size="md"
-                onClick={() => {
-                  void client.invalidateQueries()
-                  void navigate({ to: career ? '/' : '/exhibition' })
-                }}
-              >
-                {career ? 'Continue' : 'Back to the exhibition'}
-              </Button>
-            </div>
+            <>
+              {view.gameId !== null && view.userSide && <GameSummaryCard gameId={view.gameId} />}
+              <div className="cc-game-buttons">
+                <Button
+                  size="md"
+                  onClick={() => {
+                    void client.invalidateQueries()
+                    void navigate({ to: career ? '/' : '/exhibition' })
+                  }}
+                >
+                  {career ? 'Continue' : 'Back to the exhibition'}
+                </Button>
+              </div>
+            </>
           }
         />
       </Stack>
@@ -120,7 +127,7 @@ export default function LivePage() {
 
   const user = view.userSide
   const offenseBook = user ? (user === 'home' ? home : away).offense : null
-  const pregameSheet = <PregameSheet opened={pregame} gameCalls={callsOf(view.callers)} onStart={kickOff} home={home} away={away} />
+  const pregameSheet = <PregameSheet opened={pregame} gameCalls={callsOf(view.callers)} onStart={kickOff} home={home} away={away} gameId={view.gameId} />
   if (field) {
     return (
       <>
@@ -149,11 +156,13 @@ export default function LivePage() {
           {view.error}
         </Alert>
       )}
-      <FieldCanvas director={director} card={view.card} label={`The field: ${shown.ball_on}`} />
+      <FieldCanvas director={director} card={view.replay ? null : view.card} label={`The field: ${shown.ball_on}`} />
+      {view.replay && <ReplayBar director={director} replay={view.replay} />}
       <div className="cc-live-controls">
         <Button size="md" variant={view.paused ? 'filled' : 'default'} onClick={() => director.setPaused(!view.paused)} aria-pressed={view.paused}>
           {view.paused ? 'Resume' : 'Pause'}
         </Button>
+        {view.replays.length > 0 && !view.replay && <ReplayButton director={director} />}
         <Segmented label="Speed" options={SPEEDS.map((s) => ({ value: String(s), label: `${s}×` }))} value={String(view.speed)} onChange={(s) => director.setSpeed(Number(s))} />
         <Segmented label="Mode" options={MODES} value={view.mode} onChange={(m) => director.setMode(m)} />
         {user && (
@@ -207,8 +216,17 @@ export default function LivePage() {
         manage={!!user && !!mine && (home.key === mine || away.key === mine)}
         plan={user ? view.plan : null}
         onPlan={(key, value) => director.setPlan(key, value)}
+        replays={view.replay ? [] : view.replays}
+        onReplay={(n) => director.startReplay(n)}
       />
-      <PlayCallSheet decision={pregame ? null : view.decision} liveId={id} offenseBook={offenseBook} onAnswer={(calls) => director.answer(calls)} clock={sheetClock} />
+      <PlayCallSheet
+        decision={pregame || view.replay ? null : view.decision}
+        liveId={id}
+        offenseBook={offenseBook}
+        onAnswer={(calls) => director.answer(calls)}
+        clock={sheetClock}
+        onReplay={view.replays.length > 0 ? () => director.startReplay() : undefined}
+      />
       {pregameSheet}
     </div>
   )

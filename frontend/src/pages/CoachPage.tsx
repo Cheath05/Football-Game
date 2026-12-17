@@ -1,6 +1,7 @@
 import { Skeleton, Title } from '@mantine/core'
 
 import { type CoachOut, type CoachSeason, useCoach } from '../api/coach'
+import AdGoals from '../components/AdGoals'
 import { HotSeatMeter } from '../components/CoachCard'
 import { Fired, Offers } from '../components/CoachSheets'
 import QueryProblem from '../components/QueryProblem'
@@ -33,6 +34,14 @@ export default function CoachPage() {
             Hot seat
           </h3>
           <HotSeatMeter heat={c.hot_seat} />
+        </section>
+      )}
+      {c.status === 'employed' && c.goals && (
+        <section className="cc-stat-section" aria-labelledby="coach-goals">
+          <h3 className="cc-stat-title" id="coach-goals">
+            {c.goals.season} goals from the athletic director
+          </h3>
+          <AdGoals goals={c.goals} explain />
         </section>
       )}
       {c.offers.length > 0 && (
@@ -132,6 +141,7 @@ function History({ coach: c }: { coach: CoachOut }) {
                 <th title="The athletic director's expected wins">Exp</th>
                 <th>AP</th>
                 <th>Postseason</th>
+                <th title="The athletic director's goals met">Goals</th>
                 <th title="Reputation after the season">Rep</th>
                 <th />
               </tr>
@@ -150,6 +160,9 @@ function History({ coach: c }: { coach: CoachOut }) {
                   <td>{row.expected_wins === null ? '-' : row.expected_wins.toFixed(1)}</td>
                   <td>{row.ap_rank ?? '-'}</td>
                   <td>{postseason(row)}</td>
+                  <td title={row.goals?.map((g) => `${g.met ? '✓' : '✗'} ${g.text}`).join('\n') || undefined}>
+                    {row.goals?.length ? `${row.goals.filter((g) => g.met).length}/${row.goals.length}` : '-'}
+                  </td>
                   <td>{Math.round(row.reputation)}</td>
                   <td title={row.note ?? undefined}>{outcome[row.outcome]}</td>
                 </tr>

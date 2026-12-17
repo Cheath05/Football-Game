@@ -2,7 +2,8 @@
 // stand-in server (e2e/mock-live.mjs): from the exhibition's Watch (coaching the home team) to
 // /live/$id; the scorebug and the field; watching at 8× in full mode; taking the offense's calls and
 // making one from the sheet's playbook, then seeing it in the log; switching to highlights; a timeout;
-// the connection dropped once and resumed; Finish, and the final report. On the phone, at each step:
+// the connection dropped once and resumed; an instant replay (scrubbed, slowed, the game waiting) in
+// the Detailed view and in landscape; Finish, and the final report. On the phone, at each step:
 // nothing wider than the 375 px screen and every tap target at least 44 px. Saves screenshots.
 // With --real, the server's own live session plays the game (no stand-in; the dropped connection
 // isn't forced, and the play called is the playbook's first pass). Skipped, saying so, while the
@@ -127,6 +128,26 @@ async function walk(size, context, phone, landscape) {
     await page.waitForFunction(() => !document.querySelector('[role="dialog"] .cc-call-foot'), null, { timeout: 5000 }).catch(() => undefined)
     return true
   }
+  /** Instant replay: the last play again (``open`` the Replay button), the game waiting meanwhile
+   * (no `next` goes out), scrubbed and slowed, then "Back to live". */
+  const replay = async (step, open) => {
+    await open()
+    const bar = page.getByRole('group', { name: 'Instant replay' })
+    await bar.waitFor({ timeout: 5000 })
+    const nexts = commands().filter((c) => c.type === 'next').length
+    await bar.getByRole('radio', { name: '¼×' }).click()
+    await page.waitForTimeout(600)
+    await shoot(`${step}-replay`)
+    await at(`${step} replay`)
+    await bar.getByRole('slider').focus()
+    await page.keyboard.press('End')
+    await page.keyboard.press('Home')
+    await bar.getByRole('button', { name: 'Play the replay' }).click()
+    await page.waitForTimeout(1200)
+    check(commands().filter((c) => c.type === 'next').length === nexts, `${where(step)}: the game went on during the replay`)
+    await bar.getByRole('button', { name: 'Back to live', exact: true }).click()
+    await bar.waitFor({ state: 'hidden', timeout: 3000 })
+  }
   /** Wait for ``n`` plays in the log, answering any sheet on the way (the AI's call). */
   const logged = async (n, why, timeout = 60_000) => {
     const deadline = Date.now() + timeout
@@ -228,8 +249,13 @@ async function walk(size, context, phone, landscape) {
     else check((await page.locator('.cc-fv-hint').count()) === 0, `${where('field view')}: the rotate hint shows over a call panel`)
     await fieldCall('fieldview')
     if (landscape) {
-      // Landscape: the field sideways, the call along the right; then finish from the menu.
+      // Landscape: the field sideways (the broadcast camera), the call along the right; a replay
+      // from the button beside the menu; then finish from the menu.
       await at('landscape')
+      await replay('landscape', async () => {
+        await clear()
+        await page.getByRole('button', { name: 'Replay the last play' }).click()
+      })
       await menu.click()
       await page.getByRole('button', { name: 'Finish game' }).click()
       await page.locator('.cc-scoreboard').waitFor({ timeout: 30_000 })
@@ -257,6 +283,7 @@ async function walk(size, context, phone, landscape) {
     return data[3] > 0
   })
   check(painted, `${where('viewer')}: the field isn't drawn`)
+  await replay('viewer', () => press(page.getByRole('button', { name: 'Replay the last play' })))
   // Switching views mid-game keeps everything: Field view and back, the log as it was.
   const before0 = await log.count()
   await press(page.getByRole('button', { name: 'Field view', exact: true }))

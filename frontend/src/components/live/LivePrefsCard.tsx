@@ -1,12 +1,15 @@
-import { Card, Stack, Text, Title } from '@mantine/core'
+import { Card, Slider, Stack, Text, Title } from '@mantine/core'
+import { useState } from 'react'
 
-import { type CallChoice, setPrefs, useLivePrefs } from '../../lib/live/settings'
+import { CAMERAS, type CallChoice, setPrefs, useLivePrefs } from '../../lib/live/settings'
+import { sound } from '../../lib/live/sound'
 import Segmented from '../Segmented'
 import Toggle from '../Toggle'
 
 /** Settings' "Watching games": the defaults the pre-game sheet starts from (kept on this device). */
 export default function LivePrefsCard() {
   const prefs = useLivePrefs()
+  const [volume, setVolume] = useState<number | null>(null) // while the thumb is held
   return (
     <Card withBorder padding="lg">
       <Stack gap="sm">
@@ -48,6 +51,41 @@ export default function LivePrefsCard() {
           value={prefs.view ?? 'auto'}
           onChange={(v) => setPrefs({ view: v === 'auto' ? null : (v as 'field' | 'detailed') })}
         />
+        <div className="cc-prefs-field">
+          <Text size="sm" fw={700}>
+            Camera
+          </Text>
+          <Segmented label="Camera" grow options={CAMERAS} value={prefs.camera} onChange={(camera) => setPrefs({ camera })} />
+          <Text size="xs" c="dimmed">
+            Broadcast shows the field sideways from the sideline, like on TV: wider for passes and kicks, tighter on runs. Auto uses it when your phone is on its side.
+          </Text>
+        </div>
+        <Toggle label="Sound" description="The crowd, the whistle and the hits. It follows your phone’s silent switch." checked={prefs.sound} onChange={(on) => setPrefs({ sound: on })} />
+        {prefs.sound && (
+          <div className="cc-prefs-field cc-prefs-volume">
+            <Text size="sm" fw={700} id="cc-volume-label">
+              Volume
+            </Text>
+            <Slider
+              value={volume ?? prefs.volume}
+              onChange={setVolume}
+              onChangeEnd={(v) => {
+                setVolume(null)
+                setPrefs({ volume: v })
+                sound.preview(true, v)
+              }}
+              min={0}
+              max={100}
+              step={5}
+              size="lg"
+              thumbSize={26}
+              label={null}
+              color="yellow"
+              thumbLabel="Volume"
+            />
+          </div>
+        )}
+        <Toggle label="Vibration" description="A tap on big hits, sacks and scores (in the app)." checked={prefs.vibration} onChange={(vibration) => setPrefs({ vibration })} />
       </Stack>
     </Card>
   )

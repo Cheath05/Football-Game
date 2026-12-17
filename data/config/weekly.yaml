@@ -1,0 +1,58 @@
+# The weekly flow (docs/SEASON.md, "The weekly flow"): Home's to-do card, the scouting report before
+# each of the user's games, the summary after it, and the backup taken before every sim (Undo last
+# sim). Nothing here changes how a game is played.
+
+todo:
+  plan_days: 7               # "set your game plan" shows once the user's next game is this close
+  recruiting_unused: 0.25    # nudge when at least this share of the week's recruiting hours is unplanned
+  scouting_unused: true      # and when scouting points are left (they don't carry over)
+  signing_days: 10           # an early-signing or signing-day deadline this close shows…
+  visit_days: 7              # …and a home game this close with official-visit places left
+  max_items: 8               # the card's longest list
+
+scouting:
+  top_players: 5             # the opponent's best players shown
+  recent_games: 3            # its latest results shown
+  formations: 3              # favourite formations, concepts and coverages shown
+  concepts: 3
+  coverages: 3
+  min_games: 2               # season stats count once a team has played this many games
+  suggestions: 3             # the coordinators' tips, at most…
+  per_coach: 2               # …and at most this many from one coordinator
+  # The tips, in priority order: the first that match are given. ``metric`` is one of the opponent's
+  # numbers (scout_report.py's METRICS); a rule fires when it is ``above`` (>=) or ``below`` (<=) the
+  # value. {value} in the text is the opponent's number. OC tips are about attacking their defense,
+  # DC tips about stopping their offense.
+  rules:
+    - {metric: blitz_share, above: 32, coach: OC, text: "They blitz a lot ({value}% of snaps): quick passes and screens beat the extra rusher."}
+    - {metric: sacks_per_game, above: 3.0, coach: OC, text: "They get home: {value} sacks a game. Keep a back in to protect and get the ball out quickly."}
+    - {metric: run_ypc_allowed, above: 5.0, coach: OC, text: "Their run defense gives up {value} yards a carry: lean on the run."}
+    - {metric: pass_ypa_allowed, above: 8.0, coach: OC, text: "They give up {value} yards a pass: take your deep shots."}
+    - {metric: two_high_share, above: 58, coach: OC, text: "Two safeties deep on most snaps ({value}%): the box is light, so run the ball."}
+    - {metric: two_high_share, below: 35, coach: OC, text: "Mostly one safety deep: attack the seams and throw outside the numbers."}
+    - {metric: man_share, above: 45, coach: OC, text: "Plenty of man coverage ({value}%): crossers and rub routes get receivers open."}
+    - {metric: blitz_share, below: 15, coach: OC, text: "They seldom blitz: your quarterback will have time to throw downfield."}
+    - {metric: pass_share, above: 60, coach: DC, text: "A passing team ({value}% passes): play two deep and get after the quarterback."}
+    - {metric: pass_share, below: 42, coach: DC, text: "They want to run ({value}% runs): load the box and play one safety deep."}
+    - {metric: screen_share, above: 12, coach: DC, text: "Screens are a big part of their offense: blitz less and rally to the ball."}
+    - {metric: deep_share, above: 20, coach: DC, text: "They take plenty of deep shots: keep a safety over the top."}
+    - {metric: tempo, above: 65, coach: DC, text: "They play fast: expect a lot of snaps and keep your calls simple."}
+    - {metric: giveaways_per_game, above: 2.0, coach: DC, text: "They've turned it over {value} times a game: be ready to take the ball away."}
+    - {metric: points_per_game, above: 35, coach: DC, text: "They score {value} points a game: keep everything in front of you."}
+  quiet: "No glaring tendencies to exploit: play your game."  # when no rule matches
+
+postgame:
+  key_stats: [total_yards, pass_yds, rush_yds, turnovers, third_down, possession]
+  key_stats_shown: 4
+  # Player of the game: points for each stat (from both teams' box scores; the best score wins).
+  score:
+    passing: {yds: 0.04, td: 4, int: -2}
+    rushing: {yds: 0.1, td: 6, fum_lost: -2}
+    receiving: {yds: 0.1, td: 6, rec: 0.3}
+    defense: {tkl: 0.8, tfl: 1.0, sacks: 3.0, int: 5.0, pd: 1.0, ff: 3.0, fr: 3.0, td: 6.0}
+    kicking: {pts: 0.6}
+    returns: {kr_yds: 0.04, pr_yds: 0.06, td: 6}
+  winner_bonus: 2.0          # the winning side's players get this much more
+
+undo:
+  keep: 1                    # pre-sim backups kept per slot (Undo last sim goes back one at a time)

@@ -1,0 +1,44 @@
+# Quick results (career/quick.py, the Settings option, off by default): a game between two FBS
+# teams from conferences the user doesn't follow is played on the score model (fast.yaml), and
+# each team's player lines are made up from its score, split across its players by role. These
+# numbers shape those lines; they are plausible per-team-game figures, not calibrated ones.
+
+# Offense: total yards from points, then the split between passing and rushing.
+yards_base: 230           # total yards at 0 points...
+yards_per_point: 6.5      # ...plus this per point scored
+yards_sd: 45
+pass_share: 0.56          # of the yards, through the air
+pass_share_sd: 0.08
+pass_td_share: 0.58       # of the offense's touchdowns
+yards_per_attempt: 7.3
+yards_per_attempt_sd: 0.8
+completion: 0.62
+completion_sd: 0.06
+int_per_attempt: 0.027
+sack_per_attempt: 0.065
+sack_yards: 7
+yards_per_carry: 4.6
+yards_per_carry_sd: 0.7
+fumbles_lost: 0.55        # a team-game's lost fumbles, on average
+fg_miss: 0.22             # each field goal made comes with a miss this often
+possessions: 12           # for punts: possessions that didn't score or turn it over
+punt_avg: 43
+in20_share: 0.35
+tackles_per_play: 1.12    # tackles (solo and assisted) per offensive play faced
+tfl_per_game: 5.5
+pd_share: 0.3             # of the passes not caught, broken up by a defender
+kick_return_share: 0.45   # of the other side's kickoffs returned (the rest touchbacks)
+kick_return_avg: 21
+punt_return_share: 0.45
+punt_return_avg: 8
+
+# How the lines are shared, by depth chart spot ("RB2" is the second running back). Spots a team
+# doesn't have are left out and the rest share their part.
+carries: {RB1: 0.55, RB2: 0.22, QB1: 0.14, RB3: 0.05, WR1: 0.02, FB1: 0.02}
+targets: {WR1: 0.24, WR2: 0.19, WR3: 0.13, TE1: 0.13, RB1: 0.09, WR4: 0.07, TE2: 0.05, RB2: 0.04, WR5: 0.03, FB1: 0.03}
+tackles: {LB1: 0.14, LB2: 0.12, S1: 0.11, S2: 0.09, LB3: 0.08, CB1: 0.07, CB2: 0.06, EDGE1: 0.05, EDGE2: 0.045, DT1: 0.04, DT2: 0.035, CB3: 0.035, LB4: 0.025, S3: 0.02, EDGE3: 0.015, DT3: 0.015}
+sacks: {EDGE1: 0.3, EDGE2: 0.22, DT1: 0.12, LB1: 0.1, DT2: 0.08, LB2: 0.08, EDGE3: 0.05, S1: 0.03, CB1: 0.02}
+tfl: {EDGE1: 0.2, EDGE2: 0.16, DT1: 0.14, LB1: 0.14, DT2: 0.1, LB2: 0.1, LB3: 0.06, S1: 0.05, EDGE3: 0.05}
+interceptions: {CB1: 0.25, CB2: 0.2, S1: 0.2, S2: 0.15, LB1: 0.08, CB3: 0.07, LB2: 0.05}
+breakups: {CB1: 0.3, CB2: 0.25, S1: 0.14, S2: 0.11, CB3: 0.1, LB1: 0.05, LB2: 0.05}
+returners: {kick: [WR3, RB2, CB2], punt: [WR2, CB1, WR3]}

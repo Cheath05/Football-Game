@@ -14,9 +14,11 @@ import GameDayCard from '../components/GameDayCard'
 import HonourRow from '../components/HonourRow'
 import NewsSections from '../components/NewsSections'
 import QueryProblem from '../components/QueryProblem'
+import ScoutingReport from '../components/ScoutingReport'
 import StandingsTable from '../components/StandingsTable'
 import TeamCell from '../components/TeamCell'
 import TeamCrest from '../components/TeamCrest'
+import TodoCard from '../components/TodoCard'
 import { useDevice } from '../lib/device'
 import { longDate } from '../lib/format'
 import { briefColors, matchup, rankPrefix, weekLabel } from '../lib/games'
@@ -54,6 +56,7 @@ export default function HomePage() {
       <div className="cc-home-continue">
         <ContinueButton hero detail={nextStep(d)} />
       </div>
+      <TodoCard />
       {(d.career.phase === 'postseason' || d.career.phase === 'offseason') && <PostseasonCard team={mine} />}
       <CoachCard />
       {d.career.phase !== 'offseason' && <PracticeCard />}
@@ -66,6 +69,7 @@ export default function HomePage() {
             </h3>
             {d.next_game ? <GameCard game={d.next_game} mine={mine} /> : <p className="cc-stat-empty">No more games this season.</p>}
             {d.next_game && (d.career.phase === 'regular' || d.career.phase === 'postseason') && (d.next_game.week === d.career.week ? <WatchOrSim gameId={d.next_game.game_id} /> : <SimToGameWeek />)}
+            {d.next_game && (d.career.phase === 'regular' || d.career.phase === 'postseason') && d.next_game.week === d.career.week && <ScoutingReport gameId={d.next_game.game_id} />}
           </section>
         )}
         <section className="cc-stat-section" aria-labelledby="home-last">
@@ -310,14 +314,20 @@ function HeismanWatch({ mine }: { mine: string }) {
         <h3 className="cc-stat-title" id="home-heisman">
           {w.final ? `${w.season} Heisman vote` : 'Heisman watch'}
         </h3>
-        <Link to="/awards" className="cc-text-link">
-          {w.final ? 'All awards ›' : 'Awards ›'}
-        </Link>
+        {w.final ? (
+          <Link to="/awards" className="cc-text-link">
+            All awards ›
+          </Link>
+        ) : (
+          <Link to="/leaders" search={{ view: 'heisman' }} className="cc-text-link">
+            Leaders ›
+          </Link>
+        )}
       </div>
       <ol className="cc-honours-list" aria-label={w.final ? 'Heisman vote' : 'Heisman watch'}>
         {w.players.slice(0, 5).map((p) => (
           <li key={p.rank}>
-            <HonourRow lead={p.rank} player={p.player} team={p.team} line={p.line} mine={p.team?.key === mine} />
+            <HonourRow lead={p.rank} player={p.player} team={p.team} line={p.reason ?? p.line} mine={p.team?.key === mine} />
           </li>
         ))}
       </ol>

@@ -147,6 +147,9 @@ def start_career(conn: Connection, *, mode: CareerMode, team: str, coach: str, s
               f"opens {calendar.camp_opens:%B} {calendar.camp_opens.day}, and game week "
               f"starts {kickoff:%B} {kickoff.day}.")
     write_career(conn, meta)
+    from cfbcoach.career.goals import announce
+
+    announce(conn, meta, teams, desk)  # the athletic director's goals for the season
     return meta
 
 

@@ -204,7 +204,8 @@ the career loop.
   tackler who makes a sack or big hit dives; the man who misses a tackle goes down and the carrier
   bursts away with speed lines. With `prefers-reduced-motion` there's no shake, slow motion or
   growing burst. In the iOS app a light tap plays through the `haptic` script-message handler
-  (`window.webkit.messageHandlers.haptic.postMessage('light' | 'medium' | 'heavy')`).
+  (`window.webkit.messageHandlers.haptic.postMessage('light' | 'medium' | 'heavy' | 'success' |
+  'warning')`; see "Sound and vibration").
 - **Pacing** (divided by the speed 1/2/4/8×):
   - huddle 2.0 s (0.6 s with no huddle);
   - set 1.0 s;
@@ -407,3 +408,63 @@ server.
     of its size), rising over the crossbar between the leaning uprights or past them.
 - **Browser checks:** `window.__cfbcoachStopAt` (a list of `{name, event, play?, text?, after?}`) pauses
   the picture just after a moment, for screenshots; unset, it does nothing.
+
+## Replay
+
+The last play again, at full speed or in slow motion, with a scrub bar (`lib/live/replay.ts`,
+`components/live/ReplayBar.tsx`). Presentation only: nothing goes to the server.
+
+- **What's kept:** the last 10 animated snaps the viewer has shown (their `play` and `anim`, as they
+  came), in the browser only.
+- **Where:** a Replay button (44 px) beside the Field view's menu button, or among the Detailed view's
+  controls; in the Detailed view's play log, "Replay" under each snap still kept; in the Field view's menu,
+  the last five; on the call sheet (Detailed view), next to its title.
+- **While it plays** the game waits exactly where it was: no `next`, the game and play clocks don't run
+  (a real-time call's play clock too), and messages that arrive are queued. A call the user owes steps
+  aside (the panel slides away) and comes back with **Back to live**.
+- **The bar:** what's being replayed, play/pause, the scrub bar through the snap (dragging pauses it),
+  1×, ½× or ¼×, and Back to live. The big moments pop and the hits thud again; at 1× the slow-motion beats
+  play as live. Scrubbing settles the players' facing at the new spot.
+- **The camera** cuts to the replay and cuts back to the game.
+
+## Sound and vibration
+
+Made in the browser with the Web Audio API, no audio files (`lib/live/sound.ts`; what plays when is
+`lib/live/cues.ts`, pure).
+
+- **The crowd** murmurs under the game, louder on 3rd and 4th down and late in a one-score game. It rises
+  with a long throw, a broken tackle, a field goal in the air, and **cheers or groans** at the moment of a
+  score, a pick or fumble, a blocked or missed kick, a sack, a big gain, a 3rd down made or stopped:
+  heard as the user's fan (the home crowd when he's just watching). Whose points went up decides a score.
+- **The whistle** blows at the end of each play (the `whistle` event), and **a thud** marks each hard hit
+  (a sack or big hit always; others by their `force`). A replay has the thuds and the whistle only.
+- **Taps** (`lib/live/haptics.ts`): the big moments' own (light, medium, heavy), and in the user's own
+  game a success tap for his side's score or takeaway and a warning tap for the other side's. In the iOS
+  app through the `haptic` script-message handler (impact or notification feedback); elsewhere
+  `navigator.vibrate` where there is one; else nothing.
+- **Nothing sounds before the first tap** on the page (the browser's autoplay rule): the first tap makes
+  the audio and wakes it. The page going into the background suspends it; leaving the viewer fades the crowd.
+- **iOS:** the app's audio session is `.ambient` (`GameViewController`), and the page asks for an ambient
+  `navigator.audioSession` where Safari has it, so the sound keeps to the silent switch and mixes with
+  the player's own music.
+- **Settings** ("Watching games", kept on this device): Sound on/off, Volume (a whistle plays at the new
+  volume), Vibration on/off.
+
+## Broadcast camera
+
+The field sideways, seen from the sideline like a TV game (`lib/live/broadcast.ts`, pure; the director
+draws with draw.ts's sideways view). The offense attacks right, as in landscape.
+
+- **Camera** setting (Settings, and the Field view's menu): **Auto** (the default: broadcast when the field
+  is sideways, a phone on its side or a wide screen; overhead in portrait), **Overhead** (the classic,
+  following the ball), **Broadcast** (also in portrait, the field across the screen).
+- **Framing:** before the snap the line of scrimmage sits left of centre, with more of the field ahead.
+  During the play it follows the ball once it leaves the middle of the view (15% either side), looking a
+  little ahead of it by its speed, so the snap doesn't jerk it and the field ahead stays in view. It eases
+  (1 − e^(−rate·dt), the same at any frame rate) and cuts for a replay.
+- **Shots:** before the snap a kick formation goes wide and everything else is normal (the call isn't
+  given away). During the play: passes wide until the ball's caught or falls, kicks wide until the ball
+  comes down, then normal for the run after it or the return; runs tight. The zoom eases too.
+  Tight/normal/wide show 26/34/46 yards across the screen's height, or 30/40/56 along its width,
+  whichever is closer.
+- **A panel** (the call, the replay bar) leaves the ball in the part of the field still showing.

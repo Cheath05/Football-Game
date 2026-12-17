@@ -1400,7 +1400,10 @@ export interface AwardsOut {
 export interface WatchOut {
   season: number
   final: boolean // the vote is in: its top ten
-  players: { rank: number; player: HonourPlayer | null; team: TeamBrief | null; line: string | null; games: number | null }[]
+  starts_after?: number // the watch shows once this many weeks are played
+  weeks_played?: number
+  // reason: his season, then his team's rank and record ("3,104 pass yds, 27 TD · #3 Oregon, 8-1")
+  players: { rank: number; player: HonourPlayer | null; team: TeamBrief | null; line: string | null; reason?: string | null; games: number | null }[]
 }
 
 export interface DraftPick {
@@ -1498,6 +1501,7 @@ export interface Potential {
   high: number
   trait: 'normal' | 'impact' | 'star' | 'elite' | null // his own players only
   own: boolean
+  tier?: string | null // roster_tools.yaml's potential tier ("elite"), in a career
 }
 
 export interface ConferenceChampion {
@@ -1740,3 +1744,81 @@ export interface Chance {
 }
 
 export type NewsSection = 'team' | 'conference' | 'recruiting' | 'national'
+
+// --- The roster's tools: comparing two people, thin positions next season (api/roster_tools.py) ---
+
+/** A person in the compare view: p<id> a player, r<id> a recruit (his ratings stay hidden). */
+export interface CompareSide {
+  ref: string
+  kind: 'player' | 'recruit'
+  id: number
+  name: string
+  position: string
+  position_label: string
+  where: string // "Your roster", "Transfer portal · from Texas", "Recruit · class of 2027"
+  team: TeamBrief | null // his school, or the one a recruit committed to
+  class_label: string // Fr…5th, or HS
+  seasons_left: number | null // a player's, counting this season
+  class_year: number | null // a recruit's class
+  height_in: number
+  weight_lb: number
+  overall: [number, number] // a player's twice, or a recruit's scouted range
+  knowledge: number | null // a recruit's scouting, 0-1
+  potential: (Potential & { tier: string }) | null
+  stars: number | null
+  national_rank: number | null
+  fit: number | null // 0-100 in the user's playbooks
+  attributes: Record<string, number> | null // null: a recruit's are hidden
+  stats: { season: number; games: number; current: boolean; stats: StatTotals } | null
+}
+
+/** GET /api/compare?a=p1&b=r2 */
+export interface CompareOut {
+  a: CompareSide
+  b: CompareSide | null
+  attributes: { key: string; abbr: string; label: string }[] // the key ratings, side by side
+}
+
+export interface CompareCandidate {
+  ref: string
+  kind: 'player' | 'recruit'
+  name: string
+  position: string
+  where: string
+  class_label: string
+  overall: [number, number]
+  stars: number | null
+}
+
+/** GET /api/compare/candidates */
+export interface CompareCandidatesOut {
+  rows: CompareCandidate[]
+}
+
+export interface ThinPosition {
+  position: string
+  label: string
+  starters: number // the depth chart's starting slots
+  backups: number
+  needed: number
+  returning: number // counted on
+  leaving: number // likely to leave (draft, portal)
+  transfers: number
+  commits: number
+  projected: number
+  short: number
+  no_starter: boolean // nobody coming is good enough to start
+}
+
+/** GET /api/roster/thin: positions short of starters and backups next season. */
+export interface ThinOut {
+  season: number
+  next_season: number
+  portal_open: boolean
+  positions: ThinPosition[]
+}
+
+/** GET /api/potential-tiers */
+export interface PotentialTiersOut {
+  tiers: { key: string; label: string; min: number }[]
+}

@@ -8,9 +8,10 @@ from sqlalchemy import Connection, func, select
 
 from cfbcoach.career.meta import read_career
 from cfbcoach.career.teams import Teams, load_teams_info
-from cfbcoach.history.awards import watch_list
+from cfbcoach.history.awards import ap_ranks, team_records, watch_list
 from cfbcoach.history.config import load_history
 from cfbcoach.history.hall import coach_case
+from cfbcoach.history.leaders import reason, weeks_played
 from cfbcoach.history.records import KIND_LABELS
 from cfbcoach.history.tables import (
     all_team,
@@ -119,25 +120,36 @@ def _all_teams(conn: Connection, teams: Teams, season: int, scope: str) -> list[
 
 
 def watch(conn: Connection) -> dict[str, Any]:
-    """The Heisman watch: the leaders on this season's stats, until the vote; then the vote."""
+    """The Heisman watch: the leaders on this season's stats, scored as the vote scores them
+    (awards.py's ``candidates``), once ``watch_after_weeks`` weeks are played; then the vote.
+    Each has a reason: his season, his team's ranking and record."""
     meta = read_career(conn)
     teams = load_teams_info(conn, meta.season)
+    after = load_history().awards.heisman.watch_after_weeks
     voted = conn.execute(select(award.c.id).where(award.c.season == meta.season,
                                                   award.c.award == "heisman").limit(1)).first()
     if voted is not None:
         out = awards(conn, meta.season, None)
-        return {"season": meta.season, "final": True,
+        return {"season": meta.season, "final": True, "starts_after": after,
+                "weeks_played": weeks_played(conn, meta.season),
                 "players": [{"rank": e["rank"], "player": e["player"], "team": e["team"],
-                             "line": e["line"], "games": None} for e in out["heisman"]]}
-    played = conn.execute(select(func.count()).select_from(game).where(
-        game.c.season == meta.season, game.c.status == "final")).scalar()
-    if not played:
-        return {"season": meta.season, "final": False, "players": []}
+                             "line": e["line"], "reason": e["line"], "games": None}
+                            for e in out["heisman"]]}
+    played = weeks_played(conn, meta.season)
+    if played < max(1, after):
+        return {"season": meta.season, "final": False, "starts_after": after,
+                "weeks_played": played, "players": []}
     leaders = watch_list(conn, meta, teams)
-    return {"season": meta.season, "final": False,
+    records = team_records(conn, meta.season)
+    ranks = ap_ranks(conn, meta.season)
+    return {"season": meta.season, "final": False, "starts_after": after,
+            "weeks_played": played,
             "players": [{"rank": i + 1,
                          "player": {"id": c.id, "name": c.name, "position": c.position},
-                         "team": _brief(teams, c.team_id), "line": c.line, "games": c.games}
+                         "team": _brief(teams, c.team_id), "line": c.line,
+                         "reason": reason(c.line, teams.by_id[c.team_id].school,
+                                          records.get(c.team_id), ranks.get(c.team_id)),
+                         "games": c.games}
                         for i, c in enumerate(leaders)]}
 
 

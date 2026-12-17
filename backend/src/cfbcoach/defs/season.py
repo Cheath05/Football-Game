@@ -190,6 +190,7 @@ class RivalryDef(DefModel):
     sites: dict[int, Label] = Field(default_factory=dict)  # per-season neutral sites
     first_season: int | None = None  # not played before this season
     skip: tuple[int, ...] = ()  # seasons it isn't played
+    trophy: Label | None = None  # the trophy the winner takes home ("Paul Bunyan Trophy")
 
     @model_validator(mode="after")
     def _check(self) -> Self:
@@ -206,8 +207,18 @@ class RivalryDef(DefModel):
         return self.sites.get(season, self.site)
 
 
+class TrophyGameDef(DefModel):
+    """A trophy game that isn't a protected rivalry: at stake whenever the two meet in the
+    regular season (the Little Brown Jug)."""
+
+    key: Slug
+    trophy: Label
+    teams: tuple[Slug, Slug]
+
+
 class RivalriesDef(DefModel):
     rivalries: tuple[RivalryDef, ...]
+    trophies: tuple[TrophyGameDef, ...] = ()
 
     @model_validator(mode="after")
     def _check(self) -> Self:
@@ -219,6 +230,13 @@ class RivalriesDef(DefModel):
         twice = sorted("-".join(sorted(p)) for p in set(pairs) if pairs.count(p) > 1)
         if twice:
             raise ValueError(f"rivalries listed twice: {twice}")
+        trophy_pairs = [frozenset(r.teams) for r in self.rivalries if r.trophy is not None]
+        trophy_pairs += [frozenset(t.teams) for t in self.trophies]
+        if len(set(trophy_pairs)) != len(trophy_pairs):
+            raise ValueError("a pair of teams plays for two trophies")
+        trophy_keys = {r.key for r in self.rivalries} & {t.key for t in self.trophies}
+        if trophy_keys:
+            raise ValueError(f"trophy keys repeat rivalry keys: {sorted(trophy_keys)}")
         return self
 
 
@@ -422,6 +440,7 @@ class SeasonConfig(DefModel):
     scheduling: SchedulingDef
     rankings: RankingsDef
     rivalries: tuple[RivalryDef, ...]
+    trophies: tuple[TrophyGameDef, ...] = ()  # trophy games that aren't protected rivalries
 
 
 def load_season_config() -> SeasonConfig:
@@ -433,11 +452,13 @@ def load_season_config() -> SeasonConfig:
 @cache
 def _season(root: Path) -> SeasonConfig:
     folder = root / "season"
+    both = load_yaml(root / "world" / "rivalries.yaml", RivalriesDef)
     config = SeasonConfig(
         calendar=load_yaml(folder / "calendar.yaml", CalendarDef),
         scheduling=load_yaml(folder / "scheduling.yaml", SchedulingDef),
         rankings=load_yaml(folder / "rankings.yaml", RankingsDef),
-        rivalries=load_yaml(root / "world" / "rivalries.yaml", RivalriesDef).rivalries,
+        rivalries=both.rivalries,
+        trophies=both.trophies,
     )
     problems = check_against_world(config, load_world())
     if problems:
@@ -474,6 +495,10 @@ def check_against_world(config: SeasonConfig, world: WorldDefs) -> list[str]:
     for owner, partner in sched.partners.items():
         if partner.conference not in members:
             problems.append(f"{owner}'s partner conference {partner.conference!r} is unknown")
+    for trophy in config.trophies:
+        unknown = [t for t in trophy.teams if t not in conference_of]
+        if unknown:
+            problems.append(f"trophy {trophy.key}: unknown teams {unknown}")
     for rivalry in config.rivalries:
         unknown = [t for t in rivalry.teams if t not in conference_of]
         if unknown:

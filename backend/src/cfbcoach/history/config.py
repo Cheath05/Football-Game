@@ -30,6 +30,8 @@ class HeismanDef(DefModel):
     team_weight: float = Field(ge=0)
     position: dict[str, float]
     tier: dict[str, float] = {}  # by the team's conference tier
+    # The Heisman watch shows once this many weeks of the season have been played.
+    watch_after_weeks: int = Field(default=2, ge=0)
 
 
 class CoachDef(DefModel):
@@ -147,6 +149,20 @@ class AlumniDef(DefModel):
     great_draft_round: int = Field(ge=0)  # drafted in this round or earlier (0: never counts)
 
 
+class LeaderStatDef(DefModel):
+    key: str  # a flat stat (history/stats.py's FLAT), or "pass_rating"
+    label: str
+    group: str  # the heading it is listed under: Passing, Rushing, Receiving, Defense
+
+
+class LeadersDef(DefModel):
+    """The national leaders (history/leaders.py)."""
+
+    shown: int = Field(ge=1)  # per stat
+    rating_attempts: float = Field(ge=0)  # passer rating: attempts per team game, at least
+    stats: tuple[LeaderStatDef, ...] = Field(min_length=1)
+
+
 class HistoryDef(DefModel):
     awards: AwardsDef
     all_teams: AllTeamsDef
@@ -154,6 +170,7 @@ class HistoryDef(DefModel):
     records: RecordsDef
     hall_of_fame: HallDef
     alumni: AlumniDef
+    leaders: LeadersDef
 
 
 def load_history() -> HistoryDef:

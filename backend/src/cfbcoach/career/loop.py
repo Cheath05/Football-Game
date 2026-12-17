@@ -30,6 +30,7 @@ from typing import Any, Literal
 
 from sqlalchemy import Connection, and_, func, select
 
+from cfbcoach.career import quick
 from cfbcoach.career.coach import (
     employed,
     evaluate,
@@ -415,7 +416,14 @@ def play_day(conn: Connection, meta: CareerMeta, day: date, sim: Simulator, team
         plan = {k: v for k, v in json.loads(r.plan or "{}").items() if v is not None}
         if plan:
             plans[key] = plan
-    engine_keys = sorted({teams.by_id[tid].key for r in rows if _engine_game(r, teams)
+    # Quick results (a setting, off by default): games between conferences the user doesn't
+    # follow go on the score model, with made-up lines (career/quick.py).
+    follow = quick.followed(meta, teams)
+    fast = {int(r.id) for r in rows if quick.is_quick(meta, teams, r, follow)}
+    squads = quick.rosters(conn, (tid for r in rows if r.id in fast
+                                  for tid in (r.home_id, r.away_id)), out) if fast else {}
+    engine_keys = sorted({teams.by_id[tid].key for r in rows
+                          if _engine_game(r, teams) and r.id not in fast
                           for tid in (r.home_id, r.away_id)})
     calls = coordinators(conn, engine_keys)
     if meta.team in calls:
@@ -437,7 +445,9 @@ def play_day(conn: Connection, meta: CareerMeta, day: date, sim: Simulator, team
     for r in rows:
         home, away = teams.by_id[r.home_id], teams.by_id[r.away_id]
         mine = meta.team in (home.key, away.key)
-        if _engine_game(r, teams):
+        if r.id in fast:
+            played = quick.play_quick(sim, meta, r, home, away, squads)
+        elif _engine_game(r, teams):
             played = sim.play(loaded[home.key], loaded[away.key], key=r.key, seed=meta.seed,
                               season=meta.season, neutral=bool(r.neutral), keep_report=mine)
         else:

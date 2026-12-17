@@ -30,6 +30,25 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.10"
+  date: "2026-12-17"
+  title: "A weekly to-do list, scouting reports, instant replay, game sound and more"
+  changes:
+    - "New This week card on Home: injured or empty starting spots, no game plan yet for your next opponent, unused recruiting hours and scouting points, visit places and signing deadlines. Tap one to go fix it."
+    - "Scouting reports before every game: the opponent's record, recent results, best players and tendencies, with tips from your coordinators (on Home, the game-day card and before kickoff)."
+    - "After each of your games: the player of the game, the key stats, how your ranking moved and who got hurt and for how long."
+    - "Undo last sim: the game keeps a copy before every Continue, so a bad sim can be undone from the summary or Settings."
+    - "Compare any two players side by side, recruits against your own players too: Compare on a player, prospect or portal entrant, or Compare two on the roster."
+    - "Roster filters: position, class, potential tier and Leaving after this season, plus a sort by class. They stay set when you go Back."
+    - "The depth chart warns about positions that will be thin next season, with links to recruit there (and to the portal while it's open)."
+    - "Instant replay: see any of the last 10 plays again at full, half or quarter speed, scrub through it, then go back to live exactly where the game was."
+    - "Game sound and vibration: a crowd that roars on big plays, the whistle, hits you can hear, cheers and groans, and taps on big hits and your scores. On iPhone the sound follows the silent switch. Change them in Settings."
+    - "Broadcast camera: turn your phone sideways for a TV-style sideline view that follows the ball, wider on passes and kicks and tighter on runs."
+    - "New Leaders page (History > Leaders): the FBS's leaders in passing, rushing, receiving and defense for any season, nationally or by conference. The Heisman watch opens after week 2 and says why each player is there."
+    - "Rivalry trophies: trophy games show the trophy, who holds it and the series on your schedule and game pages, and History has a Trophies section."
+    - "Your athletic director sets 2 to 4 goals each season (wins, a bowl, the playoff, a conference finish, beating your rival, a top recruiting class), with progress on Home and the Coach page. Meeting them cools the hot seat; missing them heats it up."
+    - "New setting, Quick results (off unless you switch it on): games between conferences you don't follow are worked out from a final score for faster weeks. Leaders and awards still count them."
+
 - version: "1.9"
   date: "2026-12-16"
   title: "Easier to get around: search, ranks, a calendar, player stats and more"

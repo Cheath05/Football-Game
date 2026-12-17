@@ -6,6 +6,7 @@ import type { LiveTeam } from '../../api/types'
 import { useDevice } from '../../lib/device'
 import { rankPrefix } from '../../lib/games'
 import { type CallChoice, type ClockChoice, callersOf, setPrefs, useLivePrefs } from '../../lib/live/settings'
+import ScoutingReport from '../ScoutingReport'
 import Segmented from '../Segmented'
 import Toggle from '../Toggle'
 
@@ -27,7 +28,7 @@ const CALLS: { value: CallChoice; label: string }[] = [
 /** Before kickoff: the matchup ("#12 Michigan at #3 Ohio State"), what the user calls, when to ask
  * him, the clock while he chooses, and how much to watch. It starts from his saved choices (else the
  * game's own callers) and saves what he picks. */
-export default function PregameSheet({ opened, gameCalls, onStart, home, away }: { opened: boolean; gameCalls: CallChoice; onStart: (choice: PregameChoice) => void; home?: LiveTeam; away?: LiveTeam }) {
+export default function PregameSheet({ opened, gameCalls, onStart, home, away, gameId }: { opened: boolean; gameCalls: CallChoice; onStart: (choice: PregameChoice) => void; home?: LiveTeam; away?: LiveTeam; gameId?: number | null }) {
   const { phone } = useDevice()
   const ranks = useRanks()
   const named = (team: LiveTeam) => `${rankPrefix(team.rank ?? ranks.get(team.key))}${team.school}`
@@ -49,6 +50,7 @@ export default function PregameSheet({ opened, gameCalls, onStart, home, away }:
           {named(away)} at {named(home)}
         </Text>
       )}
+      {!!gameId && opened && <ScoutingReport gameId={gameId} />}
       <div className="cc-pregame-row">
         <Text fw={700}>I call</Text>
         <Segmented label="I call" variant="chips" options={CALLS} value={calls} onChange={setCalls} />

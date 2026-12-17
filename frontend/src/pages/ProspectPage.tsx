@@ -6,11 +6,13 @@ import { errorText } from '../api/client'
 import { useProspect, useRecruiting, useRecruitMove, type RecruitMove } from '../api/hooks'
 import type { ProspectOut, RecruitingOut } from '../api/types'
 import ChanceBadge from '../components/ChanceBadge'
+import CompareLink from '../components/CompareLink'
 import PageBack from '../components/PageBack'
 import QueryProblem from '../components/QueryProblem'
 import { InterestBar, Stars, Stepper, VisitPicker } from '../components/RecruitBits'
 import TeamCell from '../components/TeamCell'
 import { CHANCE, chanceWhy } from '../lib/chances'
+import { recruitRef } from '../lib/compare'
 import { usePageHeader } from '../lib/pageHeader'
 import { FACTORS, STATUS, composite, factorName, hometown, range, ranks, shortDate, size } from '../lib/recruiting'
 
@@ -56,6 +58,9 @@ export default function ProspectPage() {
         <Text size="sm" fw={700} className="cc-rec-head-status" data-status={p.status}>
           {p.team ? `${STATUS[p.status]}: ${p.team.school}` : STATUS[p.status]}
         </Text>
+        <div>
+          <CompareLink person={recruitRef(p.id)} name={p.name} />
+        </div>
       </header>
       {move.error && (
         <Alert color="red" variant="light" role="alert" withCloseButton onClose={() => move.reset()} closeButtonLabel="Dismiss">

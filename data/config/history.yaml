@@ -60,6 +60,7 @@ awards:
     team_weight: 1.6        # the Heisman leans on winning more than other awards
     position: {QB: 1.0, RB: 0.85, WR: 0.7, TE: 0.45, default: 0.3}
     tier: {P4: 0.6, IND: 0.4, G6: 0.0}   # the voters watch the big conferences
+    watch_after_weeks: 2    # the weekly Heisman watch shows from week 3 (two weeks played)
   coach:
     expected_ranked: [10.8, 0.2]   # expected wins for a preseason No. r: a - b·r
     expected_unranked: [3.0, 0.07] # unranked: a + b·prestige
@@ -171,3 +172,20 @@ alumni:
   great_games: 20
   great_stat_share: 0.6
   great_draft_round: 1
+
+# The national leaders (Leaders page): the FBS's best in each stat, this season or a past one.
+leaders:
+  shown: 10                 # per stat
+  rating_attempts: 15       # passer rating needs this many attempts per team game (the NCAA's bar)
+  stats:
+    - {key: pass_yds, label: Passing yards, group: Passing}
+    - {key: pass_td, label: Passing touchdowns, group: Passing}
+    - {key: pass_rating, label: Passer rating, group: Passing}
+    - {key: rush_yds, label: Rushing yards, group: Rushing}
+    - {key: rush_td, label: Rushing touchdowns, group: Rushing}
+    - {key: rec_yds, label: Receiving yards, group: Receiving}
+    - {key: rec, label: Receptions, group: Receiving}
+    - {key: rec_td, label: Receiving touchdowns, group: Receiving}
+    - {key: tkl, label: Tackles, group: Defense}
+    - {key: sacks, label: Sacks, group: Defense}
+    - {key: def_int, label: Interceptions, group: Defense}

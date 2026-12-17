@@ -3,11 +3,14 @@ import { useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { useCallback } from 'react'
 
 import { ApiError } from '../api/client'
-import { useGameReport, usePlaybooks } from '../api/hooks'
+import { useCareer, useGameReport, usePlaybooks } from '../api/hooks'
 import GameReportView from '../components/game/GameReportView'
+import GameSummaryCard from '../components/GameSummaryCard'
 import PageBack from '../components/PageBack'
 import WatchButton from '../components/WatchButton'
 import QueryProblem from '../components/QueryProblem'
+import { GameTrophy } from '../components/Trophies'
+import { careerTeam } from '../lib/career'
 import { rankPrefix } from '../lib/games'
 import { usePageHeader } from '../lib/pageHeader'
 import { NotFoundPage } from './NotFoundPage'
@@ -23,6 +26,9 @@ export default function GamePage() {
   const game = useGameReport(gameId)
   const catalog = usePlaybooks()
   const report = game.data
+  const career = useCareer()
+  const team = career.data ? careerTeam(career.data.meta) : null
+  const mine = !!report && !!team && (report.home.key === team || report.away.key === team)
   usePageHeader(report ? `${rankPrefix(report.away.rank)}${report.away.school} at ${rankPrefix(report.home.rank)}${report.home.school}` : null, '/schedule')
   const playbookName = useCallback(
     (kind: 'offense' | 'defense', key: string) => catalog.data?.[kind].find((p) => p.key === key)?.name ?? key,
@@ -59,11 +65,19 @@ export default function GamePage() {
           onSide={(side) => void navigate({ search: (prev) => ({ ...prev, side: side === 'away' ? undefined : side }), replace: true })}
           playbookName={playbookName}
           actions={
-            'commands' in report ? (
-              <div className="cc-game-buttons">
-                <WatchButton request={{ replay: gameId }} label="Watch again" variant="default" />
-              </div>
-            ) : undefined
+            mine || 'commands' in report ? (
+              <>
+                <GameTrophy gameId={gameId} />
+                {mine && <GameSummaryCard gameId={gameId} />}
+                {'commands' in report && (
+                  <div className="cc-game-buttons">
+                    <WatchButton request={{ replay: gameId }} label="Watch again" variant="default" />
+                  </div>
+                )}
+              </>
+            ) : (
+              <GameTrophy gameId={gameId} />
+            )
           }
         />
       )}

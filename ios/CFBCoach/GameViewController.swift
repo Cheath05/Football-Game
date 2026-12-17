@@ -1,4 +1,5 @@
 // Adapted from footsim ios/Footsim/GameViewController.swift @124b08b
+import AVFoundation
 import UIKit
 import WebKit
 
@@ -19,6 +20,9 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         super.viewDidLoad()
         view.backgroundColor = pitch
         overrideUserInterfaceStyle = .dark
+        // The live viewer's crowd and whistle are "ambient": they keep to the silent switch and
+        // play over the player's own music rather than stopping it.
+        try? AVAudioSession.sharedInstance().setCategory(.ambient)
 
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
@@ -34,7 +38,8 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         """
         config.userContentController.addUserScript(
             WKUserScript(source: quiet, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
-        // The live viewer's big hits ask for a light tap: postMessage('light' | 'medium' | 'heavy').
+        // The live viewer's big moments ask for a tap: postMessage('light' | 'medium' | 'heavy' |
+        // 'success' | 'warning'). The handler holds nothing back (no retain cycle).
         config.userContentController.add(Haptics(), name: "haptic")
         webView = WKWebView(frame: view.bounds, configuration: config)
         webView.translatesAutoresizingMaskIntoConstraints = false
@@ -213,16 +218,22 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     }
 }
 
-/// A short tap on the phone for the live viewer's big moments (a sack, a pick, a touchdown).
+/// A short tap on the phone for the live viewer's big moments (a sack, a pick, a touchdown):
+/// an impact for the hits, the system's success or warning pattern for a score or a turnover.
 private final class Haptics: NSObject, WKScriptMessageHandler {
     func userContentController(_ controller: WKUserContentController,
                                didReceive message: WKScriptMessage) {
-        let style: UIImpactFeedbackGenerator.FeedbackStyle
         switch message.body as? String {
-        case "heavy": style = .heavy
-        case "medium": style = .medium
-        default: style = .light
+        case "success":
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+        case "warning":
+            UINotificationFeedbackGenerator().notificationOccurred(.warning)
+        case "heavy":
+            UIImpactFeedbackGenerator(style: .heavy).impactOccurred(intensity: 0.8)
+        case "medium":
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred(intensity: 0.7)
+        default:
+            UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.7)
         }
-        UIImpactFeedbackGenerator(style: style).impactOccurred(intensity: 0.7)
     }
 }

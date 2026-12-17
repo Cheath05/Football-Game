@@ -40,6 +40,8 @@ class HotSeatOut(BaseModel):
     losses: int
     projected_wins: float
     firing: bool  # whether he can be fired
+    goals_heat: float = 0.0  # the AD's goals this season: + hotter, - cooler
+    last_goals_heat: float = 0.0  # last season's goals at this school
 
 
 class OfferOut(BaseModel):
@@ -50,6 +52,13 @@ class OfferOut(BaseModel):
     years: int
     expires: str
     status: str
+
+
+class GoalResultOut(BaseModel):
+    kind: str
+    text: str
+    met: bool
+    progress: str
 
 
 class CoachSeasonOut(BaseModel):
@@ -70,6 +79,7 @@ class CoachSeasonOut(BaseModel):
     reputation: float
     outcome: Literal["coached", "fired", "left"]
     note: str | None
+    goals: list[GoalResultOut]  # the AD's goals that season, and which were met
 
 
 class SummaryOut(BaseModel):
@@ -85,6 +95,38 @@ class SummaryOut(BaseModel):
     fired: int
 
 
+class GoalOut(BaseModel):
+    kind: str  # wins, playoff, bowl, conference_title, conference_top, rival, recruiting
+    text: str  # "Win 8 games"
+    status: Literal["met", "missed", "on_track", "behind", "open"]
+    progress: str  # "6 of 8 wins, 3 games left"
+
+
+class LastGoalsOut(BaseModel):
+    season: int
+    met: int
+    total: int
+    heat: float  # on this season's hot seat
+
+
+class GoalEffectsOut(BaseModel):
+    heat_per_missed: float
+    heat_per_met: float
+    heat_cap: float
+    reputation_per_met: float
+    reputation_per_missed: float
+
+
+class GoalsOut(BaseModel):
+    season: int
+    school: str
+    starts_next_season: bool  # hired for next season: his goals come then
+    goals: list[GoalOut]
+    heat: float  # what they do to the hot seat now: + hotter, - cooler
+    last: LastGoalsOut | None  # last season's verdict at this school
+    effects: GoalEffectsOut
+
+
 class CoachOut(BaseModel):
     name: str
     mode: Literal["classic", "coach"]
@@ -98,6 +140,7 @@ class CoachOut(BaseModel):
     offers: list[OfferOut]  # open ones
     history: list[CoachSeasonOut]  # newest first
     summary: SummaryOut
+    goals: GoalsOut | None  # the athletic director's goals, while he has a job
 
 
 class TestIn(BaseModel):

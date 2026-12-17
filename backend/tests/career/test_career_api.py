@@ -121,7 +121,7 @@ def test_settings(api: TestClient) -> None:
                                                                          **classic}
     assert api.get("/api/settings").json() == {"cfp_format": "12", **classic}
     assert api.get("/api/career").json()["meta"]["career"]["settings"] == {
-        "cfp_format": "12", "allow_firing": False}
+        "cfp_format": "12", "allow_firing": False, "quick_results": False, "followed": []}
     fire = api.put("/api/settings", json={"cfp_format": "12", "allow_firing": True}).json()
     assert fire["allow_firing"] is True
     assert api.put("/api/settings", json={"cfp_format": "auto"}).json()["allow_firing"] is True

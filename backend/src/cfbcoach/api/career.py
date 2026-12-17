@@ -25,7 +25,6 @@ from cfbcoach.career.loop import advance
 from cfbcoach.career.meta import (
     CareerError,
     CareerMeta,
-    CareerSettings,
     CfpFormat,
     read_career,
     write_career,
@@ -433,7 +432,7 @@ def career_openings(session: Session) -> OpeningsOut:
 @router.post("/career/advance")
 def advance_career(body: AdvanceIn, session: Session) -> AdvanceOut:
     """Play forward, autosaving after every week. 409 without a career."""
-    with session.simulating(), session.engine.connect() as conn, _answers():
+    with session.simulating(backup=True), session.engine.connect() as conn, _answers():
         before = read_career(conn)
         conn.rollback()
         result = advance(conn, body.to, sim=session.sim,
@@ -602,7 +601,9 @@ def put_settings(body: SettingsIn, session: Session) -> SettingsOut:
     with session.write() as conn, _answers():
         meta = read_career(conn)
         firing = meta.settings.allow_firing if body.allow_firing is None else body.allow_firing
-        settings = CareerSettings(cfp_format=body.cfp_format, allow_firing=firing)
+        # The rest of the settings (quick results...) stay as they are.
+        settings = meta.settings.model_copy(update={"cfp_format": body.cfp_format,
+                                                    "allow_firing": firing})
         write_career(conn, meta.model_copy(update={"settings": settings}))
     return SettingsOut(cfp_format=settings.cfp_format, allow_firing=settings.allow_firing,
                        mode=meta.mode)

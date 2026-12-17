@@ -1,8 +1,8 @@
-import { Card, Skeleton, Stack, Text, Title } from '@mantine/core'
+import { Button, Card, NativeSelect, Skeleton, Stack, Text, Title } from '@mantine/core'
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
-import { useMemo } from 'react'
+import { useMemo, useState, type MouseEvent } from 'react'
 
-import { useCareer, useRanks, useTeam, useTeamSeasons } from '../api/hooks'
+import { useCareer, usePotentialTiers, useRanks, useTeam, useTeamSeasons } from '../api/hooks'
 import type { RosterPlayer, TeamDetail } from '../api/types'
 import PageBack from '../components/PageBack'
 import { DraftTag, OverallChange } from '../components/PlayerBits'
@@ -11,6 +11,7 @@ import DepthChart from '../components/DepthChart'
 import Segmented from '../components/Segmented'
 import TeamCrest from '../components/TeamCrest'
 import TeamSeasons from '../components/TeamSeasons'
+import ThinWarnings from '../components/ThinWarnings'
 import { WorldProblem } from '../components/WorldProblem'
 import { useDevice } from '../lib/device'
 import { DRAFT_WATCH } from '../lib/draftWatch'
@@ -18,13 +19,14 @@ import { usePageHeader } from '../lib/pageHeader'
 import { injuryTag, injuryText, moraleColor, moraleWord } from '../lib/management'
 import { count, height, hometown, ratingColor, weight } from '../lib/players'
 import { POSITIONS, UNITS, positionInfo, type Unit } from '../lib/positions'
-import { potentialFigure, potentialKey, potentialText, traitWord } from '../lib/potential'
+import { potentialFigure, potentialText, traitWord } from '../lib/potential'
 import { playerList, rememberPlayerList } from '../lib/playerList'
+import { CLASSES, filterCount, filterRoster, leavingWhy, sortRoster, type RosterFilters, type RosterSort } from '../lib/rosterFilter'
+import { playerRef } from '../lib/compare'
 import { bannerColors } from '../lib/teamColors'
 
 export type Filter = Unit | 'all'
 export type RosterView = 'players' | 'depth'
-type RosterSort = 'position' | 'overall' | 'potential'
 
 // A team: a banner in its colours (who, where it plays), its ratings and, for an FBS team, its
 // roster by position. FCS teams have no stored roster: a lineup is made up when they play an FBS
@@ -145,28 +147,51 @@ function Ratings({ team }: { team: TeamDetail }) {
 }
 
 function Roster({ team, filter, onFilter, view, onView }: { team: TeamDetail; filter: Filter; onFilter: (f: Filter) => void; view: RosterView; onView?: (view: RosterView) => void }) {
+  const own = !!onView // the career's own team: who's leaving, the depth chart's warnings
+  // The sort and the filters are kept in the address (?sort=overall&pos=QB), so Back from a player
+  // returns to them.
+  const navigate = useNavigate()
+  const asked = useSearch({ strict: false })
+  const sort: RosterSort = asked.sort === 'overall' || asked.sort === 'potential' || asked.sort === 'class' ? asked.sort : 'position'
+  const setSort = (next: RosterSort) => void navigate({ to: '.', search: (s) => ({ ...s, sort: next === 'position' ? undefined : next }), replace: true })
+  const filters: RosterFilters = {
+    pos: asked.pos && (filter === 'all' || positionInfo(asked.pos).unit === filter) ? asked.pos : undefined, // a position outside the unit shown is set aside
+    cls: asked.cls,
+    pot: asked.pot,
+    leaving: own ? asked.leaving : undefined,
+  }
+  const setFilters = (change: Partial<RosterFilters>) => void navigate({ to: '.', search: (s) => ({ ...s, ...change }), replace: true })
   const groups = useMemo(() => {
     const byPosition = new Map<string, RosterPlayer[]>()
     for (const p of team.roster) byPosition.set(p.position, [...(byPosition.get(p.position) ?? []), p])
     return [...byPosition].map(([position, players]) => ({ info: positionInfo(position), players }))
   }, [team.roster])
   const inUnit = (unit: Unit) => groups.filter((g) => g.info.unit === unit).reduce((n, g) => n + g.players.length, 0)
-  const shown = groups.filter((g) => filter === 'all' || g.info.unit === filter)
-  const missing = POSITIONS.filter((p) => (filter === 'all' || p.unit === filter) && !team.position_counts[p.key])
+  const shown = groups
+    .filter((g) => filter === 'all' || g.info.unit === filter)
+    .map((g) => ({ ...g, players: filterRoster(g.players, filters) }))
+    .filter((g) => g.players.length > 0)
+  const filtering = filterCount(filters) > 0
+  const listed = shown.reduce((n, g) => n + g.players.length, 0)
+  const missing = filtering ? [] : POSITIONS.filter((p) => (filter === 'all' || p.unit === filter) && !team.position_counts[p.key])
   const career = team.roster.some((p) => p.morale !== null && p.morale !== undefined) // a career's: fit, morale, injuries
   const scouted = team.roster.some((p) => p.potential) // a career's: the staff's view of potential
-  // The sort is kept in the address (?sort=overall), so Back from a player returns to it.
-  const navigate = useNavigate()
-  const asked = useSearch({ strict: false }).sort
-  const sort: RosterSort = asked === 'overall' || asked === 'potential' ? asked : 'position'
-  const setSort = (next: RosterSort) => void navigate({ to: '.', search: (s) => ({ ...s, sort: next === 'position' ? undefined : next }), replace: true })
-  const sorted = useMemo(() => {
-    if (sort === 'position') return null
-    const value = (p: RosterPlayer) => (sort === 'overall' ? p.overall : potentialKey(p.potential))
-    return shown.flatMap((g) => g.players).sort((a, b) => value(b) - value(a) || b.overall - a.overall || a.last_name.localeCompare(b.last_name))
-  }, [shown, sort])
+  const tiers = usePotentialTiers(scouted).data?.tiers
+  const sorted = sortRoster(shown.flatMap((g) => g.players), sort)
   // The players as listed (sorted, or by position), for Previous and Next on a player's page.
   const remember = () => rememberPlayerList(playerList(sorted ?? shown.flatMap((g) => g.players), team.school))
+  // Compare mode (a career's): tap a player, then another, to see them side by side.
+  const [comparing, setComparing] = useState<number | null | false>(false)
+  const pickFor = (id: number) =>
+    comparing === false
+      ? undefined
+      : {
+          picked: comparing === id,
+          onPick: () => {
+            if (comparing === null || comparing === id) return setComparing(comparing === id ? null : id)
+            void navigate({ to: '/compare', search: { a: playerRef(comparing), b: playerRef(id) } })
+          },
+        }
 
   return (
     <Stack component="section" gap="sm" aria-labelledby="roster-title">
@@ -175,7 +200,7 @@ function Roster({ team, filter, onFilter, view, onView }: { team: TeamDetail; fi
           {view === 'depth' ? 'Depth chart' : 'Roster'}
         </Title>
         <Text size="sm" c="dimmed">
-          {team.roster.length} players
+          {filtering && view !== 'depth' ? `${listed} of ${team.roster.length}` : team.roster.length} players
         </Text>
       </div>
       {onView && (
@@ -206,13 +231,60 @@ function Roster({ team, filter, onFilter, view, onView }: { team: TeamDetail; fi
             { value: 'position' as RosterSort, label: 'Position' },
             { value: 'overall' as RosterSort, label: 'Overall' },
             { value: 'potential' as RosterSort, label: 'Potential' },
+            { value: 'class' as RosterSort, label: 'Class' },
           ]}
           value={sort}
           onChange={setSort}
         />
       )}
+      {view !== 'depth' && (
+        <div className="cc-rec-filters cc-roster-filters" role="group" aria-label="Filter the roster">
+          <NativeSelect
+            className="cc-select"
+            label="Position"
+            size="md"
+            value={filters.pos ?? ''}
+            onChange={(e) => setFilters({ pos: e.currentTarget.value || undefined })}
+            data={[{ value: '', label: 'Any' }, ...POSITIONS.filter((p) => filter === 'all' || p.unit === filter).map((p) => ({ value: p.key, label: p.key }))]}
+          />
+          <NativeSelect className="cc-select" label="Class" size="md" value={filters.cls ?? ''} onChange={(e) => setFilters({ cls: e.currentTarget.value || undefined })} data={[{ value: '', label: 'Any' }, ...CLASSES.map((c) => ({ value: c, label: c }))]} />
+          {scouted && tiers && (
+            <NativeSelect className="cc-select" label="Potential" size="md" value={filters.pot ?? ''} onChange={(e) => setFilters({ pot: e.currentTarget.value || undefined })} data={[{ value: '', label: 'Any' }, ...tiers.map((t) => ({ value: t.key, label: t.min > 0 ? `${t.label} (${t.min}+)` : t.label }))]} />
+          )}
+        </div>
+      )}
+      {view !== 'depth' && (own || career || filtering) && (
+        <div className="cc-roster-tools">
+          {own && (
+            <button type="button" className="cc-rec-chip" aria-pressed={!!filters.leaving} onClick={() => setFilters({ leaving: filters.leaving ? undefined : true })} title="Out of eligibility after this season, or likely to declare for the NFL Draft">
+              Leaving after this season
+            </button>
+          )}
+          {career && (
+            <button type="button" className="cc-rec-chip" aria-pressed={comparing !== false} onClick={() => setComparing(comparing === false ? null : false)}>
+              Compare two
+            </button>
+          )}
+          {filtering && (
+            <Button variant="subtle" color="gray" size="md" onClick={() => setFilters({ pos: undefined, cls: undefined, pot: undefined, leaving: undefined })}>
+              Clear filters ({filterCount(filters)})
+            </Button>
+          )}
+        </div>
+      )}
+      {view !== 'depth' && comparing !== false && (
+        <div className="cc-roster-picking" role="status">
+          <span>{comparing === null ? 'Tap a player to compare.' : 'Now tap the player to compare him with.'}</span>
+          <Button variant="subtle" color="gray" onClick={() => setComparing(false)}>
+            Done
+          </Button>
+        </div>
+      )}
       {view === 'depth' ? (
-        <DepthChart teamKey={team.key} filter={filter} />
+        <>
+          {own && <ThinWarnings filter={filter} />}
+          <DepthChart teamKey={team.key} filter={filter} />
+        </>
       ) : (
         <>
       <div className="cc-roster" data-career={career || undefined} data-scouted={scouted || undefined}>
@@ -243,7 +315,7 @@ function Roster({ team, filter, onFilter, view, onView }: { team: TeamDetail; fi
         {sorted && (
           <div role="group" aria-label={`Sorted by ${sort}`}>
             {sorted.map((p) => (
-              <RosterRow key={p.id} player={p} career={career} scouted={scouted} onOpen={remember} />
+              <RosterRow key={p.id} player={p} career={career} scouted={scouted} onOpen={remember} pick={pickFor(p.id)} own={own} />
             ))}
           </div>
         )}
@@ -254,13 +326,13 @@ function Roster({ team, filter, onFilter, view, onView }: { team: TeamDetail; fi
               <span className="cc-roster-group-count">{players.length}</span>
             </div>
             {players.map((p) => (
-              <RosterRow key={p.id} player={p} career={career} scouted={scouted} onOpen={remember} />
+              <RosterRow key={p.id} player={p} career={career} scouted={scouted} onOpen={remember} pick={pickFor(p.id)} own={own} />
             ))}
           </div>
         ))}
         {shown.length === 0 && (
           <Text size="sm" c="dimmed" p="md">
-            Nobody here.
+            {filtering ? 'Nobody matches these filters.' : 'Nobody here.'}
           </Text>
         )}
       </div>
@@ -291,8 +363,14 @@ function Position({ player: p }: { player: RosterPlayer }) {
   )
 }
 
-function RosterRow({ player: p, career, scouted, onOpen }: { player: RosterPlayer; career: boolean; scouted: boolean; onOpen: () => void }) {
+function RosterRow({ player: p, career, scouted, onOpen, pick, own = false }: { player: RosterPlayer; career: boolean; scouted: boolean; onOpen: () => void; pick?: { picked: boolean; onPick: () => void }; own?: boolean }) {
   const name = `${p.first_name} ${p.last_name}`
+  const leaving = own ? leavingWhy(p) : null
+  const open = (e: MouseEvent) => {
+    if (!pick) return onOpen()
+    e.preventDefault() // compare mode: the tap picks him
+    pick.onPick()
+  }
   const town = hometown(p.home_town, p.home_state)
   const hurt = injuryText(p.injury, p.injury_weeks, p.season_ending)
   const fit = p.scheme_fit ?? null
@@ -313,8 +391,10 @@ function RosterRow({ player: p, career, scouted, onOpen }: { player: RosterPlaye
       to="/players/$id"
       params={{ id: String(p.id) }}
       className="cc-roster-row"
-      onClick={onOpen}
-      aria-label={`${name}, ${[p.position, eaPosition(p)].filter(Boolean).join(' ')}, ${p.class_label}, overall ${p.overall}${changeText(p.overall, p.overall_start)}${p.potential ? `, ${potentialText(p.potential)}` : ''}${hurt ? `, ${hurt}` : ''}${p.draft_watch ? `, ${DRAFT_WATCH[p.draft_watch].tag}` : ''}`}
+      onClick={open}
+      data-picked={pick?.picked || undefined}
+      aria-pressed={pick ? pick.picked : undefined}
+      aria-label={`${pick ? 'Compare ' : ''}${name}, ${[p.position, eaPosition(p)].filter(Boolean).join(' ')}, ${p.class_label}, overall ${p.overall}${changeText(p.overall, p.overall_start)}${p.potential ? `, ${potentialText(p.potential)}` : ''}${hurt ? `, ${hurt}` : ''}${p.draft_watch ? `, ${DRAFT_WATCH[p.draft_watch].tag}` : ''}`}
     >
       <span className="cc-jersey">{p.jersey ?? '–'}</span>
       <span className="cc-roster-name">
@@ -344,6 +424,7 @@ function RosterRow({ player: p, career, scouted, onOpen }: { player: RosterPlaye
             </>
           )}
           {career && fit !== null && ` · Fit ${fit}`}
+          {leaving === 'Last season of eligibility' && <span title={leaving}> · Final season</span>}
           {career && morale !== null && (
             <>
               {' · '}

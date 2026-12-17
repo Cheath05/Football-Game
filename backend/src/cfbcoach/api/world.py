@@ -27,6 +27,7 @@ from cfbcoach.career.teams import load_teams_info
 from cfbcoach.defs.aliases import load_aliases
 from cfbcoach.defs.loader import load_game, load_world
 from cfbcoach.defs.management import load_management
+from cfbcoach.defs.roster_tools import load_roster_tools
 from cfbcoach.domain.attributes import ATTRIBUTES, GROUPS
 from cfbcoach.domain.positions import BY_KEY as POSITIONS
 from cfbcoach.domain.positions import POSITION_KEYS
@@ -123,6 +124,7 @@ class PotentialOut(BaseModel):
     high: int
     trait: str | None  # normal, impact, star or elite: his own players only
     own: bool
+    tier: str | None = None  # roster_tools.yaml's potential tier of ``value`` ("elite")
 
 
 class RosterPlayerOut(BaseModel):
@@ -432,7 +434,9 @@ def _potentials(conn: Connection, ids: list[int]) -> dict[int, PotentialOut]:
         if not _in_career(conn):
             return {}
         meta = read_career(conn)
-        return {i: PotentialOut.model_validate(v) for i, v in potentials(conn, meta, ids).items()}
+        tools = load_roster_tools()
+        return {i: PotentialOut.model_validate({**v, "tier": tools.tier(int(v["value"]))})
+                for i, v in potentials(conn, meta, ids).items()}
     except DBAPIError:  # a world without the career's tables
         return {}
 

@@ -55,7 +55,7 @@ const ROWS: [string, (s: Live) => string][] = [
 
 /** Under the field: the box score so far, the play log (newest first, highlights marked) and the
  * drives; in the user's career game, the depth chart and game plan too (read-only). */
-export default function LiveTabs({ home, away, log, drives, manage = false, plan = null, onPlan }: {
+export default function LiveTabs({ home, away, log, drives, manage = false, plan = null, onPlan, replays = [], onReplay }: {
   home: LiveTeam
   away: LiveTeam
   log: LogEntry[]
@@ -63,9 +63,12 @@ export default function LiveTabs({ home, away, log, drives, manage = false, plan
   manage?: boolean // the user's own career game: its depth chart too (M6)
   plan?: Partial<Record<PlanKey, number>> | null // the user's game plan, when he coaches a side
   onPlan?: (key: PlanKey, value: number) => void
+  replays?: number[] // the snaps that can be replayed (the last few shown)
+  onReplay?: (n: number) => void
 }) {
   const [tab, setTab] = useState<Tab>('plays')
   const stats = useMemo(() => liveStats(log), [log])
+  const kept = useMemo(() => new Set(replays), [replays])
   const teams = { home, away }
   return (
     <div className="cc-live-tabs">
@@ -142,6 +145,11 @@ export default function LiveTabs({ home, away, log, drives, manage = false, plan
                   </div>
                 )}
                 {play.call && <div className="cc-play-call">{callText(play.call)}</div>}
+                {onReplay && kept.has(play.n) && (
+                  <button type="button" className="cc-live-log-replay" onClick={() => onReplay(play.n)}>
+                    <span aria-hidden="true">↺</span> Replay
+                  </button>
+                )}
               </li>
             ))}
           </ol>

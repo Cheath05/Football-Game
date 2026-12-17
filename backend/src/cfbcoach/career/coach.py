@@ -68,6 +68,17 @@ class Offer(BaseModel):
     status: Literal["open", "accepted", "declined", "expired"] = "open"
 
 
+class GoalResult(BaseModel):
+    """One of the AD's goals for a season, as it ended (career/goals.py)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: str
+    text: str
+    met: bool
+    progress: str = ""
+
+
 class CoachSeason(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -88,6 +99,7 @@ class CoachSeason(BaseModel):
     reputation: float  # after the season
     outcome: Literal["coached", "fired", "left"] = "coached"
     note: str | None = None
+    goals: list[GoalResult] = Field(default_factory=list)  # the AD's, and which were met
 
 
 class CoachState(BaseModel):
@@ -185,9 +197,27 @@ def expected_wins(conn: Connection, season: int, team_id: int) -> float:
     return float(value) if value is not None else 6.0
 
 
+def _goal_items(conn: Connection, meta: CareerMeta, teams: Teams, state: CoachState, *,
+                final: bool = False) -> list[Any]:
+    """This season's goals and their progress, while he coaches the school this season."""
+    from cfbcoach.career import goals
+
+    if state.status != "employed" or state.since > meta.season:
+        return []
+    return goals.progress(conn, meta, teams, final=final)
+
+
+def _last_goals(state: CoachState, meta: CareerMeta) -> CoachSeason | None:
+    """Last season at this school, if he coached it."""
+    return next((h for h in reversed(state.history)
+                 if h.season == meta.season - 1 and h.team == meta.team), None)
+
+
 def hot_seat(conn: Connection, meta: CareerMeta, teams: Teams,
              state: CoachState | None = None) -> dict[str, Any]:
     """docs/SEASON.md's HotSeat for the user at his school."""
+    from cfbcoach.career import goals
+
     c = load_coach().hot_seat
     state = state or ensure_coach(conn, meta, teams)
     t = teams.by_key[meta.team]
@@ -199,19 +229,60 @@ def hot_seat(conn: Connection, meta: CareerMeta, teams: Teams,
     played = wins + losses
     projected = wins + (total - played) * (expected / total if total else 0.0)
     short = expected - projected
-    last = next((h for h in reversed(state.history)
-                 if h.season == meta.season - 1 and h.team == meta.team), None)
+    last = _last_goals(state, meta)
     last_short = 0.0 if last is None or last.expected_wins is None else max(
         0.0, last.expected_wins - last.wins)
+    # The AD's goals (coach.yaml's goals.effects): this season's as they stand, and last
+    # season's verdict here.
+    goal_heat = goals.heat(_goal_items(conn, meta, teams, state))
+    last_goal_heat = 0.0 if last is None or not last.goals else goals.last_heat(
+        sum(g.met for g in last.goals), sum(not g.met for g in last.goals))
     heat = (c.base + c.per_win_short * short + c.last_season * last_short
             - c.reputation * (state.reputation - 50)
-            - (c.first_season if state.since == meta.season else 0.0))
+            - (c.first_season if state.since == meta.season else 0.0)
+            + goal_heat + last_goal_heat)
     heat = max(0.0, min(100.0, heat))
     goal = conn.execute(select(finance.c.goal).where(finance.c.season == meta.season,
                                                      finance.c.team_id == t.id)).scalar()
     return {"value": round(heat), "label": c.label(heat), "expected_wins": expected,
             "goal": goal, "wins": wins, "losses": losses, "projected_wins": round(projected, 1),
-            "firing": firing_on(meta) and state.status == "employed"}
+            "firing": firing_on(meta) and state.status == "employed",
+            "goals_heat": round(goal_heat, 1), "last_goals_heat": round(last_goal_heat, 1)}
+
+
+def goals_view(conn: Connection, meta: CareerMeta, teams: Teams,
+               state: CoachState) -> dict[str, Any] | None:
+    """The AD's goals this season (with progress), and last season's verdict here."""
+    from cfbcoach.career import goals
+
+    if state.status != "employed":
+        return None
+    e = load_coach().goals.effects
+    items = _goal_items(conn, meta, teams, state)
+    last = _last_goals(state, meta)
+    return {"season": meta.season, "school": meta.school,
+            "starts_next_season": state.since > meta.season,
+            "goals": [p.out() for p in items],
+            "heat": round(goals.heat(items), 1),
+            "last": None if last is None or not last.goals else {
+                "season": last.season, "met": sum(g.met for g in last.goals),
+                "total": len(last.goals),
+                "heat": round(goals.last_heat(sum(g.met for g in last.goals),
+                                              sum(not g.met for g in last.goals)), 1)},
+            "effects": {"heat_per_missed": e.heat_per_missed, "heat_per_met": e.heat_per_met,
+                        "heat_cap": e.heat_cap, "reputation_per_met": e.reputation_per_met,
+                        "reputation_per_missed": e.reputation_per_missed}}
+
+
+def _goal_results(conn: Connection, meta: CareerMeta, teams: Teams, state: CoachState, *,
+                  final: bool) -> list[GoalResult]:
+    """The goals' verdict: at the season's end, or when he's fired (what isn't met by then is
+    missed)."""
+    from cfbcoach.career import goals
+
+    return [GoalResult(kind=p.goal.kind, text=p.goal.text, met=p.status == "met",
+                       progress=p.progress)
+            for p in goals.settled(_goal_items(conn, meta, teams, state, final=final))]
 
 
 # --- The day after the regular season: firing and offers ---------------------------------------
@@ -247,8 +318,10 @@ def fire_user(conn: Connection, meta: CareerMeta, teams: Teams, state: CoachStat
         buyout = round(state.contract.salary * state.contract.years * c.contract.buyout_share)
         if buyout:
             post(conn, meta.season, t.id, day, "buyout", -buyout, f"{meta.coach}'s buyout")
+    results = _goal_results(conn, meta, teams, state, final=False)
     state.history.append(_season_entry(conn, meta, t, state, outcome="fired",
                                        note=f"fired after a {wins}-{losses} regular season"))
+    state.history[-1].goals = results
     state.reputation = _clamp(state.reputation + c.reputation.fired)
     state.history[-1].reputation = state.reputation
     state.status, state.contract = "unemployed", None
@@ -389,8 +462,11 @@ def season_end_coach(conn: Connection, meta: CareerMeta, teams: Teams) -> None:
     state = ensure_coach(conn, meta, teams)
     if state.status != "employed" or state.since > meta.season:
         return  # out of work, or he took this job after its regular season
+    from cfbcoach.career import goals
+
     t = teams.by_key[meta.team]
     entry = _season_entry(conn, meta, t, state)
+    entry.goals = _goal_results(conn, meta, teams, state, final=True)
     r = load_coach().reputation
     delta = r.per_win_over * (entry.wins - (entry.expected_wins or entry.wins))
     if entry.conference_champion:
@@ -403,6 +479,8 @@ def season_end_coach(conn: Connection, meta: CareerMeta, teams: Teams) -> None:
     if entry.bowl is not None:
         delta += r.bowl + (r.bowl_win if entry.bowl_result == "W" else 0.0)
     delta += r.recruiting_per_star * (_class_stars(conn, meta.season + 1, t.id) - 3.0)
+    delta += goals.reputation_change(sum(g.met for g in entry.goals),
+                                     sum(not g.met for g in entry.goals))
     delta = max(-r.max_change, min(r.max_change, delta))
     state.reputation = _clamp(state.reputation + delta)
     entry.reputation = round(state.reputation, 1)
@@ -456,7 +534,8 @@ def coach_view(conn: Connection, meta: CareerMeta, teams: Teams) -> dict[str, An
             else None,
             "firing": firing_on(meta), "offers": [o.model_dump() for o in open_offers(state)],
             "history": [h.model_dump() for h in reversed(state.history)],
-            "summary": summary(state)}
+            "summary": summary(state),
+            "goals": goals_view(conn, meta, teams, state)}
 
 
 # --- Helpers ------------------------------------------------------------------------------------

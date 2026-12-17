@@ -5,6 +5,7 @@ import type { PollKind, ProspectFilters, RecordKind, RecruitStatus, Side } from 
 import Layout from './components/Layout'
 import type { ResultTab } from './lib/exhibition'
 import { POSITIONS, UNITS, type Unit } from './lib/positions'
+import { CLASSES } from './lib/rosterFilter'
 import { NotFoundPage } from './pages/NotFoundPage'
 import HomePage from './pages/HomePage'
 
@@ -38,6 +39,8 @@ const DraftPage = lazyRouteComponent(() => import('./pages/DraftPage'))
 const RecordsPage = lazyRouteComponent(() => import('./pages/RecordsPage'))
 const HallOfFamePage = lazyRouteComponent(() => import('./pages/HallOfFamePage'))
 const AlumniPage = lazyRouteComponent(() => import('./pages/AlumniPage'))
+const LeadersPage = lazyRouteComponent(() => import('./pages/LeadersPage'))
+const ComparePage = lazyRouteComponent(() => import('./pages/ComparePage'))
 
 const rootRoute = createRootRoute({ component: Layout })
 
@@ -52,10 +55,15 @@ export interface WorldSearch {
   conference?: string // one conference's teams
 }
 
-/** /teams/$key?unit=defense&sort=overall (and /roster): the roster's filter and sort. */
+/** /teams/$key?unit=defense&sort=overall (and /roster): the roster's filter and sort, and the
+ * roster's filters (lib/rosterFilter.ts): a position, a class, a potential tier, who's leaving. */
 export interface TeamSearch {
   unit?: Unit
-  sort?: 'overall' | 'potential'
+  sort?: 'overall' | 'potential' | 'class'
+  pos?: string
+  cls?: string
+  pot?: string
+  leaving?: boolean
 }
 
 /** /roster?view=depth: the career's roster, or its depth chart. */
@@ -65,8 +73,20 @@ export interface RosterSearch extends TeamSearch {
 
 const unitSearch = (search: Record<string, unknown>): TeamSearch => ({
   unit: UNITS.find((u) => u.value === search.unit)?.value,
-  sort: search.sort === 'overall' || search.sort === 'potential' ? search.sort : undefined,
+  sort: search.sort === 'overall' || search.sort === 'potential' || search.sort === 'class' ? search.sort : undefined,
+  pos: POSITIONS.find((p) => p.key === search.pos)?.key,
+  cls: CLASSES.find((c) => c === search.cls),
+  pot: typeof search.pot === 'string' && /^[a-z0-9-]+$/.test(search.pot) ? search.pot : undefined,
+  leaving: search.leaving === true || search.leaving === 'true' ? true : undefined,
 })
+
+/** /compare?a=p12&b=r34: the two people compared (p<id> a player, r<id> a recruit). */
+export interface CompareSearch {
+  a?: string
+  b?: string
+}
+
+const personRef = (value: unknown) => (typeof value === 'string' && /^[pr]\d+$/.test(value) ? value : undefined)
 
 /** A whole number from the address, or nothing. */
 const whole = (value: unknown) => {
@@ -229,6 +249,18 @@ const career = [
     component: RecordsPage,
   }),
   createRoute({ getParentRoute: () => rootRoute, path: '/hall-of-fame', component: HallOfFamePage }),
+  // The national leaders and the weekly Heisman watch: ?view=heisman, ?group=Rushing, season, conference.
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/leaders',
+    validateSearch: (search: Record<string, unknown>): { view?: 'heisman'; group?: 'Rushing' | 'Receiving' | 'Defense'; season?: number; conference?: string } => ({
+      view: search.view === 'heisman' ? 'heisman' : undefined,
+      group: search.group === 'Rushing' || search.group === 'Receiving' || search.group === 'Defense' ? search.group : undefined,
+      season: whole(search.season),
+      conference: text(search.conference),
+    }),
+    component: LeadersPage,
+  }),
   createRoute({ getParentRoute: () => rootRoute, path: '/alumni', component: AlumniPage }), // the program's alumni, beside the Hall of Fame
   // Management (M6): the playbook and game plan, and the staff. The depth chart is the roster's.
   createRoute({ getParentRoute: () => rootRoute, path: '/playbook', component: PlaybookPage }),
@@ -264,6 +296,13 @@ const career = [
     component: PortalPage,
   }),
   createRoute({ getParentRoute: () => rootRoute, path: '/finances', component: FinancesPage }),
+  // Two people side by side: players (the roster, the portal, anyone's) and recruits.
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/compare',
+    validateSearch: (search: Record<string, unknown>): CompareSearch => ({ a: personRef(search.a), b: personRef(search.b) }),
+    component: ComparePage,
+  }),
 ]
 
 const routes = [

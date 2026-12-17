@@ -7,11 +7,13 @@ import type { ConferenceChampion, HistoryOut, ProgramSummary, TeamBrief } from '
 import QueryProblem from '../components/QueryProblem'
 import TeamCrest from '../components/TeamCrest'
 import TeamSeasons, { TrophyGlyph } from '../components/TeamSeasons'
+import TrophiesSection from '../components/Trophies'
 import { briefColors } from '../lib/games'
 import { usePageHeader } from '../lib/pageHeader'
 
 const HONOURS = [
   { to: '/awards', title: 'Awards', about: 'The Heisman, every national award, All-Americans' },
+  { to: '/leaders', title: 'Leaders', about: 'The FBS’s stat leaders and the weekly Heisman watch' },
   { to: '/draft', title: 'NFL Draft', about: 'Every pick, and your school’s draft history' },
   { to: '/records', title: 'Records', about: 'Single-game, season and career, yours and the FBS’s' },
   { to: '/hall-of-fame', title: 'Hall of Fame', about: 'The greats, players and coaches' },
@@ -54,6 +56,7 @@ export default function HistoryPage() {
         )}
       </section>
       {h.summary && h.summary.seasons > 0 && <Summary school={h.team.school} summary={h.summary} />}
+      <TrophiesSection />
       <TeamSeasons seasons={h.seasons} title={`${h.team.school}: your seasons`} />
     </Stack>
   )

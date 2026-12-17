@@ -230,9 +230,11 @@ def test_the_honours_routes(generated_world: Path, tmp_path: Path) -> None:
         assert api.get("/api/awards/watch").json()["players"] == []  # nothing played yet
         defaults = api.get("/api/scheme").json()["defaults"]
         assert all(isinstance(v, int) for v in defaults.values())
-        for _ in range(2):  # to the first game week, then its games
+        for _ in range(8):  # to the first game week, then until the watch opens (week 3)
             assert api.post("/api/career/advance", json={"to": "week"}).status_code == 200
-        watch = api.get("/api/awards/watch").json()
+            watch = api.get("/api/awards/watch").json()
+            if watch["players"]:
+                break
         assert not watch["final"] and len(watch["players"]) == 10
         assert api.post("/api/career/advance", json={"to": "next_season"}).status_code == 200
 

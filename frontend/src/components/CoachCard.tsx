@@ -1,9 +1,11 @@
 import { Link } from '@tanstack/react-router'
 
 import { type CoachOut, type HotSeat, heatColor, useCoach } from '../api/coach'
+import AdGoals from './AdGoals'
 
 /** Home's coach card (M9): the hot seat while he coaches (the athletic director's expected wins
- * against the record), or that he is out of work or retired. Links to the Coach page. */
+ * against the record) and his goals for the season with their progress, or that he is out of work
+ * or retired. Links to the Coach page. */
 export default function CoachCard() {
   const coach = useCoach().data
   if (!coach) return null
@@ -18,6 +20,12 @@ export default function CoachCard() {
         </Link>
       </div>
       {coach.status === 'employed' && coach.hot_seat ? <HotSeatMeter heat={coach.hot_seat} /> : <Status coach={coach} />}
+      {coach.status === 'employed' && coach.goals && (
+        <>
+          <span className="cc-label">{coach.goals.season} goals from the athletic director</span>
+          <AdGoals goals={coach.goals} />
+        </>
+      )}
     </section>
   )
 }
@@ -38,7 +46,8 @@ export function HotSeatMeter({ heat }: { heat: HotSeat }) {
       </div>
       <span className="cc-staff-sub">
         {heat.wins}-{heat.losses}, on pace for {heat.projected_wins.toFixed(1)} wins; the athletic director expects {heat.expected_wins.toFixed(1)}
-        {heat.goal ? ` (${heat.goal})` : ''}.{heat.firing ? '' : ' He can’t fire you in this career.'}
+        {heat.goal ? ` (${heat.goal})` : ''}.{goalsNote(heat)}
+        {heat.firing ? '' : ' He can’t fire you in this career.'}
       </span>
     </div>
   )
@@ -52,4 +61,11 @@ function Status({ coach }: { coach: CoachOut }) {
       {Math.round(coach.reputation)}.
     </p>
   )
+}
+
+/** What the athletic director's goals do to the seat now: " His goals: 4 hotter." */
+function goalsNote(heat: HotSeat): string {
+  const value = Math.round((heat.goals_heat ?? 0) + (heat.last_goals_heat ?? 0))
+  if (!value) return ''
+  return ` His goals make it ${Math.abs(value)} ${value > 0 ? 'hotter' : 'cooler'}.`
 }

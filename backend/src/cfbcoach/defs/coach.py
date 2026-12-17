@@ -2,6 +2,7 @@
 
 from functools import cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field
 
@@ -68,11 +69,51 @@ class OffersDef(DefModel):
     decommit_chance: float = Field(ge=0, le=1)
 
 
+GoalKind = Literal["wins", "playoff", "bowl", "conference_title", "conference_top", "rival",
+                   "recruiting"]
+
+
+class GoalRuleDef(DefModel):
+    """One of the athletic director's goals, for programs of a prestige range."""
+
+    kind: GoalKind
+    min_prestige: int = Field(default=0, ge=0, le=100)
+    max_prestige: int = Field(default=100, ge=0, le=100)
+    top: int | None = Field(default=None, ge=1)  # conference_top, recruiting: the place needed
+    share: float | None = Field(default=None, gt=0, le=1)  # conference_top: the top share
+    offset: float = 0.0  # wins: added to the AD's expected wins before rounding
+    within: int = Field(default=10, ge=0)  # rival: a rival this much less prestigious or more
+
+
+class GoalEffectsDef(DefModel):
+    """How the goals move the hot seat and reputation (bounded either way)."""
+
+    heat_per_missed: float = Field(ge=0)  # this season, per goal missed
+    heat_per_met: float = Field(ge=0)  # cooler, per goal met
+    in_play_share: float = Field(ge=0, le=1)  # a goal behind or on track counts this much
+    heat_cap: float = Field(ge=0)
+    last_missed: float = Field(ge=0)  # per goal missed last season (at this school)
+    last_met: float = Field(ge=0)
+    last_cap: float = Field(ge=0)
+    reputation_per_met: float = Field(ge=0)  # at the season's end
+    reputation_per_missed: float = Field(ge=0)
+
+
+class GoalsDef(DefModel):
+    most: int = Field(ge=1, le=6)  # goals a season
+    wins_lowest: int = Field(ge=0)
+    wins_highest: int = Field(ge=0)
+    bowl_wins: int = Field(ge=1)  # wins that make a team bowl-eligible
+    rules: tuple[GoalRuleDef, ...] = Field(min_length=1)
+    effects: GoalEffectsDef
+
+
 class CoachDef(DefModel):
     reputation: ReputationDef
     contract: ContractDef
     hot_seat: HotSeatDef
     offers: OffersDef
+    goals: GoalsDef
 
 
 def load_coach() -> CoachDef:

@@ -4,6 +4,10 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { ApiError, api } from './client'
 import type {
   AdvanceOut,
+  CompareCandidatesOut,
+  CompareOut,
+  PotentialTiersOut,
+  ThinOut,
   Changelog,
   AwardsOut,
   DraftOut,
@@ -645,3 +649,32 @@ export function useAskToStay(id: number) {
     },
   })
 }
+
+// --- The roster's tools (api/roster_tools.py) ------------------------------------------------------
+
+/** Two people side by side (p<id> a player, r<id> a recruit); ``b`` may be missing while one is picked. */
+export const useCompare = (a: string | undefined, b: string | undefined) =>
+  useQuery({
+    queryKey: ['compare', a, b ?? null],
+    queryFn: () => api.get<CompareOut>(`/compare${query({ a, b })}`),
+    ...CAREER,
+    enabled: useCareerLoaded() && !!a,
+    placeholderData: keepPreviousData,
+  })
+
+/** Whom to compare with: the roster, the portal and the recruiting board (a search: the whole class). */
+export const useCompareCandidates = (q: string, position: string | undefined, exclude: string | undefined, enabled = true) =>
+  useQuery({
+    queryKey: ['compare', 'candidates', q, position ?? null, exclude ?? null],
+    queryFn: () => api.get<CompareCandidatesOut>(`/compare/candidates${query({ q: q.trim() || undefined, position, exclude })}`),
+    ...CAREER,
+    enabled: useCareerLoaded() && enabled,
+    placeholderData: keepPreviousData,
+  })
+
+/** Positions short of their starters and backups next season (the depth chart's warnings). */
+export const useThinPositions = () => useQuery({ queryKey: ['portal', 'thin'], queryFn: () => api.get<ThinOut>('/roster/thin'), ...CAREER, enabled: useCareerLoaded() })
+
+/** The potential tiers the roster's filter offers, best first. */
+export const usePotentialTiers = (enabled = true) =>
+  useQuery({ queryKey: ['potential-tiers'], queryFn: () => api.get<PotentialTiersOut>('/potential-tiers'), staleTime: Infinity, retry: answered, enabled })

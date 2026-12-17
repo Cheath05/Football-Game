@@ -20,13 +20,16 @@ from cfbcoach.api.changelog import router as changelog_router
 from cfbcoach.api.coach import router as coach_router
 from cfbcoach.api.exhibition import router as exhibition_router
 from cfbcoach.api.history_routes import router as history_router
+from cfbcoach.api.league import router as league_router
 from cfbcoach.api.live import router as live_router
 from cfbcoach.api.manage import router as manage_router
 from cfbcoach.api.money import router as money_router
 from cfbcoach.api.player_routes import router as player_router
 from cfbcoach.api.recruiting import router as recruiting_router
+from cfbcoach.api.roster_tools import router as roster_tools_router
 from cfbcoach.api.routes import router
 from cfbcoach.api.session import CareerSession, LiveOpen, NoCareer, NoWorld, default_session
+from cfbcoach.api.weekly import router as weekly_router
 from cfbcoach.api.world import router as world_router
 from cfbcoach.core.build_info import build_info
 from cfbcoach.core.paths import REPO_ROOT
@@ -112,6 +115,9 @@ def create_app(session: CareerSession | None = None,
     app.include_router(changelog_router)  # the update log under the version tag
     app.include_router(player_router)  # asking a player to stay
     app.include_router(calendar_router)  # the calendar page
+    app.include_router(league_router)  # national leaders, rivalry trophies, quick results
+    app.include_router(weekly_router)  # to-do, scouting, game summary, undo last sim
+    app.include_router(roster_tools_router)  # compare two players, thin positions next season
 
     if frontend is not None and (frontend / "index.html").exists():
         if (frontend / "assets").is_dir():  # a missing asset is a 404, never the page

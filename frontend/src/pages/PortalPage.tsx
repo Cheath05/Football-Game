@@ -5,10 +5,12 @@ import { useState } from 'react'
 import { errorText } from '../api/client'
 import { useAtRisk, usePortal, usePortalMove, usePortalOffers, type PortalMove } from '../api/hooks'
 import type { AtRiskPlayer, Entrant, PayRole, PortalOffersOut, PortalWindow } from '../api/types'
+import CompareLink from '../components/CompareLink'
 import PayOffer, { type PayTerms } from '../components/PayOffer'
 import QueryProblem from '../components/QueryProblem'
 import { PortalAssistant, RosterPlan } from '../components/RosterPlan'
 import Segmented from '../components/Segmented'
+import { playerRef } from '../lib/compare'
 import { money } from '../lib/management'
 import { usePageHeader } from '../lib/pageHeader'
 import { POSITIONS } from '../lib/positions'
@@ -273,6 +275,7 @@ function Entrants({ busy, onOffer, onWithdraw }: { busy: boolean; onOffer: (e: E
                       Withdraw
                     </Button>
                   )}
+                  <CompareLink person={playerRef(e.id)} name={`${e.first_name} ${e.last_name}`} variant="subtle" />
                 </div>
               </li>
             )

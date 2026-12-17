@@ -8,10 +8,11 @@ import { downAndDistance, periodLabel } from '../../lib/gameReport'
 import { sheetTitle } from '../../lib/live/calls'
 import { clockText } from '../../lib/live/clock'
 import { SPEEDS, type LiveDirector, type LiveView } from '../../lib/live/director'
-import { type CallChoice, callersOf, callsOf, setPrefs, useLivePrefs } from '../../lib/live/settings'
+import { CAMERAS, type CallChoice, callersOf, callsOf, setPrefs, useLivePrefs } from '../../lib/live/settings'
 import Segmented from '../Segmented'
 import FieldCanvas from './FieldCanvas'
 import PlayPicker from './PlayPicker'
+import ReplayBar, { ReplayButton, ReplayList } from './ReplayBar'
 
 // Field view (docs/LIVE.md, "Field view"): the field fills the screen, with a small scorebug over
 // it and a menu button. Between snaps the teams jog to their huddles; a call the user owes slides
@@ -45,20 +46,22 @@ export default function FieldView({ director, view, liveId, offenseBook, onDetai
   const away = view.away!
   const shown = view.shown!
   const user = view.userSide
-  // The panel slides away after the pick: the last call stays on screen while it goes.
+  // The panel slides away after the pick: the last call stays on screen while it goes. During a
+  // replay it steps aside, and comes back with "Back to live".
+  const owed = view.replay ? null : view.decision
   const [leaving, setLeaving] = useState<LiveDecision | null>(null)
-  const [last, setLast] = useState<LiveDecision | null>(view.decision)
-  if (view.decision !== last) {
-    if (!view.decision && last) setLeaving(last)
-    setLast(view.decision)
+  const [last, setLast] = useState<LiveDecision | null>(owed)
+  if (owed !== last) {
+    if (!owed && last) setLeaving(last)
+    setLast(owed)
   }
   useEffect(() => {
     if (!leaving) return
     const timer = window.setTimeout(() => setLeaving(null), 260)
     return () => window.clearTimeout(timer)
   }, [leaving])
-  const decision = view.decision ?? leaving
-  const open = view.decision !== null
+  const decision = owed ?? leaving
+  const open = owed !== null
 
   // Keep the ball in the part of the field the panel leaves uncovered.
   useEffect(() => {
@@ -77,6 +80,21 @@ export default function FieldView({ director, view, liveId, offenseBook, onDetai
     }
   }, [director, open, landscape])
   useEffect(() => () => director.setInset({ bottom: 0, right: 0 }), [director])
+  // A replay's bar covers the bottom of the field: the camera keeps the ball above it.
+  const replayBar = useRef<HTMLDivElement>(null)
+  const replaying = view.replay !== null
+  useEffect(() => {
+    const el = replayBar.current
+    if (!el || !replaying) return
+    const measure = () => director.setInset({ bottom: el.offsetHeight, right: 0 })
+    measure()
+    const watch = new ResizeObserver(measure)
+    watch.observe(el)
+    return () => {
+      watch.disconnect()
+      director.setInset({ bottom: 0, right: 0 })
+    }
+  }, [director, replaying])
 
   const timeoutsLeft = user ? shown.timeouts[user] : 0
   const between = view.phase === 'huddle' || view.phase === 'waiting'
@@ -85,9 +103,10 @@ export default function FieldView({ director, view, liveId, offenseBook, onDetai
     ? { play: view.clocks.play, frozen: view.clocks.frozen, realtime: view.clocks.realtime, timeouts: timeoutsLeft, canTimeout, onTimeout: () => director.timeout() }
     : undefined
   return (
-    <div className="cc-fv" data-landscape={landscape || undefined}>
-      <FieldCanvas director={director} card={view.card} label={`The field: ${shown.ball_on}`} />
+    <div className="cc-fv" data-landscape={landscape || undefined} data-replays={(view.replays.length > 0 && !view.replay) || undefined}>
+      <FieldCanvas director={director} card={view.replay ? null : view.card} label={`The field: ${shown.ball_on}`} />
       <FieldBug home={home} away={away} view={view} />
+      {view.replays.length > 0 && !view.replay && <ReplayButton director={director} className="cc-fv-replay-button" label="" />}
       <button type="button" className="cc-fv-menu-button" aria-label="Game menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>
         <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
@@ -102,6 +121,11 @@ export default function FieldView({ director, view, liveId, offenseBook, onDetai
           <Segmented label="Mode" grow options={[{ value: 'full', label: 'Full' }, { value: 'highlights', label: 'Highlights' }, { value: 'scores', label: 'Scores' }]} value={view.mode} onChange={(m) => director.setMode(m)} />
           {user && <Segmented label="I call" variant="chips" options={CALLS} value={callsOf(view.callers)} onChange={(calls) => director.setCallers(callersOf(calls))} />}
           {user && <Segmented label="Clock while I choose" grow options={[{ value: 'realtime', label: 'Real time' }, { value: 'stopped', label: 'Stopped' }]} value={prefs.clock} onChange={(c) => setPrefs({ clock: c })} />}
+          <div className="cc-fv-menu-field">
+            <span className="cc-fv-menu-label">Camera</span>
+            <Segmented label="Camera" grow options={CAMERAS} value={prefs.camera} onChange={(camera) => setPrefs({ camera })} />
+          </div>
+          <ReplayList director={director} log={view.log} replays={view.replays} onPick={() => setMenu(false)} />
           <div className="cc-fv-menu-row">
             {user && (
               <Button size="md" variant="default" disabled={!canTimeout || timeoutsLeft === 0} onClick={() => director.timeout()}>
@@ -124,7 +148,7 @@ export default function FieldView({ director, view, liveId, offenseBook, onDetai
           </div>
         </div>
       )}
-      {portraitPhone && prefs.rotateHint && !decision && !menu && (
+      {portraitPhone && prefs.rotateHint && !decision && !menu && !view.replay && (
         <button type="button" className="cc-fv-hint" onClick={() => setPrefs({ rotateHint: false })}>
           <span>Rotate your phone for the best view</span>
           <span aria-hidden="true" className="cc-fv-hint-x">
@@ -140,6 +164,11 @@ export default function FieldView({ director, view, liveId, offenseBook, onDetai
           <div className="cc-fv-panel-body">
             <PlayPicker key={decision.snap} decision={decision} liveId={liveId} offenseBook={offenseBook} onAnswer={open ? onAnswer : () => undefined} clock={clock} />
           </div>
+        </div>
+      )}
+      {view.replay && (
+        <div ref={replayBar} className="cc-fv-replay">
+          <ReplayBar director={director} replay={view.replay} />
         </div>
       )}
     </div>

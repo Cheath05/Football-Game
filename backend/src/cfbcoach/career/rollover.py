@@ -161,6 +161,10 @@ def rollover(conn: Connection, meta: CareerMeta, sim: Simulator, desk: NewsDesk,
         "season": year, "game_date": start.isoformat(), "phase": "preseason",
         "week": min(g.week for g in schedule), "record": "0-0 (0-0)"})
     school = meta.school
+    from cfbcoach.career.goals import announce
+
+    # The athletic director's goals for the season, then the season's opening story (the last).
+    announce(conn, meta, new_teams, desk)
     desk.post(meta.game_date, "season", new_teams.by_key[meta.team],
               f"The {year} season begins at {school}",
               f"{left.get(user_id, 0)} players left {school} after {done}, and "

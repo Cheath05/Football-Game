@@ -92,3 +92,6 @@ def set_scheme(conn: Connection, team_id: int, *, offense: str | None, defense: 
     conn.execute(update(team_scheme).where(team_scheme.c.team_id == team_id).values(
         offense=offense or row.offense, defense=defense or row.defense,
         plan=json.dumps({k: stored[k] for k in PLAN_FIELDS if k in stored})))
+    from cfbcoach.career.weekly import mark_plan_checked
+
+    mark_plan_checked(conn)  # Home's to-do: the plan is set for the coming game

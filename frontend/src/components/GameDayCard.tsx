@@ -5,6 +5,7 @@ import type { GameLine } from '../api/types'
 import { useContinue } from '../lib/advance'
 import GameCard from './GameCard'
 import LivePrefsCard from './live/LivePrefsCard'
+import ScoutingReport from './ScoutingReport'
 import WatchButton from './WatchButton'
 
 /** Game day on Home: Continue stopped on the day of the player's game, before any of its games. The
@@ -27,6 +28,7 @@ export default function GameDayCard({ game, mine }: { game: GameLine; mine: stri
       <Text size="sm" c="dimmed">
         Watch to call the plays, or Sim for the result now. Continue then plays the day’s other games.
       </Text>
+      <ScoutingReport gameId={game.game_id} />
       <details className="cc-gameday-settings">
         <summary>Play-call settings</summary>
         <LivePrefsCard />

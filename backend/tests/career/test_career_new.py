@@ -61,8 +61,9 @@ def test_every_team_gets_playbooks_and_the_preseason_polls(career: Engine) -> No
     for key in ("ap", "coaches"):
         points = sum(r.points for r in rows if r.poll == key)
         assert points == config.polls[key].voters * 325  # 25 + 24 + ... + 1 on every ballot
-    assert [s.kind for s in stories] == ["career"]
+    assert [s.kind for s in stories] == ["career", "coach"]  # the hire, then the AD's goals
     assert "Test Coach takes over at Ohio State" in stories[0].headline
+    assert stories[1].headline == "The athletic director's goals for 2026"
 
 
 def test_openings_are_low_prestige_and_stable(generated_world: Path, tmp_path: Path) -> None:

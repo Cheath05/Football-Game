@@ -6,7 +6,9 @@ import { useDevice } from '../lib/device'
 import { longDate } from '../lib/format'
 import { matchup } from '../lib/games'
 import GameCard from './GameCard'
+import GameSummaryCard from './GameSummaryCard'
 import SeasonSummary, { SectionHead } from './SeasonSummary'
+import UndoSim from './UndoSim'
 
 /** What Continue just played: the weeks, the player's results, then the headlines in a closed section
  * with its one line; when a season ended, the season in brief (SeasonSummary); or why it couldn't
@@ -64,7 +66,10 @@ export default function AdvanceSummary({ team }: { team: string | null }) {
           {result.user_games.length ? (
             <div className="cc-summary-games">
               {result.user_games.map((game) => (
-                <GameCard key={game.game_id} game={game} mine={team} />
+                <div key={game.game_id} className="cc-summary-game">
+                  <GameCard game={game} mine={team} />
+                  {game.status === 'final' && <GameSummaryCard gameId={game.game_id} />}
+                </div>
               ))}
             </div>
           ) : (
@@ -99,6 +104,7 @@ export default function AdvanceSummary({ team }: { team: string | null }) {
       <Button size="md" onClick={close} fullWidth={phone}>
         Done
       </Button>
+      {result && <UndoSim variant="link" onDone={close} />}
     </Stack>
   )
   if (phone) {

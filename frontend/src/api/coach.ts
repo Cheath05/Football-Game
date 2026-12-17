@@ -18,6 +18,36 @@ export interface HotSeat {
   losses: number
   projected_wins: number
   firing: boolean // whether he can be fired
+  goals_heat?: number // the AD's goals this season: + hotter, - cooler
+  last_goals_heat?: number // last season's goals at this school
+}
+
+export type GoalStatus = 'met' | 'missed' | 'on_track' | 'behind' | 'open'
+
+/** One of the athletic director's goals this season, with its progress. */
+export interface AdGoal {
+  kind: string // wins, playoff, bowl, conference_title, conference_top, rival, recruiting
+  text: string // "Win 8 games"
+  status: GoalStatus
+  progress: string // "6 of 8 wins, 3 games left"
+}
+
+/** The AD's goals (GET /api/coach's ``goals``). */
+export interface AdGoals {
+  season: number
+  school: string
+  starts_next_season: boolean
+  goals: AdGoal[]
+  heat: number // on the hot seat now: + hotter, - cooler
+  last: { season: number; met: number; total: number; heat: number } | null
+  effects: { heat_per_missed: number; heat_per_met: number; heat_cap: number; reputation_per_met: number; reputation_per_missed: number }
+}
+
+export interface GoalResult {
+  kind: string
+  text: string
+  met: boolean
+  progress: string
 }
 
 export interface CoachContract {
@@ -54,6 +84,7 @@ export interface CoachSeason {
   reputation: number
   outcome: 'coached' | 'fired' | 'left'
   note: string | null
+  goals?: GoalResult[] // the AD's goals that season, and which were met
 }
 
 export interface CareerSummary {
@@ -83,6 +114,7 @@ export interface CoachOut {
   offers: JobOffer[] // the open ones
   history: CoachSeason[] // newest first
   summary: CareerSummary
+  goals?: AdGoals | null // the athletic director's goals, while he has a job
 }
 
 /** GET /api/settings, with M9's fields. */

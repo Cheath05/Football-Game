@@ -6,6 +6,12 @@ import { useSyncExternalStore } from 'react'
 export type CallChoice = 'offense' | 'defense' | 'both' | 'watch'
 export type ClockChoice = 'realtime' | 'stopped'
 export type ViewChoice = 'field' | 'detailed'
+export type CameraChoice = 'auto' | 'overhead' | 'broadcast' // auto: broadcast when the field is sideways
+export const CAMERAS: { value: CameraChoice; label: string }[] = [
+  { value: 'auto', label: 'Auto' },
+  { value: 'overhead', label: 'Overhead' },
+  { value: 'broadcast', label: 'Broadcast' },
+]
 
 export interface LivePrefs {
   calls: CallChoice | null // null: the game's own default (an exhibition: offense; a career game: the AI)
@@ -16,10 +22,14 @@ export interface LivePrefs {
   delayOfGame: boolean // letting the play clock run out costs 5 yards (else the OC's call is snapped)
   view: ViewChoice | null // null: Field view on a phone, Detailed on a computer
   rotateHint: boolean // the "rotate your phone" hint, until it's dismissed
+  camera: CameraChoice // overhead (the classic) or the sideline broadcast (lib/live/broadcast.ts)
+  sound: boolean // the crowd, the whistle and the hits (lib/live/sound.ts)
+  volume: number // 0-100
+  vibration: boolean // taps on big moments (lib/live/haptics.ts)
 }
 
 const KEY = 'cfbcoach.live.prefs'
-export const DEFAULT_PREFS: LivePrefs = { calls: null, askFourth: true, askTry: true, clock: 'realtime', mode: 'full', delayOfGame: false, view: null, rotateHint: true }
+export const DEFAULT_PREFS: LivePrefs = { calls: null, askFourth: true, askTry: true, clock: 'realtime', mode: 'full', delayOfGame: false, view: null, rotateHint: true, camera: 'auto', sound: true, volume: 70, vibration: true }
 
 const listeners = new Set<() => void>()
 let cached: LivePrefs | null = null
