@@ -26,13 +26,14 @@ export default function PostseasonPage() {
   if (!p) return <Skeleton h={480} radius="lg" />
   const involves = (g: GameLine) => g.home.key === mine || g.away.key === mine
   const bowls = [...p.bowls].sort((a, b) => Number(involves(b)) - Number(involves(a)))
+  const titles = [...p.title_games].sort((a, b) => Number(involves(b)) - Number(involves(a))) // the player's first, like the bowls
   const nothing = !p.title_games.length && !p.cfp && !p.bowls.length && !p.fcs
   return (
     <Stack gap="lg">
       <Title order={2}>{p.season} postseason</Title>
       {p.champions.national && <ChampionBanner team={p.champions.national} season={p.season} />}
       {nothing && <Text c="dimmed">The postseason starts after the regular season: the title games, then the playoff and the bowls.</Text>}
-      {p.title_games.length > 0 && <Games title="Conference championships" games={p.title_games} mine={mine} />}
+      {titles.length > 0 && <Games title="Conference championships" games={titles} mine={mine} />}
       {p.cfp && (
         <section className="cc-stat-section" aria-labelledby="post-cfp">
           <h3 className="cc-stat-title" id="post-cfp">

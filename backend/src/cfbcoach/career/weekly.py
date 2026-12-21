@@ -25,10 +25,9 @@ from sqlalchemy import Connection, or_, select
 from cfbcoach.career.coach import read_coach
 from cfbcoach.career.depth import CHART_KEYS, read_depth
 from cfbcoach.career.meta import CareerMeta, read_career
-from cfbcoach.career.teams import load_teams_info
 from cfbcoach.defs.management import load_management
 from cfbcoach.defs.weekly import TodoDef, load_weekly
-from cfbcoach.persistence.schema import game, game_meta, player, player_state
+from cfbcoach.persistence.schema import game, game_meta, player, player_state, team
 
 PLAN_KEY = "weekly_plan"  # game_meta: {"game_id": the game the user last set his plan for}
 
@@ -52,7 +51,13 @@ def _when(days: int) -> str:
 
 
 def _user_id(conn: Connection, meta: CareerMeta) -> int:
-    return load_teams_info(conn, meta.season).by_key[meta.team].id
+    return int(conn.execute(select(team.c.id).where(team.c.key == meta.team)).scalar_one())
+
+
+def _school(conn: Connection, team_id: int, fallback: str) -> str:
+    """A team's school name (one row: the card is read on every Home)."""
+    found = conn.execute(select(team.c.school).where(team.c.id == team_id)).scalar()
+    return str(found) if found is not None else fallback
 
 
 def next_user_game(conn: Connection, meta: CareerMeta, user_id: int) -> Any | None:
@@ -95,7 +100,12 @@ def todo(conn: Connection) -> dict[str, Any]:
     if coach is not None and coach.status != "employed":
         return {"items": [], "total": 0}
     user_id = _user_id(conn, meta)
-    items = [*_depth_items(conn, user_id), *_plan_items(conn, meta, user_id, cfg),
+    # The depth chart matters while a game is to come: not in the offseason, nor once the
+    # postseason has nothing left for the team (an injury "out for the season" then is old news).
+    playing = meta.phase in ("preseason", "regular") or (
+        meta.phase == "postseason" and next_user_game(conn, meta, user_id) is not None)
+    items = [*(_depth_items(conn, user_id) if playing else []),
+             *_plan_items(conn, meta, user_id, cfg),
              *_recruiting_items(conn, meta, user_id, cfg)]
     return {"items": items[:cfg.max_items], "total": len(items)}
 
@@ -153,8 +163,7 @@ def _plan_items(conn: Connection, meta: CareerMeta, user_id: int,
     if plan_checked(conn) == int(upcoming.id):
         return []
     other = upcoming.away_id if upcoming.home_id == user_id else upcoming.home_id
-    teams = load_teams_info(conn, meta.season)
-    school = teams.by_id[other].school if other in teams.by_id else "your opponent"
+    school = _school(conn, int(other), "your opponent")
     return [_item("plan", "plan", f"Set your game plan for {school}",
                   "Read the scouting report, then adjust your sliders or load a saved plan.",
                   PLAYBOOK, action="plan_checked")]
@@ -171,7 +180,7 @@ def _recruiting_items(conn: Connection, meta: CareerMeta, user_id: int,
     if state is None or state.class_year != meta.season + 1 or state.signing_done or state.auto:
         return []
     board = cycle.load_board(conn, seed=meta.seed, season=meta.season, user_key=meta.team,
-                             auto=state.auto)
+                             auto=state.auto, user_only=True)
     rules = board.defs.rules
     mine = {rid: row for rid, row in board.by_team.get(board.user_id, {}).items()
             if row.on_board and board.prospects[rid].status not in cycle.FINAL}
@@ -214,12 +223,11 @@ def _recruiting_items(conn: Connection, meta: CareerMeta, user_id: int,
                                cal.signing_day.isoformat())
         visits = [v for v in board.visits if v.team_id == board.user_id
                   and v.status != cycle.CANCELLED]
-        teams = load_teams_info(conn, meta.season)
         for game_id, when, opponent in home[:1]:
             days = _days(meta, when)
             room = rules.visits.official.per_game - sum(1 for v in visits if v.game_id == game_id)
             if 0 <= days <= cfg.visit_days and room > 0:
-                school = teams.by_id[opponent].school if opponent in teams.by_id else "a visitor"
+                school = _school(conn, int(opponent), "a visitor")
                 items.append(_item(
                     f"visits-{game_id}", "recruiting",
                     f"Room for {room} official visitor{'s' if room != 1 else ''} vs {school}",

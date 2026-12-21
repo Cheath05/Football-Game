@@ -7,6 +7,12 @@ his overall rating, each as standard deviations of the position's pool (every FB
 position), with his team's success and a little narrative (a stream per player and season). The
 Heisman scores production across positions (quarterbacks and backs weigh most) and leans harder on
 winning; 870 voters then each rank three, as voters do, from their own noisy view.
+
+The honours come on their real days in December (the season calendar): the national awards,
+coaches' awards, All-America and all-conference teams and conference players of the year on the
+awards show's day (``award_honours``), the Heisman two days later (``award_heisman``). Like the
+real voters, every vote (and the watch) counts the regular season and the conference title games
+only: bowls and the playoff come after.
 """
 
 from collections import defaultdict
@@ -22,10 +28,11 @@ from cfbcoach.career.news import NewsDesk
 from cfbcoach.career.teams import Teams
 from cfbcoach.core.rng import derive_random, normal
 from cfbcoach.history.config import AwardsDef, HistoryDef, load_history
-from cfbcoach.history.stats import flat, line_text, production, season_lines
+from cfbcoach.history.stats import flat, line_text, production, season_flats
 from cfbcoach.history.tables import all_team, award
 from cfbcoach.persistence.schema import game, player, poll, staff
 
+VOTED_KINDS = ("regular", "title")  # the games the votes count
 OFFENSE = ("QB", "RB", "WR", "TE")
 DEFENSE = ("EDGE", "DT", "LB", "CB", "S")
 
@@ -54,12 +61,15 @@ class Candidate:
         return f"{self.first_name} {self.last_name}"
 
 
-def team_records(conn: Connection, season: int) -> dict[int, tuple[int, int]]:
-    """Every team's wins and losses so far this season (every kind of game)."""
+def team_records(conn: Connection, season: int, kinds: Sequence[str] | None = None
+                 ) -> dict[int, tuple[int, int]]:
+    """Every team's wins and losses so far this season (every kind of game, or ``kinds``)."""
     out: dict[int, list[int]] = defaultdict(lambda: [0, 0])
-    for r in conn.execute(select(game.c.home_id, game.c.away_id, game.c.home_score,
-                                 game.c.away_score).where(game.c.season == season,
-                                                          game.c.status == "final")):
+    query = select(game.c.home_id, game.c.away_id, game.c.home_score, game.c.away_score).where(
+        game.c.season == season, game.c.status == "final")
+    if kinds is not None:
+        query = query.where(game.c.kind.in_(kinds))
+    for r in conn.execute(query):
         home_won = r.home_score > r.away_score
         out[int(r.home_id)][0 if home_won else 1] += 1
         out[int(r.away_id)][1 if home_won else 0] += 1
@@ -93,14 +103,19 @@ def _z(values: Sequence[float]) -> list[float]:
 
 
 def candidates(conn: Connection, meta: CareerMeta, teams: Teams,
-               cfg: HistoryDef | None = None) -> list[Candidate]:
-    """Every FBS player with his season so far, scored at his position and for the Heisman."""
+               cfg: HistoryDef | None = None, *, watch: bool = False) -> list[Candidate]:
+    """Every FBS player with his season so far, scored at his position and for the Heisman.
+    ``watch`` (the Heisman watch): only the Heisman scores of those who have played are worked
+    out (the same values; the position scores and the others' stories are left out)."""
     cfg = cfg or load_history()
     a = cfg.awards
     fbs = {t.id for t in teams.by_key.values() if t.level == "FBS"}
-    lines, games, line_team = season_lines(conn, meta.season)
-    records = team_records(conn, meta.season)
+    flats, games, line_team = season_flats(conn, meta.season, VOTED_KINDS)
+    records = team_records(conn, meta.season, VOTED_KINDS)
     ap = ap_ranks(conn, meta.season)
+    zero = flat({})
+    nothing = production(zero, a)
+    terms: dict[int, float] = {}
     out: list[Candidate] = []
     for r in conn.execute(select(player.c.id, player.c.key, player.c.first_name,
                                  player.c.last_name, player.c.position, player.c.team_id,
@@ -110,14 +125,18 @@ def candidates(conn: Connection, meta: CareerMeta, teams: Teams,
         tid = line_team.get(pid, int(r.team_id))
         if tid not in fbs:
             continue
-        f = flat(lines.get(pid, {}))
+        kept = flats.get(pid)
+        f = dict(kept if kept is not None else zero)
+        term = terms.get(tid)
+        if term is None:
+            term = terms[tid] = _team_term(a, records.get(tid, (0, 0)), ap.get(tid))
         c = Candidate(pid, r.key, r.first_name, r.last_name, r.position, tid, int(r.overall),
-                      games[pid], f, production(f, a),
-                      _team_term(a, records.get(tid, (0, 0)), ap.get(tid)))
-        c.line = line_text(c.position, f)
+                      games[pid], f, production(f, a) if kept is not None else nothing, term)
+        if not watch:  # the watch writes only its leaders' lines (watch_list)
+            c.line = line_text(c.position, f)
         out.append(c)
     by_pos: dict[str, list[Candidate]] = defaultdict(list)
-    for c in out:
+    for c in out if not watch else ():
         by_pos[c.position].append(c)
     for pos, group in by_pos.items():
         w = a.weights.get(pos)
@@ -132,11 +151,30 @@ def candidates(conn: Connection, meta: CareerMeta, teams: Teams,
     hv = [c.prod * h.position.get(c.position, h.position.get("default", 0.3))
           if c.games >= a.min_games or meta.phase in ("preseason", "regular") else 0.0
           for c in out]
+    stories = _stories(meta, "heisman-story", a.noise)
     for c, z in zip(out, _z(hv), strict=True):
-        story = normal(derive_random(meta.seed, "heisman-story", meta.season, c.key), 0, a.noise)
+        if watch and c.games <= 0:
+            continue
+        told = stories.get(c.key)
+        if told is None:
+            told = stories[c.key] = normal(derive_random(
+                meta.seed, "heisman-story", meta.season, c.key), 0, a.noise)
         tier = h.tier.get(teams.by_id[c.team_id].tier, 0.0)
-        c.heisman = z + h.team_weight * c.team_term + tier + story
+        c.heisman = z + h.team_weight * c.team_term + tier + told
     return out
+
+
+_STORIES: dict[tuple[int, int, str, float], dict[str, float]] = {}
+
+
+def _stories(meta: CareerMeta, stream: str, noise: float) -> dict[str, float]:
+    """Each player's narrative draw for the season (a stream per player, so the same whenever
+    it's drawn), kept for the current career's season only."""
+    key = (meta.seed, meta.season, stream, noise)
+    if key not in _STORIES:
+        _STORIES.clear()
+        _STORIES[key] = {}
+    return _STORIES[key]
 
 
 def heisman_vote(meta: CareerMeta, pool: Sequence[Candidate], cfg: AwardsDef
@@ -195,34 +233,66 @@ def _coach_rows(conn: Connection, fbs: set[int], roles: Sequence[str]) -> list[A
                                          staff.c.team_id.in_(fbs)))))
 
 
-def award_season(conn: Connection, meta: CareerMeta, teams: Teams, desk: NewsDesk,
-                 stamp: str) -> None:
-    """Every award of the finished season, its All-America and all-conference teams, and news."""
+def _row(meta: CareerMeta, name: str, rank: int, c: Candidate | None = None,
+         **extra: Any) -> dict[str, Any]:
+    return {"season": meta.season, "award": name, "conference": extra.pop("conference", ""),
+            "rank": rank, "player_id": c.id if c else None, "staff_id": None,
+            "team_id": c.team_id if c else None, "points": None, "first_place": None,
+            "finalist": False, "line": c.line if c else None, **extra}
+
+
+def given(conn: Connection, season: int, heisman: bool) -> bool:
+    """Whether the season's Heisman (``heisman``) or its other honours have been given."""
+    which = award.c.award == "heisman" if heisman else award.c.award != "heisman"
+    return conn.execute(select(award.c.id).where(award.c.season == season, which)
+                        .limit(1)).first() is not None
+
+
+def award_heisman(conn: Connection, meta: CareerMeta, teams: Teams, desk: NewsDesk,
+                  stamp: str) -> None:
+    """The Heisman vote (the Saturday after the conference championship games), and news."""
+    cfg = load_history()
+    a = cfg.awards
+    pool = candidates(conn, meta, teams, cfg)
+    played = [c for c in pool if c.games >= a.min_games]
+    conn.execute(award.delete().where(award.c.season == meta.season,
+                                      award.c.award == "heisman"))
+    vote = heisman_vote(meta, played or pool, a)
+    finalists = {c.id for c, _, _ in vote[:a.heisman.finalists]}
+    rows = [_row(meta, "heisman", i + 1, c, points=pts, first_place=first,
+                 finalist=c.id in finalists) for i, (c, pts, first) in enumerate(vote)]
+    if rows:
+        conn.execute(award.insert(), rows)
+    if vote:
+        hw = vote[0][0]
+        t = teams.by_id[hw.team_id]
+        desk.post(stamp, "award", t, f"{t.school}'s {hw.name} wins the Heisman Trophy",
+                  f"The {hw.position} ({hw.line}) won the vote with {vote[0][1]:,} points; "
+                  f"{', '.join(c.name for c, _, _ in vote[1:a.heisman.finalists])} were the other "
+                  f"finalists.")
+
+
+def award_honours(conn: Connection, meta: CareerMeta, teams: Teams, desk: NewsDesk,
+                  stamp: str) -> None:
+    """The season's other honours (the awards show's week in December): the national position
+    awards, Coach of the Year and the Broyles, conference players of the year, the All-America
+    and all-conference teams, and news."""
     cfg = load_history()
     a = cfg.awards
     pool = [c for c in candidates(conn, meta, teams, cfg)]
     played = [c for c in pool if c.games >= a.min_games]
-    conn.execute(award.delete().where(award.c.season == meta.season))
+    conn.execute(award.delete().where(award.c.season == meta.season,
+                                      award.c.award != "heisman"))
     conn.execute(all_team.delete().where(all_team.c.season == meta.season))
     rows: list[dict[str, Any]] = []
     user = teams.by_key[meta.team]
 
     def row(name: str, rank: int, c: Candidate | None = None, **extra: Any) -> dict[str, Any]:
-        return {"season": meta.season, "award": name, "conference": extra.pop("conference", ""),
-                "rank": rank, "player_id": c.id if c else None, "staff_id": None,
-                "team_id": c.team_id if c else None, "points": None, "first_place": None,
-                "finalist": False, "line": c.line if c else None, **extra}
+        return _row(meta, name, rank, c, **extra)
 
-    vote = heisman_vote(meta, played or pool, a)
-    finalists = {c.id for c, _, _ in vote[:a.heisman.finalists]}
-    for i, (c, pts, first) in enumerate(vote):
-        rows.append(row("heisman", i + 1, c, points=pts, first_place=first,
-                        finalist=c.id in finalists))
     winners: dict[str, Candidate] = {}
-    if vote:
-        winners["heisman"] = vote[0][0]
     for d in a.list:
-        if not d.positions:
+        if not d.positions or d.key == "heisman":
             continue
         # Those who played a season at the positions; linemen have no lines, so all of them.
         group = [c for c in played if c.position in d.positions] \
@@ -234,7 +304,7 @@ def award_season(conn: Connection, meta: CareerMeta, teams: Teams, desk: NewsDes
             winners[d.key] = order[0]
 
     fbs = {t.id for t in teams.by_key.values() if t.level == "FBS"}
-    records = team_records(conn, meta.season)
+    records = team_records(conn, meta.season, VOTED_KINDS)
     final_ap = ap_ranks(conn, meta.season)
     pre_ap = ap_ranks(conn, meta.season, preseason=True)
     coach = a.coach
@@ -296,13 +366,6 @@ def award_season(conn: Connection, meta: CareerMeta, teams: Teams, desk: NewsDes
     if team_rows:
         conn.execute(all_team.insert(), team_rows)
 
-    if "heisman" in winners:
-        hw = winners["heisman"]
-        t = teams.by_id[hw.team_id]
-        desk.post(stamp, "award", t, f"{t.school}'s {hw.name} wins the Heisman Trophy",
-                  f"The {hw.position} ({hw.line}) won the vote with {vote[0][1]:,} points; "
-                  f"{', '.join(c.name for c, _, _ in vote[1:a.heisman.finalists])} were the other "
-                  f"finalists.")
     mine = [(d.name, winners[d.key]) for d in a.list if d.key in winners
             and d.key != "heisman" and winners[d.key].team_id == user.id]
     aa = [c for no, _, _, c in all_teams(pool, cfg.all_teams.slots, cfg.all_teams.all_america)
@@ -317,5 +380,8 @@ def award_season(conn: Connection, meta: CareerMeta, teams: Teams, desk: NewsDes
 def watch_list(conn: Connection, meta: CareerMeta, teams: Teams, n: int = 10
                ) -> list[Candidate]:
     """The Heisman watch: the leading candidates on the stats so far."""
-    pool = [c for c in candidates(conn, meta, teams) if c.games > 0]
-    return sorted(pool, key=lambda c: (-c.heisman, c.id))[:n]
+    pool = [c for c in candidates(conn, meta, teams, watch=True) if c.games > 0]
+    leaders = sorted(pool, key=lambda c: (-c.heisman, c.id))[:n]
+    for c in leaders:
+        c.line = line_text(c.position, c.stats)
+    return leaders

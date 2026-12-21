@@ -402,7 +402,9 @@ class Board:
 
 
 def load_board(conn: Connection, *, seed: int, season: int, user_key: str, auto: bool,
-               defs: RecruitingDefs | None = None) -> Board:
+               defs: RecruitingDefs | None = None, user_only: bool = False) -> Board:
+    """The class's recruiting state. ``user_only``: of the programs' boards, only the user's
+    (Home's to-do card reads his board and nothing else; never step or save such a board)."""
     defs = defs or load_recruiting()
     class_year = season + 1
     programs = load_programs(conn, defs, season, user_key)
@@ -436,7 +438,8 @@ def load_board(conn: Connection, *, seed: int, season: int, user_key: str, auto:
                 conn, "SELECT i.recruit_id, i.team_id, i.interest, i.on_board, i.added_on, "
                 "i.last_points, i.knowledge, i.calls, i.texts, i.coach_visit, i.coach_visits, "
                 "i.view FROM recruit_interest i JOIN recruit r ON r.id = i.recruit_id "
-                "WHERE r.class_year = ?", (class_year,))}
+                "WHERE r.class_year = ?" + (" AND i.team_id = ?" if user_only else ""),
+                (class_year, user_id) if user_only else (class_year,))}
     offers = {(int(r.recruit_id), int(r.team_id)): Offer(
         int(r.recruit_id), int(r.team_id), r.made_on, r.status)
         for r in conn.execute(select(recruit_offer)

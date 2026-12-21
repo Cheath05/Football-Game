@@ -86,6 +86,9 @@ def test_depth_holes_and_injured_starters(api: TestClient, session: CareerSessio
     assert api.put("/api/depth-chart", json={"chart": {"QB": [qbs[0]["id"]]}}).status_code == 200
     keys = _keys(api)
     assert "hole-QB" in keys and not any(k.startswith("injured-QB") for k in keys)
+    # The season over: no game to set the chart for, so no depth items
+    assert api.post("/api/career/advance", json={"to": "season_end"}).status_code == 200
+    assert not any(k.startswith(("hole-", "injured-")) for k in _keys(api))
 
 
 def test_the_game_plan_item(api: TestClient) -> None:

@@ -8,8 +8,11 @@ row; its conference; the rivals on its schedule), so reading them on any day of 
 the same goals. Their verdict is stored with the season in the coach's history
 (``CoachSeason.goals``), so a later season can look back at it.
 
-A goal's status: ``met`` or ``missed`` once settled; before that ``on_track``, ``behind``, or
-``open`` (a rivalry game still to play). They feed the hot seat (coach.py), bounded either way:
+A goal's status: ``met`` or ``missed`` once settled; before that ``on_track`` or ``behind`` once
+there is evidence to judge it by, and until then ``not_started`` (no game of the kind it counts
+played yet) or ``in_progress`` (a recruiting class too young to judge as behind), or ``open`` (a
+rivalry game still to play). Only ``on_track`` and ``behind`` count on the hot seat before the
+end. They feed the hot seat (coach.py), bounded either way:
 met goals cool it, missed ones heat it, and during the season goals still in play count by
 ``in_play_share``. At the season's end each goal met or missed moves reputation a little.
 """
@@ -35,7 +38,7 @@ from cfbcoach.defs.postseason import load_postseason
 from cfbcoach.defs.season import load_season_config
 from cfbcoach.persistence.schema import finance, game, poll
 
-Status = Literal["met", "missed", "on_track", "behind", "open"]
+Status = Literal["met", "missed", "on_track", "behind", "open", "not_started", "in_progress"]
 SETTLED = ("met", "missed")
 
 
@@ -156,7 +159,7 @@ class _Season:
         self.state = read_state(conn, meta.season)
         self.done = final or self.state.done  # the season is over: every goal is settled
         tid = self.team.id
-        self.wins = self.losses = self.left = self.regular = 0
+        self.wins = self.losses = self.left = self.regular = self.conference_played = 0
         self.kinds: set[str] = set()
         self.games: list[Any] = list(conn.execute(select(game).where(
             game.c.season == meta.season, (game.c.home_id == tid) | (game.c.away_id == tid))
@@ -170,7 +173,9 @@ class _Season:
             won = (g.home_score > g.away_score) == (g.home_id == tid)
             self.wins += won
             self.losses += not won
+            self.conference_played += bool(g.conference_game) and g.kind == "regular"
         self.regular_over = meta.phase in ("postseason", "offseason") or self.done
+        self.started = self.wins + self.losses > 0 or self.regular_over  # any evidence yet
         self._view: Any = None
 
     @property
@@ -213,6 +218,10 @@ def _class_rank(conn: Connection, class_year: int, team_id: int) -> tuple[int | 
     return 1 + sum(1 for tid, p in points.items() if p > mine), len(by_team[team_id])
 
 
+def _games(n: int) -> str:
+    return f"{n} {'game' if n == 1 else 'games'}"
+
+
 def _wins(s: _Season, g: Goal) -> GoalProgress:
     n = g.target or 0
     text = f"{s.wins} of {n} wins"
@@ -220,6 +229,8 @@ def _wins(s: _Season, g: Goal) -> GoalProgress:
         return GoalProgress(g, "met", text)
     if s.done or (s.state.cfp is not None and s.wins + s.left < n):
         return GoalProgress(g, "missed", text)
+    if not s.started:
+        return GoalProgress(g, "not_started", f"{n} wins needed, {_games(s.left)} to play")
     status: Status = "on_track" if s.projected() >= n - 0.25 else "behind"
     return GoalProgress(g, status, f"{text}, {s.left} {'game' if s.left == 1 else 'games'} left"
                         if s.left else text)
@@ -233,6 +244,8 @@ def _bowl(s: _Season, g: Goal) -> GoalProgress:
     n = g.target or 6
     if s.wins >= n:
         return GoalProgress(g, "on_track", f"Bowl-eligible at {s.wins}-{s.losses}")
+    if not s.started:
+        return GoalProgress(g, "not_started", f"{n} wins make a team bowl-eligible")
     status: Status = "on_track" if s.projected() >= n - 0.25 else "behind"
     return GoalProgress(g, status, f"{s.wins} wins: {n} make a team bowl-eligible")
 
@@ -246,6 +259,9 @@ def _playoff(s: _Season, g: Goal) -> GoalProgress:
     size = load_postseason().cfp.format_for(s.meta.season, cfp_override(s.meta)).teams
     cfp = _latest_rank(s.conn, s.meta.season, "cfp", s.team.id)
     ap = _latest_rank(s.conn, s.meta.season, "ap", s.team.id)
+    if not s.started:  # a preseason ranking is no result
+        where = f"#{ap} in the preseason AP poll" if ap is not None else "Season not started"
+        return GoalProgress(g, "not_started", f"{where} ({size} teams get in)")
     if cfp is not None:
         return GoalProgress(g, "on_track" if cfp <= size else "behind",
                             f"#{cfp} in the CFP rankings ({size} teams get in)")
@@ -282,6 +298,8 @@ def _conference_title(s: _Season, g: Goal) -> GoalProgress:
         return GoalProgress(g, "met" if won else "missed",
                             "Conference champions" if won
                             else f"{_ordinal(place)} in the {s.team.conference_name}")
+    if not s.conference_played:
+        return GoalProgress(g, "not_started", "No conference games played yet")
     status: Status = "on_track" if place <= 2 else "behind"
     return GoalProgress(g, status, f"{_ordinal(place)} in the {s.team.conference_name}")
 
@@ -291,6 +309,8 @@ def _conference_top(s: _Season, g: Goal) -> GoalProgress:
     text = f"{_ordinal(place)} in the {s.team.conference_name} (top {top} needed)"
     if s.regular_over:
         return GoalProgress(g, "met" if place <= top else "missed", text)
+    if not s.conference_played:
+        return GoalProgress(g, "not_started", f"No conference games played yet (top {top} needed)")
     return GoalProgress(g, "on_track" if place <= top else "behind", text)
 
 
@@ -313,15 +333,30 @@ def _rival_goal(s: _Season, g: Goal) -> GoalProgress:
 
 
 def _recruiting(s: _Season, g: Goal) -> GoalProgress:
+    """A class is judged behind only once it can be: from the early signing period, or once it
+    has ``class_judged_at`` commits. Before that a class short of the mark is in progress (a
+    class already inside it is on track)."""
     rank, size = _class_rank(s.conn, s.meta.season + 1, s.team.id)
     top = g.target or 30
+    early = date.fromisoformat(s.meta.game_date) < _early_signing(s.meta)
     if rank is None:
         text = "No commitments yet"
-        return GoalProgress(g, "missed" if s.done else "behind", text)
+        if s.done:
+            return GoalProgress(g, "missed", text)
+        return GoalProgress(g, "not_started" if early else "behind", text)
     text = f"#{rank} class, {size} {'commit' if size == 1 else 'commits'} (top {top} needed)"
     if s.done:
         return GoalProgress(g, "met" if rank <= top else "missed", text)
-    return GoalProgress(g, "on_track" if rank <= top else "behind", text)
+    if rank <= top:
+        return GoalProgress(g, "on_track", text)
+    young = early and size < load_coach().goals.class_judged_at
+    return GoalProgress(g, "in_progress" if young else "behind", text)
+
+
+def _early_signing(meta: CareerMeta) -> date:
+    from cfbcoach.career.loop import career_calendar
+
+    return career_calendar(meta).early_signing.start
 
 
 _CHECKS = {"wins": _wins, "bowl": _bowl, "playoff": _playoff,

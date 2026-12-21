@@ -60,12 +60,15 @@ from cfbcoach.engine.coordinator import (
     field_zone,
     formation_for,
     fourth_down,
+    ice,
+    kick_setup,
     kneel,
     observe,
     offense_call,
     onside,
     play_clock_used,
     resolve_plan,
+    snap_used,
     spike,
     top_defense,
     top_offense,
@@ -217,13 +220,21 @@ class Game:
         # the four-minute offense, kneels, spikes, last-second kicks) can't apply: every one of
         # them needs the half to be within the longest of their thresholds of its end.
         c = fb.coord.clock
-        self.calm_above = max(c.protect, c.hurry_game, c.hurry_half, c.timeout_defense,
-                              c.timeout_offense, c.spike, c.kick_fg + 4, c.hail_mary,
+        self.calm_above = max(c.protect, c.hurry_game + c.hurry_per_score * (c.hurry_scores - 1),
+                              c.hurry_half, c.timeout_defense, c.timeout_offense, c.spike,
+                              c.kick_fg + 4, c.hail_mary, c.kick_window, c.half_defense,
                               4 * r.play_clock)
+        # where each kicker is reliable enough to play for a last kick (coordinator.kick_for_it)
+        for side in (0, 1):
+            k = self.rosters[side].specialist("K")
+            self.state.kick_from[side] = next(
+                (yl for yl in range(1, 100)
+                 if fg_make(fb, k.leg, k.aim, 100 - yl) >= c.kick_p), 101)
         self._u: list[float] | None = None
         self._last: Play | None = None
         self.last_used: float | None = None  # play-clock seconds used before the last snap
         self._delay = False  # the coming snap is a delay of game (the user let the clock run out)
+        self._spiking = False  # the coming snap is a spike (decided before the play clock ran)
         # A watched game records each snap for the choreographer (engine/trace.py): no draws.
         self.tracing = False
         self.trace: Trace | None = None
@@ -354,6 +365,8 @@ class Game:
         mode = CLOCK_NORMAL if calm else clock_mode(st, side, fb)
         u = self._uniforms()
         used = play_clock_used(fb, self.plans[side], mode, u[U_TEMPO])
+        if not calm:
+            used = snap_used(fb, st, mode, used, spike(fb, st))
         t = fb.coord.tempo
         line_up = (t.hurry if mode == CLOCK_HURRY else t.used[2]) - t.jitter
         stopped = st.clock_mode == ON_SNAP or st.untimed
@@ -377,6 +390,7 @@ class Game:
         self.trace = None
         self.last_used = None
         self._delay = False
+        self._spiking = False
         while st.phase != END:
             if st.phase in (SCRIMMAGE, KICKOFF) and not st.ot and st.clock <= 0 \
                     and not st.untimed:
@@ -558,10 +572,19 @@ class Game:
                         return
                 self._timeout(side)
             return
-        for side in (st.offense, 1 - st.offense):
-            if wants_timeout(self.fb, st, side, st.timeouts[side]):
-                self._timeout(side)
-                return
+        fb = self.fb
+        run = kick_setup(fb, st)
+        if run is not None:  # playing for a last kick: let it run down, then stop it
+            if rules.run_clock(self, run, st.offense, between=True) or st.clock_mode == ON_SNAP:
+                return  # (the two-minute timeout stopped it first)
+            self._timeout(st.offense)
+        else:
+            for side in (st.offense, 1 - st.offense):
+                if wants_timeout(fb, st, side, st.timeouts[side]):
+                    self._timeout(side)
+                    break
+        if ice(fb, st):
+            self._timeout(1 - st.offense)
 
     def _timeout(self, side: int) -> None:
         st = self.state
@@ -583,6 +606,9 @@ class Game:
         side = st.offense
         mode = CLOCK_NORMAL if calm else clock_mode(st, side, self.fb)
         used = play_clock_used(self.fb, self.plans[side], mode, u[U_TEMPO])
+        if not calm:  # the end of a half: a spike, a hurried snap, a last kick (decided first)
+            self._spiking = spike(self.fb, st)
+            used = snap_used(self.fb, st, mode, used, self._spiking)
         if cmd is not None:
             plan = self.play_clock_plan()
             assert plan is not None
@@ -596,12 +622,13 @@ class Game:
 
     # --- Calls --------------------------------------------------------------------------------
 
-    def _special(self, fg_p: float) -> str | None:
-        """The clock's own calls: kneel, spike, a last-second kick or Hail Mary."""
+    def _special(self, fg_p: float, spiking: bool | None = None) -> str | None:
+        """The clock's own calls: kneel, spike, a last-second kick or Hail Mary. ``spiking`` is
+        the spike decided before the play clock ran (None: decide it now, before it runs)."""
         fb, st = self.fb, self.state
         if kneel(fb, st):
             return "kneel"
-        if spike(fb, st):
+        if spike(fb, st) if spiking is None else spiking:
             return "spike"
         return end_of_half(fb, st, fg_p)
 
@@ -714,7 +741,7 @@ class Game:
             fg_p = fg_make(fb, kicker.leg, kicker.aim, 100 - st.yardline)
         dd, zone = dd_bucket(st.down, st.distance), field_zone(st.yardline)
         mode = CLOCK_NORMAL if calm else clock_mode(st, side, fb)
-        special = None if calm else self._special(fg_p)
+        special = None if calm else self._special(fg_p, self._spiking)
         choice = "go"
         if special == "fg":
             choice = "fg"

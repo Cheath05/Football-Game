@@ -29,6 +29,7 @@ const KIND_LABELS: Record<KeyDateKind, string> = {
   postseason: 'Title games',
   cfp: 'Playoff',
   bowls: 'Bowls',
+  awards: 'Awards',
   portal: 'Transfer portal',
   draft: 'NFL Draft',
 }

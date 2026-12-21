@@ -33,6 +33,8 @@ export default function CoachCard() {
 /** The hot seat as a meter: its word and value, and what the athletic director expects. */
 export function HotSeatMeter({ heat }: { heat: HotSeat }) {
   const color = heatColor(heat.value)
+  // The regular season played out: nothing left to be on pace for (the record is the regular season's).
+  const done = heat.wins + heat.losses > 0 && heat.projected_wins === heat.wins
   return (
     <div style={{ display: 'grid', gap: 6 }}>
       <div className="cc-section-head">
@@ -45,7 +47,9 @@ export function HotSeatMeter({ heat }: { heat: HotSeat }) {
         <span className="cc-bar-fill" style={{ width: `${heat.value}%`, background: color }} />
       </div>
       <span className="cc-staff-sub">
-        {heat.wins}-{heat.losses}, on pace for {heat.projected_wins.toFixed(1)} wins; the athletic director expects {heat.expected_wins.toFixed(1)}
+        {done
+          ? `${heat.wins}-${heat.losses} in the regular season; the athletic director expected ${heat.expected_wins.toFixed(1)}`
+          : `${heat.wins}-${heat.losses}, on pace for ${heat.projected_wins.toFixed(1)} wins; the athletic director expects ${heat.expected_wins.toFixed(1)}`}
         {heat.goal ? ` (${heat.goal})` : ''}.{goalsNote(heat)}
         {heat.firing ? '' : ' He can’t fire you in this career.'}
       </span>

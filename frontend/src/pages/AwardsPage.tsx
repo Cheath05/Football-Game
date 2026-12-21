@@ -9,11 +9,12 @@ import QueryProblem from '../components/QueryProblem'
 import Segmented from '../components/Segmented'
 import Tag from '../components/game/Tag'
 import { careerTeam } from '../lib/career'
+import { shortDate } from '../lib/games'
 import { usePageHeader } from '../lib/pageHeader'
 
 // The season's awards (M9): the Heisman and its vote, every national award with its finalists, the
-// All-America teams, and a conference's players of the year and all-conference teams. Before the
-// first season ends: the Heisman watch.
+// All-America teams, and a conference's players of the year and all-conference teams. Until the
+// Heisman is presented (mid-December, after the other awards): the Heisman watch.
 export default function AwardsPage() {
   usePageHeader('Awards', '/history')
   const search = useSearch({ from: '/awards' })
@@ -41,11 +42,9 @@ export default function AwardsPage() {
           />
         )}
       </div>
-      {a.heisman.length === 0 ? (
-        <Watch />
-      ) : (
+      {a.heisman.length === 0 ? <Watch /> : <Heisman a={a} mine={mine} />}
+      {(a.all_america.length > 0 || a.awards.some((x) => x.key !== 'heisman' && x.winner)) && (
         <>
-          <Heisman a={a} mine={mine} />
           <National a={a} mine={mine} />
           <Teams title="All-America teams" teams={a.all_america} mine={mine} id="aa" no={search.aa} onNo={(aa) => set({ aa })} />
           <Conference a={a} mine={mine} onConference={(conference) => set({ conference, ac: undefined })} no={search.ac} onNo={(ac) => set({ ac })} />
@@ -208,7 +207,9 @@ function Watch() {
         Heisman watch
       </h3>
       <Text size="sm" c="dimmed">
-        The awards come at the season’s end. These are the leading candidates so far.{' '}
+        {w?.heisman_day && w.awards_day
+          ? `The national awards and All-America teams come on ${shortDate(w.awards_day)}, the Heisman on ${shortDate(w.heisman_day)}, voted on the regular season and the conference title games. These are the leading candidates so far.`
+          : 'These are the leading candidates so far.'}{' '}
         <Link to="/leaders" className="cc-text-link">
           National leaders ›
         </Link>

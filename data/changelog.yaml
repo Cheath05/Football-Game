@@ -30,6 +30,24 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.11"
+  date: "2026-12-21"
+  title: "Pixel-art games from the sideline, smarter AI coaches, realistic polls and award dates"
+  changes:
+    - "New look for live games: a side view from the sideline, like a TV game, drawn in pixel art. The end zones stay at the left and right, so you watch each drive march across the screen; the teams change ends every quarter (the home team attacks right in the 1st and 3rd)."
+    - "The players are pixel figures in their team's uniforms (the home team in its colors, the visitors in white): they get down in their stance, run, block, backpedal, throw, catch, dive for tackles, go down and get back up, kick and hold, and celebrate touchdowns."
+    - "A full stadium: stands packed with both teams' fans who jump up on big plays, light towers, benches on both sidelines, end zones painted with each team's name, a logo at midfield, the down marker and chains, and the ball arcing through the air with its shadow on the grass."
+    - "The side view is the default whichever way you hold your phone. Prefer the old look? Pick Coach's view (overhead) under Camera in the game's menu or in Settings > Watching games."
+    - "AI coaches manage the end of each half: they spike the ball to stop the clock, kneel out the half when nothing can come of it, and when tied late in field-goal range they run the clock down, call timeout with seconds left and kick for the win. Opponents ice the kicker, and a defense calls timeouts before the half to get the ball back."
+    - "Teams trailing late play to catch up: they hurry earlier when down two or three scores, go for it on 4th down instead of punting, and kick a field goal only when it ties, wins or cuts the deficit to one score. 4th-down calls follow a more realistic chart, and onside kicks come when they're needed."
+    - "Polls: a ranked team that doesn't play holds its place, late in the season records count more than big names (11-1 teams finish ahead of 9-3 brands), and the final AP and Coaches polls put the national champion at #1."
+    - "Awards on their real dates: the national awards, All-Americans and all-conference teams on the Thursday before the Heisman, and the Heisman on the Saturday after the conference championship games. Votes count the regular season and title games, and the Heisman watch shows when they're given."
+    - "Sim to next event (in Continue's menu, now in the offseason too) stops at selection day, awards day, Heisman day, the portal's opening, the early signing period and National Signing Day."
+    - "Your athletic director's goals read Not started or In progress until there's something to judge, instead of Behind in July."
+    - "The portal assistant keeps chasing undecided transfers after the entry window closes, until early February."
+    - "Faster: simming through the postseason is about 20% quicker, and Home's Heisman watch and This week card load much faster."
+    - "Fixes: Home no longer says your season is over before the title games and selection day; records show the right year for January bowl and playoff games; the preseason poll no longer marks every team NR; This week stops nagging about injured starters once your season is over; your own title game comes first on the Postseason page; the hot seat shows your final regular-season record; the Staff page explains its budget is for the assistants; and the playoff bracket's dates fit on a phone."
+
 - version: "1.10"
   date: "2026-12-17"
   title: "A weekly to-do list, scouting reports, instant replay, game sound and more"

@@ -38,7 +38,7 @@ from cfbcoach.engine.config import (
     Play,
 )
 from cfbcoach.engine.inputs import GamePlan, TeamInput
-from cfbcoach.engine.state import RUNNING, GameState
+from cfbcoach.engine.state import ON_SNAP, READY, RUNNING, SCRIMMAGE, GameState
 
 # The call stream's uniforms per snap: [0] the snap's choice (4th down, try, onside), [1-3] the
 # offensive candidates, [4] the formation, [5-7] coverages, [8-10] blitzes, [11-13] packages,
@@ -97,19 +97,47 @@ def field_zone(yardline: int) -> int:
     return 2 if yardline < 96 else 3
 
 
+def scores_needed(fb: Football, deficit: int) -> int:
+    """How many scores (a touchdown and a 2-point try each) a deficit takes to tie or lead."""
+    return -(-deficit // fb.coord.clock.per_score) if deficit > 0 else 0
+
+
+def kick_for_it(fb: Football, st: GameState, side: int, half_left: float) -> bool:
+    """Whether ``side``'s offense plays for a kick at the end of the half: close to the end, the
+    ball where its kicker is reliable, and (in the 4th quarter) a kick that ties or wins."""
+    c, rules = fb.coord.clock, fb.rules
+    if st.ot or half_left > c.kick_window or st.yardline < st.kick_from[side]:
+        return False
+    if st.period <= rules.quarters // 2:
+        return bool(half_left <= c.kick_window_half)
+    lead = st.score[side] - st.score[1 - side]
+    return bool(st.period >= rules.quarters and -rules.points.fg <= lead <= 0)
+
+
 def clock_mode(st: GameState, side: int, fb: Football) -> int:
-    """Whether ``side``'s offense is hurrying (needs points late), protecting a lead, or neither."""
+    """Whether ``side``'s offense is hurrying (needs points late), protecting a lead (or running
+    the clock down for a last kick, or out the half), or neither."""
     rules, c = fb.rules, fb.coord.clock
     if st.ot:
         return CLOCK_NORMAL
     lead = st.score[side] - st.score[1 - side]
     half_left = st.half_seconds_left(rules.quarters, rules.quarter_seconds)
+    if half_left <= c.kick_window and kick_for_it(fb, st, side, half_left):
+        return CLOCK_PROTECT
     if st.period <= rules.quarters // 2:
-        return CLOCK_HURRY if half_left <= c.hurry_half else CLOCK_NORMAL
+        if half_left > c.hurry_half:
+            return CLOCK_NORMAL
+        # the two-minute drill when the field is in reach; otherwise run the half out
+        reach = ((c.reach_to - st.yardline) * c.reach_per_yard
+                 - c.reach_timeout * st.timeouts[side])
+        return CLOCK_HURRY if half_left >= reach else CLOCK_PROTECT
     game_left = st.game_seconds_left(rules.quarters, rules.quarter_seconds)
-    if lead < 0 and game_left <= c.hurry_game:
-        return CLOCK_HURRY
-    if lead <= 0 and lead >= -8 and game_left <= c.hurry_half:
+    if lead < 0:
+        need = scores_needed(fb, -lead)
+        extra = c.hurry_per_score * (need - 1) if need <= c.hurry_scores else 0
+        if game_left <= c.hurry_game + extra:
+            return CLOCK_HURRY
+    if lead <= 0 and lead >= -c.per_score and game_left <= c.hurry_half:
         return CLOCK_HURRY
     if lead > 0 and st.period >= rules.quarters and game_left <= c.protect:
         return CLOCK_PROTECT
@@ -589,10 +617,11 @@ def fourth_down(fb: Football, st: GameState, plan: GamePlan, fg_p: float, u: flo
     assert plan.fourth_down is not None
     aggr = float(plan.fourth_down)
     in_range = fg_p >= fd.fg_min
+    fg = rules.points.fg
     if st.ot:
-        if lead < 0 and (lead < -3 or not in_range):
+        if lead < 0 and (lead < -fg or not in_range):
             return "go"  # a field goal can't save it
-        if in_range and (lead >= -3 or dist > 3):
+        if in_range and (lead >= -fg or dist > 3):
             return "fg"
         return "go"
     game_left = st.game_seconds_left(rules.quarters, rules.quarter_seconds)
@@ -601,16 +630,19 @@ def fourth_down(fb: Football, st: GameState, plan: GamePlan, fg_p: float, u: flo
     go_max = fb.go_distance[yl] + fd.per_aggression * (aggr - 50.0) / 50.0
     if late and lead > 0 and game_left <= fb.coord.clock.protect:
         go_max -= fd.per_aggression * fd.protect / 50.0
-    if half_left <= fb.coord.clock.kick_fg + 4 and in_range and not (late and lead < -3):
+    if half_left <= fb.coord.clock.kick_fg + 4 and in_range and not (late and lead < -fg):
         return "fg"
     if late and lead < 0:
-        if game_left <= fd.desperate:
-            if lead >= -3 and in_range:
+        need = scores_needed(fb, -lead)
+        # a kick that ties or wins, or leaves one score fewer to get
+        kick_helps = lead >= -fg or scores_needed(fb, -lead - fg) < need
+        if game_left <= fd.desperate * need:
+            if in_range and kick_helps and (lead >= -fg or game_left >= fd.kick_first):
                 return "fg"
             return "go"
-        if game_left <= fd.late and (lead < -3 or not in_range):
+        if game_left <= fd.late * need and not (in_range and kick_helps):
             go_max = max(go_max, fd.late_go)
-    if in_range and fg_p >= fd.fg_prefer and half_left <= 240 and not (late and lead < -3):
+    if in_range and fg_p >= fd.fg_prefer and half_left <= 240 and not (late and lead < -fg):
         return "fg"
     p_go = 1.0 / (1.0 + math.exp(-(go_max + 0.5 - dist) / fd.softness))
     if u < p_go:
@@ -639,7 +671,11 @@ def onside(fb: Football, st: GameState, u: float) -> tuple[bool, bool]:
     if st.period >= rules.quarters and not st.ot:
         game_left = st.game_seconds_left(rules.quarters, rules.quarter_seconds)
         if lead < 0 and -lead <= o.margin and game_left <= o.late:
-            return True, False
+            # down one score with timeouts to stop the clock: kick deep and trust the defense
+            trust = (-lead <= o.one_score and st.timeouts[side] >= o.deep_timeouts
+                     and game_left > o.one_score_late)
+            if not trust:
+                return True, False
     surprise = u < o.surprise
     return surprise, surprise
 
@@ -653,6 +689,13 @@ def wants_timeout(fb: Football, st: GameState, side: int, timeouts: int) -> bool
     if side == st.offense:
         return (clock_mode(st, side, fb) == CLOCK_HURRY and half_left <= c.timeout_offense
                 and half_left > 1)
+    if st.period <= rules.quarters // 2:
+        # the end of the 1st half: the other side is running it out in its own end, so get the
+        # ball back with time to use
+        return (st.period == rules.quarters // 2
+                and c.half_defense_min < half_left <= c.half_defense
+                and st.yardline < c.half_defense_own and st.down < 4
+                and clock_mode(st, st.offense, fb) != CLOCK_HURRY)
     if st.period < rules.quarters:
         return False
     lead = st.score[side] - st.score[1 - side]
@@ -660,42 +703,103 @@ def wants_timeout(fb: Football, st: GameState, side: int, timeouts: int) -> bool
     return lead < 0 and -lead <= c.timeout_margin and game_left <= c.timeout_defense
 
 
+def kick_setup(fb: Football, st: GameState) -> float | None:
+    """Playing for the last kick with a timeout in hand and the clock running out: the seconds
+    the offense lets run before calling it (so it kicks with ``kick_leave`` left), else None."""
+    if st.ot or st.clock_mode == ON_SNAP or st.phase != SCRIMMAGE:
+        return None
+    side = st.offense
+    rules, c = fb.rules, fb.coord.clock
+    half_left = st.half_seconds_left(rules.quarters, rules.quarter_seconds)
+    if st.timeouts[side] <= 0 or not kick_for_it(fb, st, side, half_left):
+        return None
+    ready = float(rules.ready_delay) if st.clock_mode == READY else 0.0
+    if half_left > rules.play_clock - ready + 1:
+        return None  # the play clock can't run it out: snap and run a play
+    return max(0.0, float(half_left - c.kick_leave))
+
+
+def ice(fb: Football, st: GameState) -> bool:
+    """Whether the defense calls a timeout to ice the kicker (a kick to tie or win, late)."""
+    rules, c = fb.rules, fb.coord.clock
+    side = 1 - st.offense
+    if st.ot or st.phase != SCRIMMAGE or st.timeouts[side] <= 0 or st.period < rules.quarters:
+        return False
+    half_left = st.half_seconds_left(rules.quarters, rules.quarter_seconds)
+    lead = st.score[st.offense] - st.score[side]
+    return bool(half_left <= c.ice and -rules.points.fg <= lead <= 0
+                and (st.down == 4 or half_left <= c.kick_now)
+                and st.yardline >= st.kick_from[st.offense] - c.ice_reach)
+
+
 def kneel(fb: Football, st: GameState) -> bool:
-    """Whether the offense takes a knee: it leads and kneeling runs out the half, or it's tied
-    late and deep in its own end (playing for overtime)."""
+    """Whether the offense takes a knee (as the snap comes, the play clock run): it leads and
+    kneeling runs out the half, it's the end of the 1st half and points are out of reach, or it's
+    tied late and deep in its own end (playing for overtime)."""
     rules = fb.rules
     side = st.offense
     if st.ot or st.down >= 4:
         return False
     lead = st.score[side] - st.score[1 - side]
     half_left = st.half_seconds_left(rules.quarters, rules.quarter_seconds)
-    if st.period <= rules.quarters // 2:
-        return half_left <= 25 and st.yardline < 60 and lead >= 0 \
-            and st.clock_mode == RUNNING
-    if lead == 0 and st.period == rules.quarters:
-        # tied, deep in its own end with the clock running out: play for overtime
-        c = fb.coord.clock
-        return bool(half_left <= c.tied_kneel and st.yardline < c.tied_inside)
-    if lead <= 0:
-        return False
+    c = fb.coord.clock
     # each kneel takes a couple of seconds, and the play clock runs between them unless the
     # defense stops it with a timeout
     downs = 4 - st.down
     opp_timeouts = st.timeouts[1 - side]
     burn = downs * 2.0 + max(0, downs - 1 - opp_timeouts) * (rules.play_clock - 1)
-    if st.clock_mode == RUNNING and opp_timeouts == 0:
-        burn += rules.play_clock - 1
+    if st.period <= rules.quarters // 2:
+        if (half_left > c.hurry_half or st.yardline >= st.kick_from[side]
+                or clock_mode(st, side, fb) == CLOCK_HURRY):
+            return False
+        return bool(half_left <= burn
+                    or (half_left <= c.half_kneel and st.yardline < c.half_kneel_inside))
+    if lead == 0 and st.period == rules.quarters:
+        # tied, deep in its own end with the clock running out: play for overtime
+        return bool(half_left <= c.tied_kneel and st.yardline < c.tied_inside)
+    if lead <= 0:
+        return False
     return bool(half_left <= burn)
 
 
 def spike(fb: Football, st: GameState) -> bool:
-    """Whether the hurrying offense spikes it to stop the clock (no timeouts left)."""
+    """Whether the hurrying offense spikes it to stop the clock. Decided before the play clock
+    runs (the clock is running, or starts on the ready-for-play): with no timeouts left, or after
+    a first down when it's saving its last one."""
     c = fb.coord.clock
     rules = fb.rules
-    if st.clock_mode != RUNNING or st.timeouts[st.offense] > 0 or st.down >= 3 or st.ot:
+    if st.clock_mode == ON_SNAP or st.down >= 3 or st.ot or st.untimed:
         return False
     half_left = st.half_seconds_left(rules.quarters, rules.quarter_seconds)
-    return (clock_mode(st, st.offense, fb) == CLOCK_HURRY and 3 < half_left <= c.spike)
+    if not c.spike_min < half_left <= c.spike:
+        return False
+    if clock_mode(st, st.offense, fb) != CLOCK_HURRY:
+        return False
+    timeouts = st.timeouts[st.offense]
+    return timeouts == 0 or (st.clock_mode == READY and timeouts <= c.spike_keep)
+
+
+def snap_used(fb: Football, st: GameState, mode: int, used: float, spiking: bool) -> float:
+    """The play clock the AI offense uses at the end of a half: a spike comes quickly; a hurrying
+    offense gets its snap off before the half runs out, if it can; and one playing for a last
+    kick with no timeouts snaps it with a few seconds left."""
+    if st.clock_mode == ON_SNAP or st.ot:
+        return used
+    rules, c, t = fb.rules, fb.coord.clock, fb.coord.tempo
+    ready = float(rules.ready_delay) if st.clock_mode == READY else 0.0
+    half_left = st.half_seconds_left(rules.quarters, rules.quarter_seconds)
+    side = st.offense
+    if spiking:
+        used = t.spike
+    if mode == CLOCK_PROTECT and st.timeouts[side] == 0 \
+            and kick_for_it(fb, st, side, half_left):
+        return max(3.0, min(used, float(half_left + ready - c.kick_leave)))
+    if mode == CLOCK_HURRY or spiking:
+        latest = half_left + ready - 1.0  # the snap with a second to spare
+        fastest = t.spike if spiking else t.hurry - t.jitter
+        if latest >= fastest:
+            used = min(used, latest)
+    return used
 
 
 def end_of_half(fb: Football, st: GameState, fg_p: float) -> str | None:
@@ -704,16 +808,19 @@ def end_of_half(fb: Football, st: GameState, fg_p: float) -> str | None:
     if st.ot:
         return None
     half_left = st.half_seconds_left(rules.quarters, rules.quarter_seconds)
-    if half_left > max(c.kick_fg, c.hail_mary):
+    if half_left > max(c.kick_fg, c.hail_mary, c.kick_now):
         return None
     side = st.offense
     lead = st.score[side] - st.score[1 - side]
     late = st.period >= rules.quarters
     if late and lead > 0:
         return None
-    if fg_p >= 0.25 and half_left <= c.kick_fg and not (late and lead < -3):
+    if half_left <= c.kick_now and kick_for_it(fb, st, side, half_left):
         return "fg"
-    if half_left <= c.hail_mary and st.yardline >= c.hail_from:
+    if half_left > max(c.kick_fg, c.hail_mary):
+        return None
+    if fg_p >= c.fg_last and half_left <= c.kick_fg and not (late and lead < -rules.points.fg):
+        return "fg"
+    if half_left <= c.hail_mary and c.hail_from <= st.yardline < c.hail_to:
         return "hail"
     return None
-

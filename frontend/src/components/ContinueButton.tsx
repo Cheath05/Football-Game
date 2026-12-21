@@ -7,7 +7,8 @@ import { useCareerPhase, useContinue } from '../lib/advance'
 import { shortDate } from '../lib/games'
 
 /** Continue: plays the next week (in the offseason, starts the next season). Its menu sims further,
- * by phase: to the next game day or the player's next game, to the end of the regular season, the
+ * by phase: to the next event (a game day or a key date: selection day, the awards, the signing
+ * periods, the portal) or the player's next game, to the end of the regular season, the
  * postseason or the season; then to the morning of the key days still ahead (the calendar's "Sim to"
  * days: his next game day, the early signing period, selection day, the portal, signing day). In the frame's header on every page (``extra`` adds to its menu: the phone's
  * Save), and big on Home, where ``detail`` says what comes next. */
@@ -24,12 +25,12 @@ const MENU: Record<string, { to: AdvanceTo; label: string }[]> = {
     { to: 'season_end', label: 'Sim to end of season' },
   ],
   postseason: [
-    { to: 'next_event', label: 'Sim to next game day' },
+    { to: 'next_event', label: 'Sim to next event' },
     { to: 'user_game', label: 'Sim to my next game' },
     { to: 'postseason_end', label: 'Sim to end of postseason' },
     { to: 'season_end', label: 'Sim to end of season' },
   ],
-  offseason: [],
+  offseason: [{ to: 'next_event', label: 'Sim to next event' }],
 }
 
 export default function ContinueButton({ hero = false, detail, extra }: { hero?: boolean; detail?: string | null; extra?: ReactNode }) {

@@ -20,8 +20,8 @@ from cfbcoach.career.loop import advance
 from cfbcoach.career.meta import read_career
 from cfbcoach.career.new import start_career
 from cfbcoach.career.teams import load_teams_info
-from cfbcoach.history import records
-from cfbcoach.history.awards import watch_list
+from cfbcoach.history import records, stats, views
+from cfbcoach.history.awards import candidates, watch_list
 from cfbcoach.history.config import load_history
 from cfbcoach.history.hall import player_case
 from cfbcoach.history.stats import flat, production, season_lines
@@ -74,6 +74,7 @@ def honours(generated_world: Path, tmp_path_factory: pytest.TempPathFactory
         advance(conn, "week", sim=FakeSim())
         meta = read_career(conn)
         out["watch"] = watch_list(conn, meta, load_teams_info(conn, meta.season))
+        out["pool"] = candidates(conn, meta, load_teams_info(conn, meta.season))
         advance(conn, "season_end", sim=FakeSim())
         out["lines"] = season_lines(conn, 2026)
         out["game_max"] = _game_max(conn)
@@ -98,6 +99,34 @@ def test_the_heisman_watch_mid_season(honours: dict[str, Any]) -> None:
     assert len(watch) == 10
     assert all(c.games > 0 for c in watch)
     assert [c.heisman for c in watch] == sorted((c.heisman for c in watch), reverse=True)
+
+
+def test_home_keeps_the_watch_until_the_season_moves(generated_world: Path,
+                                                     tmp_path: Path) -> None:
+    """Home's Heisman watch is kept per state of the season, and the season's stat lines are
+    added to as games come in: the same as working everything out afresh, before and after a
+    week is played."""
+    engine = _career(generated_world, tmp_path)
+    with engine.connect() as conn:
+        for _ in range(4):  # the season's start, then three weeks
+            advance(conn, "week", sim=FakeSim())
+        first = views.watch(conn)
+        assert first["players"] and views.watch(conn) == first
+        views._WATCH_CACHE.clear()
+        assert views._watch(conn) == first
+        advance(conn, "week", sim=FakeSim())
+        kept = views.watch(conn)  # its lines added to the ones already read
+        assert kept != first
+        views._WATCH_CACHE.clear()
+        stats._RUNNING.clear()
+        assert views._watch(conn) == kept
+    engine.dispose()
+
+
+def test_the_watch_matches_the_full_scoring(honours: dict[str, Any]) -> None:
+    """The watch works out only the Heisman scores it shows: the same as the full scoring's."""
+    full = sorted((c for c in honours["pool"] if c.games > 0), key=lambda c: (-c.heisman, c.id))
+    assert [(c.id, c.heisman) for c in honours["watch"]] == [(c.id, c.heisman) for c in full[:10]]
 
 
 def test_every_award_has_a_winner(honours: dict[str, Any]) -> None:

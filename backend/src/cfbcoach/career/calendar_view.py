@@ -38,6 +38,8 @@ def key_dates(cal: SeasonCalendar) -> list[dict[str, Any]]:
         add("title-games", "Conference championships", "postseason", cal.title_games)
     add("selection", "Selection day", "cfp", cal.selection_day)
     add("army-navy", "Army–Navy", "postseason", cal.army_navy)
+    add("awards", "College football awards", "awards", cal.awards_show)
+    add("heisman", "Heisman Trophy", "awards", cal.heisman)
     add("bowls", "Bowl season", "bowls", cal.bowls.start, cal.bowls.end)
     for rnd in cal.cfp_rounds:
         label = rnd.name if rnd.key == "final" else f"CFP {rnd.name.lower()}"

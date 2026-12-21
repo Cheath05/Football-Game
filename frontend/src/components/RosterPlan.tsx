@@ -206,7 +206,12 @@ export function PortalAssistant({ busy, onPick }: { busy: boolean; onPick: (p: P
           }
         />
       )}
-      {(a.window === 'deciding' || a.window === 'closed') && <Text size="sm">The window has closed: the plan shows who's coming and what's left for high school.</Text>}
+      {a.window === 'deciding' && (
+        <Text size="sm">
+          The window has closed to new entrants. Those still undecided choose at each round: you can still make offers from Entrants (the assistant chases only while the window is open).
+        </Text>
+      )}
+      {a.window === 'closed' && <Text size="sm">The window has closed: the plan shows who's coming and what's left for high school.</Text>}
     </section>
   )
 }

@@ -174,7 +174,7 @@ def test_reads_are_drawn_at_the_engines_separation(make_setup: MakeSetup) -> Non
                 want = min(c.max, max(c.base, c.base + c.per * res.seps[j]))
                 near += abs(drawn - want) <= 1.0
                 total += 1
-    assert total >= 100 and near / total >= 0.75, (near, total)
+    assert total >= 90 and near / total >= 0.75, (near, total)  # (two games: about 100 reads)
 
 
 def test_receivers_keep_working_till_the_ball_gets_there(make_setup: MakeSetup) -> None:

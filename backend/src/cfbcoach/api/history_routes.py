@@ -110,6 +110,8 @@ class WatchOut(BaseModel):
     season: int
     final: bool  # the vote is in: these are its top ten
     starts_after: int  # the watch shows once this many weeks are played
+    awards_day: str  # when the season's national awards and All-Americans are given (ISO)
+    heisman_day: str  # when the Heisman is presented: the watch closes with the vote
     weeks_played: int
     players: list[WatchPlayer]
 

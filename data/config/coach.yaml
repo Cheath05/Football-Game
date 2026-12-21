@@ -59,6 +59,9 @@ goals:
   wins_lowest: 3              # "Win N games": the expected wins (+ offset), rounded, within these
   wins_highest: 11
   bowl_wins: 6
+  # A recruiting class short of its mark reads "In progress" until it has this many commits or
+  # the early signing period begins; from then on it is "Behind".
+  class_judged_at: 10
   rules:
     - {kind: wins}
     - {kind: playoff, min_prestige: 82}

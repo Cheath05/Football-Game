@@ -53,6 +53,8 @@ class SeasonCalendar:
     title_games: date | None  # conference championship Saturday
     selection_day: date
     army_navy: date
+    awards_show: date  # the national awards, All-Americans and conference honours
+    heisman: date  # the Heisman Trophy's presentation
     bowls: DateSpan
     cfp_rounds: tuple[CfpRound, ...]
     early_signing: DateSpan
@@ -185,6 +187,8 @@ def season_calendar(defs: CalendarDef, season: int, *,
         title_games=dates.get("title_games"),
         selection_day=dates["selection_day"],
         army_navy=dates["army_navy"],
+        awards_show=dates["awards_show"],
+        heisman=dates["heisman"],
         bowls=span("bowls_start", "bowls_end"),
         cfp_rounds=rounds,
         early_signing=span("early_signing_start", "early_signing_end"),

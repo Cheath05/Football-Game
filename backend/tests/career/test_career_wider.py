@@ -6,7 +6,7 @@ lines; quick games make up every line)."""
 import json
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 from conftest import SEED, USER, FakeSim, open_copy
@@ -16,13 +16,13 @@ from sqlalchemy import Engine, select
 from cfbcoach.api.app import create_app
 from cfbcoach.api.session import CareerSession
 from cfbcoach.career import coach, goals, quick, trophies
-from cfbcoach.career.loop import advance
+from cfbcoach.career.loop import advance, career_calendar
 from cfbcoach.career.meta import CareerSettings, read_career
 from cfbcoach.career.new import start_career
 from cfbcoach.career.teams import load_teams_info
 from cfbcoach.defs.coach import load_coach
 from cfbcoach.history.leaders import leaders
-from cfbcoach.persistence.schema import game, player_game_stat
+from cfbcoach.persistence.schema import game, player_game_stat, team
 
 SKIPPED = "sec"  # a conference Ohio State's coach doesn't follow
 
@@ -157,7 +157,7 @@ def test_the_ads_goals(quick_season: dict[str, Any]) -> None:
     assert 2 <= len(early) <= load_coach().goals.most
     assert kinds[0] == "wins" and "playoff" in kinds  # Ohio State: a playoff program
     assert all(p.progress for p in early)
-    assert all(p.status in ("met", "missed", "on_track", "behind", "open") for p in early)
+    assert all(p.status in get_args(goals.Status) for p in early)
     state = quick_season["coach"]
     season = state.history[-1]
     assert season.season == 2026 and [g.text for g in season.goals] == [p.goal.text
@@ -165,6 +165,50 @@ def test_the_ads_goals(quick_season: dict[str, Any]) -> None:
     wins_goal = season.goals[0]
     assert wins_goal.met == (season.wins >= int(wins_goal.text.split()[1]))
     assert quick_season["goals_2027"]  # new goals with the new season
+
+
+def test_goals_wait_for_evidence(generated_world: Path, tmp_path: Path) -> None:
+    # On July 1 nothing has been played or signed: no goal can be behind yet, and none of them
+    # heats the seat. A small program's AD asks for a top-60 class: "Not started".
+    engine = open_copy(generated_world, tmp_path / "small")
+    try:
+        with engine.connect() as conn:
+            small = conn.execute(select(team.c.key).where(team.c.level == "FBS")
+                                 .order_by(team.c.prestige, team.c.key).limit(1)).scalar()
+            assert small is not None
+            start_career(conn, mode="coach", team=str(small), coach="Small Coach", seed=SEED,
+                         sim=FakeSim())
+            conn.commit()
+            meta = read_career(conn)
+            teams = load_teams_info(conn, meta.season)
+            items = goals.progress(conn, meta, teams)
+            by_kind = {p.goal.kind: p for p in items}
+            assert "recruiting" in by_kind
+            assert by_kind["recruiting"].status == "not_started"
+            assert by_kind["recruiting"].progress == "No commitments yet"
+            assert by_kind["wins"].status == "not_started"
+            assert all(p.status in ("not_started", "open") for p in items), items
+            assert goals.heat(items) == 0
+            # One modest commit, and a better class elsewhere: short of a top-1 mark, but too
+            # young to judge until the early signing period.
+            from cfbcoach.recruiting.tables import recruit
+
+            ids = [int(r) for r in conn.scalars(select(recruit.c.id).where(
+                recruit.c.class_year == meta.season + 1, recruit.c.team_id.is_(None))
+                .order_by(recruit.c.rating, recruit.c.id))]
+            user_id, other = teams.by_key[meta.team].id, teams.by_key[USER].id
+            conn.execute(recruit.update().where(recruit.c.id == ids[0])
+                         .values(team_id=user_id, status="committed"))
+            conn.execute(recruit.update().where(recruit.c.id.in_(ids[-3:]))
+                         .values(team_id=other, status="committed"))
+            top1 = [goals.Goal("recruiting", "Sign the top recruiting class", target=1)]
+            young = goals.progress(conn, meta, teams, top1)[0]
+            assert young.status == "in_progress" and young.progress.startswith("#")
+            signing = career_calendar(meta).early_signing.start
+            later = meta.model_copy(update={"game_date": signing.isoformat()})
+            assert goals.progress(conn, later, teams, top1)[0].status == "behind"
+    finally:
+        engine.dispose()
 
 
 def test_goals_heat_is_bounded() -> None:

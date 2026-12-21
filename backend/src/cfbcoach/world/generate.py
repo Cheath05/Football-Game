@@ -238,11 +238,16 @@ def shift_to(model: OverallModel, position: str, base: Sequence[float],
     several ratings step up at once and jump past the target, they step up one by one instead.
     Where no shift reaches the target (it asks for more than 99s give), the nearest."""
     movable = [i for i, v in enumerate(base) if v > 0]
+    pairs = [(i, base[i]) for i in movable]
+    floor = math.floor
 
     def at(shift: float) -> list[int]:
+        # _clamp(_half_up(b + shift), 0, 99), inlined: this is the hot loop of every generated
+        # player and every rollover's progression (same arithmetic, same order).
         ratings = [0] * len(base)
-        for i in movable:
-            ratings[i] = _clamp(_half_up(base[i] + shift), 0, 99)
+        for i, b in pairs:
+            v = floor(b + shift + 0.5)
+            ratings[i] = 0 if v < 0 else 99 if v > 99 else v
         return ratings
 
     def rate(ratings: Sequence[int]) -> int:

@@ -13,6 +13,7 @@ from cfbcoach.season.rankings import (
     power_ratings,
     preseason_poll,
     prior_points,
+    season_share,
     team_priors,
 )
 from cfbcoach.season.results import GameResult
@@ -152,6 +153,85 @@ def test_a_bye_roughly_holds(config: RankingsDef) -> None:
     before, after = rested[5].rank_of(resting), rested[6].rank_of(resting)
     assert before is not None and after is not None
     assert abs(after - before) <= 3
+
+
+def test_a_ranked_team_that_hasnt_played_holds_its_place(config: RankingsDef) -> None:
+    # Week 0's games: a few teams play, most are idle. No idle ranked team slips (a team
+    # behind it passes it only with a win over a good team), whatever the seed.
+    priors = _priors()
+    early = ("t05", "t20", "t30", "t33")
+    games = [GameResult("t05", "t30", 45, 3, week=0, neutral=True),
+             GameResult("t20", "t33", 38, 10, week=0, neutral=True)]
+    for seed in range(1, 9):
+        pre = preseason_poll("ap", priors, config, seed=seed, season=SEASON)
+        week1 = poll("ap", priors, games, config, seed=seed, season=SEASON, week=0,
+                     previous=pre, since=-1)
+        for e in pre.entries:
+            if e.team not in early:
+                assert (week1.rank_of(e.team) or 99) <= e.rank, (seed, e.team)
+    # A win over a good team earns the move: an upset of the #2 lifts the winner past idle
+    # teams that were ahead of it.
+    pre = preseason_poll("ap", priors, config, seed=3, season=SEASON)
+    second, low = pre.entries[1].team, pre.entries[14].team
+    upset = [GameResult(low, second, 31, 28, week=0, neutral=True)]
+    week1 = poll("ap", priors, upset, config, seed=3, season=SEASON, week=0, previous=pre,
+                 since=-1)
+    assert (week1.rank_of(low) or 99) < 15
+    assert (week1.rank_of(second) or 99) > 2
+
+
+def test_by_the_seasons_end_a_record_beats_a_brand(config: RankingsDef) -> None:
+    # A blue blood that went 9-3 and a small program that went 11-1, otherwise alike: early on
+    # the brand leads; by the end the record does (and less so with the season weights off).
+    priors = [TeamPrior(key, f"c{i % 3}", "FBS", 80.0, 50.0) for i, key in enumerate(FBS)]
+    priors[0] = TeamPrior("t00", "c0", "FBS", 80.0, 99.0)  # the brand
+    priors[1] = TeamPrior("t01", "c1", "FBS", 80.0, 30.0)  # the upstart
+    results: list[GameResult] = []
+    for week in range(12):
+        a, b = FBS[2 + 2 * week], FBS[3 + 2 * week]
+        results.append(GameResult("t00", a, 20, 23, week=week, neutral=True) if week in (3, 6, 9)
+                       else GameResult("t00", a, 27, 20, week=week, neutral=True))
+        results.append(GameResult("t01", b, 20, 23, week=week, neutral=True) if week == 6
+                       else GameResult("t01", b, 27, 20, week=week, neutral=True))
+    start = preseason_poll("ap", priors, config, seed=4, season=SEASON)
+    assert (start.rank_of("t00") or 99) < (start.rank_of("t01") or 99)
+    final = poll("ap", priors, results, config, seed=4, season=SEASON, week=11)
+    assert (final.rank_of("t01") or 99) < (final.rank_of("t00") or 99)
+    off = config.model_copy(update={"voters_season": config.voters_season.model_copy(update={
+        "brand_fade": 0.0, "record_growth": 0.0, "record_points": 0.0, "inertia_fade": 0.0})})
+    plain = poll("ap", priors, results, off, seed=4, season=SEASON, week=11)
+    gap = (final.rank_of("t00") or 99) - (final.rank_of("t01") or 99)
+    assert gap >= (plain.rank_of("t00") or 99) - (plain.rank_of("t01") or 99)
+    assert season_share([p for p in priors if p.level == "FBS"], results,
+                        config.voters_season) == pytest.approx(2 * 24 / (36 * 12))
+
+
+def test_a_loss_between_polls_counts_in_the_next(config: RankingsDef) -> None:
+    # The final poll comes weeks after the last one (bowls and the playoff between): a team that
+    # lost in any of them isn't held to its old place, only one that lost in the last week was.
+    priors = _priors()
+    polls = _season(config, 4)
+    assert polls[-1].rank_of("t00") == 1
+    results = [g for w in range(4) for g in _week(w)]
+    # t00 is routed in week 4 (a bye otherwise); week 5 is calm.
+    results += [*_week(4, resting=("t00", "t30")), GameResult("t30", "t00", 41, 10, week=4,
+                                                              neutral=True), *_week(5)]
+    held = poll("ap", priors, results, config, seed=3, season=SEASON, week=5, previous=polls[-1])
+    after = poll("ap", priors, results, config, seed=3, season=SEASON, week=5,
+                 previous=polls[-1], since=3)
+    assert (after.rank_of("t00") or 99) > (held.rank_of("t00") or 99)
+    assert (after.rank_of("t00") or 99) >= 3
+
+
+def test_the_national_champion_tops_the_final_poll(config: RankingsDef) -> None:
+    priors = _priors()
+    results = [g for w in range(6) for g in _week(w)]
+    final = poll("ap", priors, results, config, seed=3, season=SEASON, week=5, champion="t09")
+    _check_ballots(final, config.polls["ap"].voters)
+    assert final.entries[0].team == "t09"
+    assert final.entries[0].first_place_votes == config.polls["ap"].voters
+    plain = poll("ap", priors, results, config, seed=3, season=SEASON, week=5)
+    assert plain.entries[0].team != "t09"
 
 
 def test_the_committee_ranks_resumes(config: RankingsDef) -> None:

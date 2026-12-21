@@ -49,3 +49,31 @@ export function rankTone(status: RankStatus): 'good' | 'bad' | 'neutral' {
   if (status === 'down' || status === 'left') return 'bad'
   return 'neutral'
 }
+
+/** Home's "Next game" when there is none. Late on the regular season's last Saturday the title
+ * games aren't set yet, and before selection day neither are the playoff and the bowls: the
+ * season may still go on, so it doesn't say it's over. ``post`` is the postseason so far (GET
+ * /api/postseason), or null while it loads (then there's nothing to say yet). */
+export function noNextGame(phase: string, post: { title_games: readonly unknown[]; cfp: unknown } | null | undefined): string | null {
+  if (phase !== 'postseason' || post?.cfp) return 'No more games this season.'
+  if (!post) return null // the postseason still loading: nothing rather than the wrong thing
+  return post.title_games.length
+    ? 'Nothing set yet: the playoff field and the bowls are picked on selection day.'
+    : 'Nothing set yet: the conference title games are set once the regular season’s last games are played, then the playoff and the bowls.'
+}
+
+/** Home's postseason card: where the player's team stands. ``games`` are its own postseason games
+ * (title game, playoff, bowl); ``seed`` its playoff seed, if in. */
+export function postseasonStatus(post: { title_games: readonly unknown[]; cfp: unknown; champions: { national: { key: string; school: string } | null } },
+  team: string, games: readonly { kind: string; status: string }[], seed: { seed: number; bye: boolean } | null | undefined): string {
+  const champion = post.champions.national
+  if (champion) return champion.key === team ? 'National champions!' : `${champion.school} won the national title.`
+  if (seed) return `In the playoff: the #${seed.seed} seed${seed.bye ? ', with a first-round bye' : ''}.`
+  if (games.some((g) => g.status !== 'final')) return 'Your season goes on into the postseason.'
+  if (!post.cfp) {
+    return post.title_games.length
+      ? 'The playoff field and the bowls are picked on selection day.'
+      : 'The title games are set once the regular season’s last games are played.'
+  }
+  return games.some((g) => g.kind !== 'title') ? 'Your postseason is over.' : 'Not in the playoff or a bowl this year.'
+}

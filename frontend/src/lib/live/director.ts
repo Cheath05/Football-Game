@@ -20,7 +20,8 @@ import { type ClockBase, gameAfter, parseClock, playAfter } from './clock'
 import { burstAway, flight, impacts, poses, slowFactor, type AnimEvent, type Impact } from './fx'
 import { breakPlan, Huddles, moveToward } from './huddle'
 import { getPrefs } from './settings'
-import { broadcastOn, BroadcastRig, landedBy, shotFor } from './broadcast'
+import { landedBy } from './broadcast'
+import { PixelView, type PixelEffect } from './pixel/render'
 import { crowdBed, playCues, replayCues, type Cue } from './cues'
 import { haptic } from './haptics'
 import { animLength, clampTime, keepReplay, stepReplay, type Replay } from './replay'
@@ -173,11 +174,11 @@ export class LiveDirector {
   // Sound (cues.ts): the snap's cues, played as the picture reaches them.
   private cues: Cue[] = []
   private cuesFired = 0
-  // The broadcast camera (broadcast.ts), and a cut instead of easing on the next frame.
-  private rig = new BroadcastRig()
+  // The side view (pixel/render.ts: the default camera), and a cut instead of easing on the next frame.
+  private pixel = new PixelView()
   private cut = false
   private wallDt = 0
-  private lastOffense: Side | null = null // the frame flips with the ball: the camera cuts
+  private lastOffense: Side | null = null // the overhead frame flips with the ball: its camera cuts
   // Instant replay (replay.ts): the last snaps shown, and the one being replayed. The game waits.
   private kept: Replay[] = []
   private replaying: { item: Replay; t: number; rate: number; playing: boolean; moments: { event: AnimEvent; impact: Impact }[]; fired: number; cues: Cue[]; cuesFired: number; published: number } | null = null
@@ -754,6 +755,11 @@ export class LiveDirector {
       const cue = this.cues[this.cuesFired++]
       sound.play(cue)
       haptic(cue.haptic)
+      // the crowd in the side view: the fans it went for on their feet
+      if (cue.sound === 'cheer' || cue.sound === 'groan') {
+        const fan: Side = this.view.userSide ?? 'home'
+        this.pixel.cheer(cue.sound === 'cheer' ? fan : fan === 'home' ? 'away' : 'home', cue.level)
+      }
     }
   }
 
@@ -836,7 +842,10 @@ export class LiveDirector {
     const width = canvas.clientWidth
     const height = canvas.clientHeight
     if (!width || !height) return
-    const ratio = Math.min(window.devicePixelRatio || 1, 2)
+    // the side view (the default) or the coach's view from above
+    const side = getPrefs().camera !== 'overhead'
+    // the side view's pixels want every device pixel (whole device pixels per pixel of the art)
+    const ratio = Math.min(window.devicePixelRatio || 1, side ? 3 : 2)
     if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
       canvas.width = Math.round(width * ratio)
       canvas.height = Math.round(height * ratio)
@@ -851,9 +860,10 @@ export class LiveDirector {
     const phase: Phase = rp ? 'play' : this.view.phase
     const bodies = rp ? this.replayBodies : this.bodies
     const offenseSide: Side = item ? item.play.offense : (this.view.shown?.offense ?? 'home')
+    let turned = false
     if (offenseSide !== this.lastOffense) {
-      // the picture's frame is the offense's: a change of possession turns the field round
-      if (this.lastOffense !== null) this.cut = true
+      // the overhead picture's frame is the offense's: a change of possession turns the field round
+      if (this.lastOffense !== null) turned = true
       this.lastOffense = offenseSide
     }
     const offense = offenseSide === 'home' ? home : away
@@ -885,13 +895,6 @@ export class LiveDirector {
       ball = [this.huddles.active ? this.huddles.ballX : 26.65, shown.yardline, 0]
       positions = this.huddles.now(reducedMotion())
     }
-    // The camera follows the ball, easing so it never jerks (a replay starting, or back to live, cuts).
-    if (ball && this.cut) {
-      this.camY = ball[1]
-      this.camX = ball[0]
-    }
-    if (ball) this.camY += (ball[1] - this.camY) * 0.12
-    if (ball) this.camX += (ball[0] - this.camX) * 0.12
     const still = reducedMotion()
     this.effects = this.effects.filter((e) => this.clock - e.at < POP)
     let shake = 0
@@ -901,23 +904,72 @@ export class LiveDirector {
         if (age < SHAKE) shake = Math.max(shake, e.impact.shake * e.size * (1 - age / SHAKE))
       }
     }
-    // a panel over the field (Field view): the ball stays in the part it leaves
-    const shakeAlong = shake ? Math.sin(this.clock * 71) * shake : 0
-    let cam: Camera
-    if (broadcastOn(getPrefs().camera, width, height)) {
-      // the sideline broadcast (broadcast.ts): wider for passes and kicks, tighter on runs
-      const stage = !item?.anim ? 'between' : phase === 'set' ? 'set' : 'play'
-      const speed = ball && prev ? (ball[1] - prev.ball[1]) / 0.1 : 0
-      const shot = shotFor({ kind: item?.anim ? item.play.kind : null, stage, landed: landedBy(item?.anim ?? null, t) })
-      const target = { stage, shot, los: los ?? ball?.[1] ?? 50, ball: [ball?.[0] ?? FIELD_WIDTH / 2, ball?.[1] ?? 50] as [number, number], speed } as const
-      cam = this.rig.update(this.wallDt, width, height, target, this.inset, this.cut)
-      if (shakeAlong) cam = { ...cam, center: cam.center + shakeAlong }
-    } else {
-      cam = camera(width, height, this.camY + shakeAlong, this.inset, this.camX)
+    this.puffs = this.puffs.filter((p) => this.clock - p.at < PUFF)
+    if (positions && !(rp && this.frameDt <= 0)) {
+      // (a replay held still keeps the facing it settled on)
+      const snapT = item?.anim && (phase === 'play' || phase === 'result') ? t : null
+      bodies.update(positions, snapT, this.frameDt, phase === 'result' ? this.phaseTime : null, still, phase === 'set')
     }
+    const jerseys = item?.anim ? item.anim.ids.map((id) => this.view.roster[String(id)]?.jersey ?? null) : this.huddles.jerseys
+    const kick = item?.anim?.kick
+
+    if (side) {
+      // the side view: the fixed field, the ends by the quarter (pixel/render.ts)
+      const stage = !item?.anim ? 'between' : phase === 'set' ? 'set' : 'play'
+      const effects: PixelEffect[] = this.effects.map((e) => ({ impact: e.impact, age: this.clock - e.at, x: e.x, y: e.y, size: e.size, key: e.at }))
+      this.pixel.draw({
+        ctx,
+        cssW: width,
+        cssH: height,
+        ratio,
+        home,
+        away,
+        offense: offenseSide,
+        period: item ? item.play.period : (shown?.period ?? 1),
+        play: item?.play ?? null,
+        anim: item?.anim ?? null,
+        stage,
+        kind: item?.anim ? item.play.kind : null,
+        landed: landedBy(item?.anim ?? null, t),
+        t,
+        los,
+        firstDown,
+        down: item?.anim ? item.play.down : (shown?.down ?? null),
+        ball,
+        prevBall: prev?.ball ?? null,
+        carrier,
+        positions,
+        figures: bodies.figures,
+        jerseys,
+        effects,
+        puffs: this.puffs.map((p) => ({ age: this.clock - p.at, x: p.x, y: p.y, size: p.size })),
+        burst: still || !item?.anim ? 0 : burstAway(item.anim, t),
+        tee: kick && (kick.kind === 'kickoff' || kick.kind === 'onside') && t < kick.land ? [kick.from[0], kick.from[1]] : null,
+        shake,
+        inset: this.inset,
+        cut: this.cut,
+        dt: this.wallDt,
+        clock: this.clock,
+        frameDt: this.frameDt,
+        still,
+      })
+      this.cut = false
+      return
+    }
+
+    // The coach's view from above (draw.ts): the camera follows the ball, easing so it never jerks
+    // (a replay starting, back to live, or the ball changing hands, cuts).
+    if (ball && (this.cut || turned)) {
+      this.camY = ball[1]
+      this.camX = ball[0]
+    }
+    if (ball) this.camY += (ball[1] - this.camY) * 0.12
+    if (ball) this.camX += (ball[0] - this.camX) * 0.12
+    const shakeAlong = shake ? Math.sin(this.clock * 71) * shake : 0
+    // a panel over the field (Field view): the ball stays in the part it leaves
+    const cam: Camera = camera(width, height, this.camY + shakeAlong, this.inset, this.camX)
     this.cut = false
     if (shake) ctx.translate(Math.cos(this.clock * 53) * shake * cam.scale * 0.6, 0)
-    this.puffs = this.puffs.filter((p) => this.clock - p.at < PUFF)
     drawField(ctx, cam, {
       offense: [offense.color_primary, offense.color_secondary],
       defense: [defense.color_primary, defense.color_secondary],
@@ -928,19 +980,12 @@ export class LiveDirector {
     })
     for (const p of this.puffs) drawPuff(ctx, cam, p.x, p.y, (this.clock - p.at) / PUFF, p.size)
     // a kickoff's tee, until the ball comes down
-    const kick = item?.anim?.kick
     if (kick && (kick.kind === 'kickoff' || kick.kind === 'onside') && t < kick.land) drawTee(ctx, cam, kick.from[0], kick.from[1])
-    if (positions && !(rp && this.frameDt <= 0)) {
-      // (a replay held still keeps the facing it settled on)
-      const snapT = item?.anim && (phase === 'play' || phase === 'result') ? t : null
-      bodies.update(positions, snapT, this.frameDt, phase === 'result' ? this.phaseTime : null, still, phase === 'set')
-    }
     if (positions && item?.anim) {
-      const jerseys = item.anim.ids.map((id) => this.view.roster[String(id)]?.jersey ?? null)
       const extras = { figures: bodies.figures, poses: poses(item.anim, t), burst: still ? 0 : burstAway(item.anim, t), prev: prev?.positions ?? null }
       drawPlayers(ctx, cam, positions, { offense: [offense.color_primary, offense.color_secondary], defense: [defense.color_primary, defense.color_secondary], jerseys }, carrier, extras)
     } else if (positions) {
-      drawPlayers(ctx, cam, positions, { offense: [offense.color_primary, offense.color_secondary], defense: [defense.color_primary, defense.color_secondary], jerseys: this.huddles.jerseys }, -1, { figures: this.bodies.figures })
+      drawPlayers(ctx, cam, positions, { offense: [offense.color_primary, offense.color_secondary], defense: [defense.color_primary, defense.color_secondary], jerseys }, -1, { figures: this.bodies.figures })
     }
     if (ball) drawBall(ctx, cam, ball[0], ball[1], ball[2], ballLook(item?.anim ?? null, t, ball, prev, cam))
     for (const e of this.effects) {

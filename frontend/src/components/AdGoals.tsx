@@ -8,6 +8,8 @@ const STATUS: Record<GoalStatus, { label: string; tone: Tone }> = {
   on_track: { label: 'On track', tone: 'score' },
   behind: { label: 'Behind', tone: 'bad' },
   open: { label: 'To play', tone: 'plain' },
+  not_started: { label: 'Not started', tone: 'plain' },
+  in_progress: { label: 'In progress', tone: 'plain' },
 }
 
 /** The athletic director's goals for the season: each with its status and progress ("6 of 8 wins").

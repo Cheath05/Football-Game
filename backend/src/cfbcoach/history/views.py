@@ -1,14 +1,16 @@
 """The honours' reads for the API (docs/SEASON.md, "M9"): awards and All-Americans, the Heisman
 watch, the draft, records and the Hall of Fame. Plain dicts in the documented shapes."""
 
-from collections import defaultdict
+import copy
+from collections import OrderedDict, defaultdict
 from typing import Any
 
-from sqlalchemy import Connection, func, select
+from sqlalchemy import Connection, func, select, text
 
-from cfbcoach.career.meta import read_career
+from cfbcoach.career.meta import calendar_format_season, read_career
 from cfbcoach.career.teams import Teams, load_teams_info
-from cfbcoach.history.awards import ap_ranks, team_records, watch_list
+from cfbcoach.defs.season import load_season_config
+from cfbcoach.history.awards import VOTED_KINDS, ap_ranks, team_records, watch_list
 from cfbcoach.history.config import load_history
 from cfbcoach.history.hall import coach_case
 from cfbcoach.history.leaders import reason, weeks_played
@@ -22,6 +24,7 @@ from cfbcoach.history.tables import (
     record_entry,
 )
 from cfbcoach.persistence.schema import game, player, staff
+from cfbcoach.season.calendar import season_calendar
 
 SLOT_ORDER = ("QB", "RB", "WR", "TE", "OT", "OG", "C", "EDGE", "DT", "LB", "CB", "S", "K", "P",
               "RET")
@@ -119,30 +122,69 @@ def _all_teams(conn: Connection, teams: Teams, season: int, scope: str) -> list[
     return [{"team_no": no, "players": players} for no, players in sorted(out.items())]
 
 
+# The Heisman watch sums every stat line of the season (most of a second late in a season, more
+# on a phone), and Home asks for it on every visit: it is kept per state of the career, worked
+# out again once anything it reads has changed (a Continue, a game played on its own, a poll,
+# the vote), never served stale.
+_WATCH_CACHE: OrderedDict[tuple[Any, ...], dict[str, Any]] = OrderedDict()
+_WATCH_KEEP = 4
+
+
+def _watch_key(conn: Connection) -> tuple[Any, ...]:
+    """What the watch depends on: the career (its database, seed and team), the day and phase,
+    and the newest stat line, final game, poll and award row."""
+    meta = read_career(conn)
+    newest = conn.execute(text(
+        "SELECT (SELECT max(rowid) FROM player_game_stat), "
+        "(SELECT count(*) FROM game WHERE season = :season AND status = 'final'), "
+        "(SELECT max(rowid) FROM poll), (SELECT max(rowid) FROM award), "
+        "(SELECT count(*) FROM award)"), {"season": meta.season}).one()
+    return (str(conn.engine.url), meta.seed, meta.team, meta.season, meta.phase,
+            meta.game_date, *tuple(newest))
+
+
 def watch(conn: Connection) -> dict[str, Any]:
+    """The Heisman watch (``_watch``), kept per state of the career."""
+    key = _watch_key(conn)
+    found = _WATCH_CACHE.get(key)
+    if found is None:
+        found = _watch(conn)
+        _WATCH_CACHE[key] = found
+        while len(_WATCH_CACHE) > _WATCH_KEEP:
+            _WATCH_CACHE.popitem(last=False)
+    else:
+        _WATCH_CACHE.move_to_end(key)
+    return copy.deepcopy(found)
+
+
+def _watch(conn: Connection) -> dict[str, Any]:
     """The Heisman watch: the leaders on this season's stats, scored as the vote scores them
     (awards.py's ``candidates``), once ``watch_after_weeks`` weeks are played; then the vote.
-    Each has a reason: his season, his team's ranking and record."""
+    Each has a reason: his season, his team's ranking and record. ``awards_day`` and
+    ``heisman_day``: when the season's honours and the Heisman are given."""
     meta = read_career(conn)
     teams = load_teams_info(conn, meta.season)
     after = load_history().awards.heisman.watch_after_weeks
+    cal = season_calendar(load_season_config().calendar, meta.season,
+                          format_season=calendar_format_season(meta))
+    days = {"awards_day": cal.awards_show.isoformat(), "heisman_day": cal.heisman.isoformat()}
     voted = conn.execute(select(award.c.id).where(award.c.season == meta.season,
                                                   award.c.award == "heisman").limit(1)).first()
     if voted is not None:
         out = awards(conn, meta.season, None)
-        return {"season": meta.season, "final": True, "starts_after": after,
+        return {"season": meta.season, "final": True, "starts_after": after, **days,
                 "weeks_played": weeks_played(conn, meta.season),
                 "players": [{"rank": e["rank"], "player": e["player"], "team": e["team"],
                              "line": e["line"], "reason": e["line"], "games": None}
                             for e in out["heisman"]]}
     played = weeks_played(conn, meta.season)
     if played < max(1, after):
-        return {"season": meta.season, "final": False, "starts_after": after,
+        return {"season": meta.season, "final": False, "starts_after": after, **days,
                 "weeks_played": played, "players": []}
     leaders = watch_list(conn, meta, teams)
-    records = team_records(conn, meta.season)
+    records = team_records(conn, meta.season, VOTED_KINDS)
     ranks = ap_ranks(conn, meta.season)
-    return {"season": meta.season, "final": False, "starts_after": after,
+    return {"season": meta.season, "final": False, "starts_after": after, **days,
             "weeks_played": played,
             "players": [{"rank": i + 1,
                          "player": {"id": c.id, "name": c.name, "position": c.position},

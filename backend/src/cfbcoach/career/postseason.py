@@ -471,7 +471,7 @@ def season_end(conn: Connection, meta: CareerMeta, teams: Teams, state: Postseas
     desk.post(stamp, "champion", title, f"{title.school} wins the national championship",
               f"{title.school} beat {teams.by_key[str(loser)].school} in the final. The "
               f"{meta.season} season is over.")
-    history_hooks.at_season_end(conn, meta, teams, desk, stamp)  # M9: awards, draft class, records
+    history_hooks.at_season_end(conn, meta, teams, desk, stamp)  # M9: draft class, records
     state.done = True
 
 

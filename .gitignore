@@ -43,3 +43,4 @@ ios/support/
 ios/build/
 ios/CFBCoach.xcodeproj/
 ios/Config/Local.xcconfig
+.claude/worktrees/

@@ -185,8 +185,12 @@ the career loop.
 ## Viewer (`/live/$id`)
 
 - **Field:**
-  - A canvas, drawn vertically on the phone with the offense attacking up. On the computer it can sit
-    sideways or stay vertical.
+  - A canvas. By default the **side view** (below, "Side view"): the field across the screen from the
+    sideline, in pixel art, its ends fixed by the quarter. The Camera setting's other choice, **Coach's
+    view (overhead)**, is the classic drawing from above, described in the rest of this bullet and in
+    "Players".
+  - Overhead, it's drawn vertically on the phone with the offense attacking up. On the computer it can
+    sit sideways or stay vertical.
   - The camera follows the ball. On a phone (the screen's short side under 500 px, either way up) it's
     zoomed in to 38 yards of the field's width, following the ball across the field too, so the players
     are big enough to read; a larger screen shows the whole width. Players are small figures seen from
@@ -358,9 +362,10 @@ on the device (`lib/live/settings.ts`, also in Settings' "Watching games").
   part the panel leaves (`director.setInset`). It has the picture cards and Simple mode, the running play
   clock and a Timeout button. After the pick it slides away, the huddle breaks and the snap follows.
   When the call isn't his, nothing pops up.
-- **Landscape** (a phone on its side): the field runs sideways with the offense attacking right and the
-  camera following the ball. In portrait a small "Rotate your phone for the best view" hint shows until
-  it's dismissed. The iOS app allows both orientations; the page pads itself with the safe-area insets.
+- **Landscape** (a phone on its side): the side view shows more of the field across the screen. In
+  portrait the field is a band across the middle of the screen (the stadium above and below it) and a
+  small "Rotate your phone for the best view" hint shows until it's dismissed. The iOS app allows both
+  orientations; the page pads itself with the safe-area insets.
 - **Less motion** (prefers-reduced-motion): no jogging or breaking (the players are simply in their
   huddles, then in the formation), and the panel appears without sliding.
 - **Targets** are 44 px or more, and nothing scrolls sideways.
@@ -370,7 +375,7 @@ on the device (`lib/live/settings.ts`, also in Settings' "Watching games").
 
 ## Players
 
-Each player is a small figure seen from above (`lib/live/bodies.ts` moves them, `lib/live/draw.ts`
+In the coach's view (overhead) each player is a small figure seen from above (`lib/live/bodies.ts` moves them, `lib/live/draw.ts`
 draws them). It's all presentation: the same snaps give the same picture, and nothing goes to the
 server.
 
@@ -450,21 +455,63 @@ Made in the browser with the Web Audio API, no audio files (`lib/live/sound.ts`;
 - **Settings** ("Watching games", kept on this device): Sound on/off, Volume (a whistle plays at the new
   volume), Vibration on/off.
 
-## Broadcast camera
+## Side view
 
-The field sideways, seen from the sideline like a TV game (`lib/live/broadcast.ts`, pure; the director
-draws with draw.ts's sideways view). The offense attacks right, as in landscape.
+The default camera, portrait and landscape (`lib/live/pixel/`): the field across the screen, seen
+from one sideline and raised, drawn in pixel art of our own. Presentation only: the same snaps give
+the same picture, and nothing goes to the server.
 
-- **Camera** setting (Settings, and the Field view's menu): **Auto** (the default: broadcast when the field
-  is sideways, a phone on its side or a wide screen; overhead in portrait), **Overhead** (the classic,
-  following the ball), **Broadcast** (also in portrait, the field across the screen).
-- **Framing:** before the snap the line of scrimmage sits left of centre, with more of the field ahead.
-  During the play it follows the ball once it leaves the middle of the view (15% either side), looking a
-  little ahead of it by its speed, so the snap doesn't jerk it and the field ahead stays in view. It eases
-  (1 − e^(−rate·dt), the same at any frame rate) and cuts for a replay.
-- **Shots:** before the snap a kick formation goes wide and everything else is normal (the call isn't
-  given away). During the play: passes wide until the ball's caught or falls, kicks wide until the ball
-  comes down, then normal for the run after it or the return; runs tight. The zoom eases too.
-  Tight/normal/wide show 26/34/46 yards across the screen's height, or 30/40/56 along its width,
-  whichever is closer.
-- **A panel** (the call, the replay bar) leaves the ball in the part of the field still showing.
+- **Fixed ends** (`sideCamera.ts`): the end zones are at the left and right and don't flip with the
+  ball, so a drive visibly goes left or right. The home team attacks right in the 1st and 3rd quarters
+  and in overtime, left in the 2nd and 4th; the visitors the other way. The snap's offense frame maps to
+  the fixed field as it is when the offense attacks right (u = y, v = x), and turned end for end when it
+  attacks left (u = 100 − y, v = 53.3 − x), so a change of possession moves nobody on screen. At a quarter
+  change the teams change ends and the camera cuts. Each end zone is painted in the colours of the team
+  defending it, with its nickname (its abbreviation if that's too long).
+- **Perspective:** a parallel view from the near sideline: 8 native pixels a yard along the field, the
+  width foreshortened to 0.35 of that, height drawn upward at 0.85. Players are depth-sorted (the
+  farther first), and so are the goalposts (the gooseneck behind the end line, the crossbar running
+  across the field, the far upright a little toward the field for a hint of perspective).
+- **Pixels:** each frame is drawn into a small native-resolution canvas and scaled up with smoothing off
+  and a whole number of device pixels per native pixel (the canvas uses the full device pixel ratio, up
+  to 3); the picture scrolls by whole device pixels. The stadium (sky and light towers, the stands with
+  the home school's name on the fascia, padded walls with both teams' names, the benches with players
+  standing by them, the field) is painted once per game and quarter-orientation; each frame then draws a
+  slice of it, the crowd, the down's lines and markers, about 22 sprites and the ball.
+- **The field:** mowing stripes every 5 yards, white lines every 5, numbers every 10 in our pixel font
+  (`font.ts`) with arrows toward the nearer goal, hashes, a logo at midfield, the line of scrimmage
+  (blue), the first-down line (yellow), the drive's start (a dotted line), and on the near sideline the
+  down marker and the chains.
+- **Players** (`sprites.ts`, `palette.ts`, `pose.ts`): hand-drawn sprites about 21 pixels tall, written in
+  code as letters per colour slot, built from parts (a helmet, a torso, arms and legs in a few poses)
+  or drawn whole, with the outline added round the silhouette. Each team's frames are recoloured into
+  its kit once and cached per skin tone and facing: the home team in its primary, the visitors in white
+  with their colours as trim (in colour if the home side is in white); the helmet, stripe, pants and
+  socks from the school colours; a skin tone per player (from the team and jersey number). The frame
+  comes from bodies.ts's figure and the snap: a lineman's stance at the set, a 4-frame run (a carry
+  version with the ball tucked), a backpedal (a defender giving ground before the throw), blocking
+  (squared up to an opponent), the throw (wind-up and release around the `throw` event), the catch (arms
+  up just before `catch`), the dive, falling and getting up, lying face down or up (by the way he fell),
+  the kicker's leg back and through, the punter's hands out, the holder's knee, and a touchdown
+  celebration (the scorer, then teammates near him). They face left or right by where they're going,
+  keeping their facing while running straight across. A shadow under each; a small yellow marker over
+  the ball carrier while the ball's live.
+- **The ball:** a small pixel football with its shadow on the grass; a pass spirals and tips nose up or
+  down with its arc, a kick tumbles end over end (a long punt spirals), and it's drawn in the carrier's
+  arms while he runs with it. A kickoff sits on an orange tee.
+- **The crowd:** painted in four frames (two still, the home fans up, the away fans up), mostly in home
+  colours with a visitors' section. A big moment (a touchdown, a pick, a sack, a big hit) and the
+  sound's cheers and groans (`cues.ts`) put that side's fans on their feet, bouncing for a couple of
+  seconds. With less motion they stay still.
+- **Big moments** in pixel style: hit bursts (a pixel star), turf kicked up, speed lines on a broken
+  tackle, and the text pop in the pixel font in the team's colours, dropping in and blinking out.
+- **Camera** (`SideRig`, from broadcast.ts's shots and easing): before the snap it frames the line with
+  more of the field ahead of the offense (whichever way it's going); during the play it follows the
+  ball once it leaves the middle of the view (15% either side), looking a little ahead of it, and eases
+  (1 − e^(−rate·dt)). Shots: passes and kicks wide until the ball comes down, runs tight, else normal.
+  Each shows 42/50/64 yards across a landscape screen and 22/27/36 upright, unless the screen is so wide
+  and short that the field's depth wouldn't fit. A panel (the call, the replay bar) leaves the ball in
+  the part still showing; a replay and a quarter change cut.
+- **Settings:** Camera (in the game's menu and Settings → Watching games): Side view (the default) or
+  Coach's view (overhead). Saved choices from before the side view (Auto, Overhead, Broadcast) move to
+  the side view once; a choice made since is kept.

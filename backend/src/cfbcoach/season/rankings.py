@@ -6,7 +6,11 @@ played. Voters see more than margins: a loss costs a set amount (less against a 
 a score), a win over a top team earns a little, a strong conference gets some credit, and each
 voter adds a pull toward big brands, a lift for the conference they follow and weekly noise.
 With last week's poll given, teams that didn't lose are pulled back toward their old place, so
-the poll is sticky the way real ones are: winners hold or climb, losers drop, a bye holds.
+the poll is sticky the way real ones are: winners hold or climb, losers drop. A ranked team that
+hasn't played since the last poll holds its place on every ballot: only a team that beat a good
+one since then can pass it (and it moves up when teams above it lose). As the season goes the
+brand pull and the stickiness fade and the résumé counts for more, so by its end a record beats
+a reputation.
 
 The committee ranks résumés: the same losses and quality wins, strength of schedule and bad
 losses, less of the eye test, head-to-head between close teams, and conference titles at the end.
@@ -22,7 +26,14 @@ from dataclasses import dataclass
 from typing import Literal
 
 from cfbcoach.core.rng import derive_random, normal, randint
-from cfbcoach.defs.season import CommitteeDef, PowerDef, RankingsDef, ResumeDef, VoterPollDef
+from cfbcoach.defs.season import (
+    CommitteeDef,
+    PowerDef,
+    RankingsDef,
+    ResumeDef,
+    SeasonWeightDef,
+    VoterPollDef,
+)
 from cfbcoach.defs.world import WorldDefs
 from cfbcoach.season.results import GameResult
 
@@ -196,13 +207,50 @@ def _voters(key: str, params: VoterPollDef, fbs: Sequence[TeamPrior], seed: int,
     return voters
 
 
+def season_share(fbs: Sequence[TeamPrior], results: Sequence[GameResult],
+                 params: SeasonWeightDef) -> float:
+    """How much of a season has been played: the FBS teams' average games over a full season's
+    (0 in the preseason, 1 by its end)."""
+    keys = {p.key for p in fbs}
+    games = sum((r.home in keys) + (r.away in keys) for r in results)
+    return min(1.0, games / (len(keys) * params.games)) if keys else 0.0
+
+
+def _earned(results: Sequence[GameResult], after: int, ranks: Mapping[str, int],
+            cut: int) -> set[str]:
+    """Teams with a win since poll week ``after`` over one at most ``cut`` in power."""
+    return {r.winner for r in results
+            if r.week > after and ranks.get(r.loser, cut + 1) <= cut}
+
+
+def _hold(order: list[str], held: Sequence[tuple[str, int]], earned: Collection[str],
+          before: Mapping[str, int]) -> list[str]:
+    """A ballot with each held team (one that hasn't played since the last poll; ``held`` in its
+    old order) back above everyone who was behind it then (``before``: last poll's places,
+    unranked teams behind them all) and hasn't ``earned`` the move: they go just below it, in
+    their order."""
+    last = len(order) + 1
+    for team, place in held:
+        at = order.index(team)
+        passed = [t for t in order[:at] if t not in earned and before.get(t, last) > place]
+        if passed:
+            gone = set(passed)
+            order = [t for t in order[:at] if t not in gone] + [team] + passed + order[at + 1:]
+    return order
+
+
 def poll(key: str, priors: Sequence[TeamPrior], results: Sequence[GameResult],
          config: RankingsDef, *, seed: int, season: int, week: int | None,
-         previous: Ranking | None = None) -> Ranking:
+         previous: Ranking | None = None, since: int | None = None,
+         champion: str | None = None) -> Ranking:
     """A voters' poll (``key`` names it in config.polls: "ap" or "coaches") after ``week``'s
     games (``results``: every game so far), or the preseason poll with ``week=None`` and no
     results. ``previous`` is last week's poll: it gives each team's previous rank and makes the
-    poll sticky."""
+    poll sticky. A team that lost since then isn't held to its old place: by default a loss in
+    ``week`` itself; with ``since``, a loss in any week after it (the final poll comes weeks
+    after the last one, with the bowls and the playoff between). ``champion``, for the final
+    poll: the national champion, first on every ballot, as real voters put the playoff's
+    winner."""
     params = config.polls[key]
     fbs = sorted((p for p in priors if p.level == "FBS"), key=lambda p: p.key)
     if len(fbs) < params.ballot:
@@ -211,19 +259,41 @@ def poll(key: str, priors: Sequence[TeamPrior], results: Sequence[GameResult],
     power = power_ratings(priors, results, config.power)
     ranks = _power_ranks(power, [p.key for p in fbs])
     credit = _conference_credit(priors, power, config.resume.conference_strength)
+    weights = config.voters_season
+    share = season_share(fbs, results, weights)
+    brand = params.prestige_weight * (1.0 - weights.brand_fade * share)
+    record = 1.0 + weights.record_growth * share
+    late = max(0.0, share - weights.record_from) / (1.0 - weights.record_from)
+    over: dict[str, int] = defaultdict(int)  # games over .500
+    for r in results:
+        over[r.winner] += 1
+        over[r.loser] -= 1
     consensus = {
         p.key: power[p.key] + credit[p.key]
-        + resume_points(p.key, results, ranks, fcs, config.resume)
-        + params.prestige_weight * (p.prestige - 50.0)
+        + record * resume_points(p.key, results, ranks, fcs, config.resume)
+        + weights.record_points * late * over[p.key]
+        + brand * (p.prestige - 50.0)
         for p in fbs
     }
-    if previous is not None and params.inertia > 0:
-        lost_now = {r.loser for r in results if week is not None and r.week == week}
+    after = since if since is not None else (week - 1 if week is not None else None)
+    held: list[tuple[str, int]] = []
+    earned: set[str] = set()
+    before: dict[str, int] = {}
+    if previous is not None and after is not None:
+        lost_now = {r.loser for r in results if r.week > after}
+        inertia = params.inertia * (1.0 - weights.inertia_fade * share)
         by_value = sorted(consensus.values(), reverse=True)
         for entry in previous.entries:
             if entry.team in consensus and entry.team not in lost_now:
                 anchor = by_value[entry.rank - 1]
-                consensus[entry.team] += params.inertia * (anchor - consensus[entry.team])
+                consensus[entry.team] += inertia * (anchor - consensus[entry.team])
+        played = {t for r in results if r.week > after for t in (r.home, r.away)}
+        before = {e.team: e.rank for e in previous.entries}
+        held = [(e.team, e.rank) for e in previous.entries
+                if e.team in consensus and e.team not in played]
+        earned = _earned(results, after, ranks, config.resume.earned_cut)
+        if champion is not None:
+            earned.add(champion)
 
     points: dict[str, int] = defaultdict(int)
     firsts: dict[str, int] = defaultdict(int)
@@ -233,11 +303,16 @@ def poll(key: str, priors: Sequence[TeamPrior], results: Sequence[GameResult],
         values = {}
         for p in fbs:  # one draw per team, in key order, whatever the values
             value = consensus[p.key] + normal(rng, 0.0, params.noise)
-            value += params.prestige_weight * (voter.prestige_pull - 1.0) * (p.prestige - 50.0)
+            value += brand * (voter.prestige_pull - 1.0) * (p.prestige - 50.0)
             if p.conference is not None and p.conference == voter.conference:
                 value += params.conference_bias
             values[p.key] = value
-        ballot = sorted(values, key=lambda t: (-values[t], t))[:params.ballot]
+        if champion in values:
+            values[champion] = max(values.values()) + 1.0
+        ballot = sorted(values, key=lambda t: (-values[t], t))
+        if held:
+            ballot = _hold(ballot, held, earned, before)
+        ballot = ballot[:params.ballot]
         for place, team in enumerate(ballot):
             points[team] += params.ballot - place
         firsts[ballot[0]] += 1

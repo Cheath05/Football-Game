@@ -87,18 +87,22 @@ def committee_week(calendar: SeasonCalendar) -> int:
 
 def weekly_polls(conn: Connection, *, seed: int, season: int, played: int, teams: Teams,
                  results: Sequence[GameResult], calendar: SeasonCalendar,
-                 committee: bool = True) -> list[Ranking]:
+                 committee: bool = True, champion: str | None = None) -> list[Ranking]:
     """The polls after week ``played``'s games, stored as poll week ``played + 1``: AP and
     Coaches always, the committee from its first ranking on (until selection day, when
-    ``committee`` is False)."""
+    ``committee`` is False). ``champion``: the national champion, for the final polls."""
     config = load_season_config().rankings
     week = played + 1
     out = []
     team_priors = priors(teams)
     for key in VOTER_POLLS:
         previous = latest_before(conn, season, key, week, teams)
+        # A stored poll's week is its poll week: it came after the games of the week before. Every
+        # loss since then counts, not only this week's: the final poll follows the bowls and the
+        # playoff, weeks after the last one.
+        since = previous.week - 1 if previous is not None and previous.week is not None else None
         ranking = voters_poll(key, team_priors, results, config, seed=seed, season=season,
-                              week=played, previous=previous)
+                              week=played, previous=previous, since=since, champion=champion)
         store_ranking(conn, ranking, season=season, week=week, teams=teams)
         out.append(ranking)
     if committee and week >= committee_week(calendar):

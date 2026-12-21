@@ -104,6 +104,7 @@ class GoalsDef(DefModel):
     wins_lowest: int = Field(ge=0)
     wins_highest: int = Field(ge=0)
     bowl_wins: int = Field(ge=1)  # wins that make a team bowl-eligible
+    class_judged_at: int = Field(ge=1)  # commits before a class short of its mark is "behind"
     rules: tuple[GoalRuleDef, ...] = Field(min_length=1)
     effects: GoalEffectsDef
 

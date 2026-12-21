@@ -10,6 +10,8 @@ The events:
   Celebration Bowl.
 - **Title games** (the day after the regular season's last week): drawn from the final standings.
 - **Selection day:** the committee's final ranking, the CFP field and bracket, and the bowls.
+- **The awards** (the season calendar's ``awards_show`` and ``heisman`` days in December): the
+  national awards, All-Americans and conference honours, then the Heisman (history/awards.py).
 - **The season's end**, after the CFP final: final polls, champions and team seasons; the career
   goes to the offseason, and ``next_season`` rolls it over (career/rollover.py).
 
@@ -62,6 +64,7 @@ from cfbcoach.career.polls import latest_before, season_results, weekly_polls
 from cfbcoach.career.portal import bid_round, decide_round, open_window, round_dates
 from cfbcoach.career.postseason import (
     PostseasonState,
+    cfp_bracket,
     cfp_selection,
     cfp_selection_date,
     fcs_selection,
@@ -89,6 +92,7 @@ from cfbcoach.career.store import (
 from cfbcoach.career.teams import Teams, load_teams_info
 from cfbcoach.defs.management import load_management
 from cfbcoach.defs.season import load_season_config
+from cfbcoach.history import hooks as history_hooks
 from cfbcoach.money.finance import post_months, post_payouts, post_tickets
 from cfbcoach.persistence.schema import game, team_scheme
 from cfbcoach.recruiting import hooks as recruiting_hooks
@@ -99,7 +103,9 @@ AdvanceTo = Literal["week", "next_event", "user_game", "regular_season_end", "po
                     "season_end", "next_season", "date"]
 # Events on the same day run in this order, setting up before playing.
 _ORDER = {"fcs": 0, "titles": 1, "selection": 2, "carousel": 3, "offers": 3, "portal": 3,
-          "round": 4, "games": 5, "end": 9}
+          "round": 4, "awards": 4, "heisman": 4, "games": 5, "end": 9}
+# Next event stops after these (the user sees what they decided)...
+_RESULT_STOPS = ("selection", "awards", "heisman", "portal")
 
 
 @dataclass(frozen=True)
@@ -126,7 +132,9 @@ def advance(conn: Connection, to: AdvanceTo, *, sim: Simulator | None = None,
       card). Continue from there plays the day, his game too if he hasn't. A week without a game
       of his stops at its end (its game days, Sunday to Saturday, and the steps before them);
     - ``next_event``: up to and including the next game day (stopping before it, as ``week``
-      does, when it's the user's);
+      does, when it's the user's), or the next key date if that comes first: after selection
+      day, the awards' days and the portal's opening have happened, on the morning of the early
+      signing period and National Signing Day (``morning_stops``);
     - ``user_game``: to the user's next game, and only that game played (Sim): the rest of its
       day is played by the next advance;
     - ``regular_season_end``: through the regular season's last week;
@@ -228,6 +236,11 @@ def advance(conn: Connection, to: AdvanceTo, *, sim: Simulator | None = None,
             break
         if to == "week" and week_ends is not None and day > week_ends:
             break
+        if to == "next_event":
+            morning = next_morning(meta, calendar)
+            if morning is not None and day >= morning:
+                meta = arrive(conn, meta, morning)
+                return result()
         mine: list[int] = []
         stop = False
         only: int | None = None
@@ -263,14 +276,22 @@ def advance(conn: Connection, to: AdvanceTo, *, sim: Simulator | None = None,
             title_setup(conn, meta, teams, state, calendar, desk)
         elif kind == "selection":
             cfp_selection(conn, meta, teams, state, calendar, desk)
+        elif kind == "awards":
+            history_hooks.at_awards_show(conn, meta, teams, desk, day.isoformat())
+            state.extra["awards"] = True
+        elif kind == "heisman":
+            history_hooks.at_heisman(conn, meta, teams, desk, day.isoformat())
+            state.extra["heisman"] = True
         elif kind in ("carousel", "offers", "portal", "round"):
             stop = offseason_step(conn, meta, simulator, teams, state, calendar, desk, kind, day)
             meta = read_career(conn)
         else:
             results = season_results(conn, meta.season, teams)
+            playoff = cfp_bracket(conn, meta.season, teams, state)
             weekly_polls(conn, seed=meta.seed, season=meta.season,
                          played=calendar.week_number(day), teams=teams, results=results,
-                         calendar=calendar, committee=False)
+                         calendar=calendar, committee=False,
+                         champion=playoff[1].champion if playoff is not None else None)
             season_end(conn, meta, teams, state, desk)
             post_payouts(conn, meta.season, day)
             season_end_coach(conn, meta, teams)
@@ -283,7 +304,7 @@ def advance(conn: Connection, to: AdvanceTo, *, sim: Simulator | None = None,
             on_week(calendar.week_number(day))
         halted = halted or stop
         if (kind == "end" or stop
-                or (to == "next_event" and kind == "games")
+                or (to == "next_event" and (kind == "games" or kind in _RESULT_STOPS))
                 or (to == "user_game" and mine)):
             break
     if until is not None and not halted:
@@ -312,6 +333,19 @@ def check_until(meta: CareerMeta, until: date | None) -> date:
     return until
 
 
+def morning_stops(calendar: SeasonCalendar) -> list[date]:
+    """The key dates Next event stops on the morning of, before anything of the day happens:
+    the early signing period and National Signing Day (the days the user acts by). The portal's
+    opening is a stop once it has opened (``_RESULT_STOPS``), with its entrants in."""
+    return sorted({calendar.early_signing.start, calendar.signing_day})
+
+
+def next_morning(meta: CareerMeta, calendar: SeasonCalendar) -> date | None:
+    """The first of ``morning_stops`` after today."""
+    today = date.fromisoformat(meta.game_date)
+    return next((d for d in morning_stops(calendar) if d > today), None)
+
+
 def arrive(conn: Connection, meta: CareerMeta, until: date) -> CareerMeta:
     """The morning of ``until``: the career's date moves there, and nothing else happens."""
     meta = meta.model_copy(update={
@@ -337,6 +371,9 @@ def next_event(conn: Connection, meta: CareerMeta, teams: Teams, state: Postseas
         options.append((title_setup_date(calendar), _ORDER["titles"], "titles"))
     if state.cfp is None:
         options.append((cfp_selection_date(meta), _ORDER["selection"], "selection"))
+    for kind, day in (("awards", calendar.awards_show), ("heisman", calendar.heisman)):
+        if not state.extra.get(kind):
+            options.append((day, _ORDER[kind], kind))
     for day, kind in pending_steps(meta, state, calendar):
         options.append((day, _ORDER[kind], kind))
     if first is None and not state.done and finished(conn, meta, teams, state):
@@ -648,6 +685,10 @@ def offseason(conn: Connection, meta: CareerMeta, sim: Simulator, desk: NewsDesk
         day = max(day, date.fromisoformat(meta.game_date))
         if until is not None and day >= until:
             break
+        morning = next_morning(meta, calendar) if to == "next_event" else None
+        if morning is not None and day >= morning:
+            arrive(conn, meta, morning)
+            return True
         stop = offseason_step(conn, meta, sim, teams, state, calendar, desk, kind, day)
         post_months(conn, meta.season, day)
         meta = read_career(conn).model_copy(update={"game_date": day.isoformat()})
@@ -659,6 +700,12 @@ def offseason(conn: Connection, meta: CareerMeta, sim: Simulator, desk: NewsDesk
             if stop:
                 return ran
             break
+    if to == "next_event" and not ran:  # the portal's rounds are over: the next key morning
+        meta = read_career(conn)
+        morning = next_morning(meta, calendar)
+        if morning is not None:
+            arrive(conn, meta, morning)
+            return True
     if until is not None:
         arrive(conn, read_career(conn), until)
     return ran

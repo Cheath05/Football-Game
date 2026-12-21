@@ -432,12 +432,26 @@ def career_openings(session: Session) -> OpeningsOut:
 @router.post("/career/advance")
 def advance_career(body: AdvanceIn, session: Session) -> AdvanceOut:
     """Play forward, autosaving after every week. 409 without a career."""
+    saved: list[int] = []  # the calendar weeks autosaved after a game day, this advance
+    behind = False  # a game day played since the last autosave
+
+    def on_week(week: int) -> None:
+        # Once a calendar week (the postseason has a game day most days of some weeks: an
+        # autosave copies and checks the whole career, which is slow on a phone), and the
+        # advance's end catches up.
+        nonlocal behind
+        if saved and saved[-1] == week:
+            behind = True
+            return
+        session.autosave()
+        saved.append(week)
+        behind = False
+
     with session.simulating(backup=True), session.engine.connect() as conn, _answers():
         before = read_career(conn)
         conn.rollback()
-        result = advance(conn, body.to, sim=session.sim,
-                         on_week=lambda _week: session.autosave(), until=body.date)
-        if not result.weeks_played:
+        result = advance(conn, body.to, sim=session.sim, on_week=on_week, until=body.date)
+        if not result.weeks_played or behind:
             session.autosave()
         lines = queries.game_lines(conn, result.user_game_ids)
         waiting = queries.game_day_game(conn)

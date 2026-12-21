@@ -56,7 +56,7 @@ export default function RankingsPage() {
           )}
           <ol className="cc-poll" aria-label={`${POLLS.find((p) => p.value === poll)?.label} rankings, week ${data.week}`}>
             {data.rows.map((row) => (
-              <PollRow key={row.team.key} row={row} mine={row.team.key === mine} points={poll !== 'cfp'} />
+              <PollRow key={row.team.key} row={row} mine={row.team.key === mine} points={poll !== 'cfp'} first={data.week === data.weeks[0]} />
             ))}
           </ol>
           {data.others.length > 0 && (
@@ -77,11 +77,11 @@ export default function RankingsPage() {
   )
 }
 
-function PollRow({ row, mine, points }: { row: RankingRow; mine: boolean; points: boolean }) {
+function PollRow({ row, mine, points, first }: { row: RankingRow; mine: boolean; points: boolean; first: boolean }) {
   return (
     <li className="cc-poll-row" data-mine={mine || undefined}>
       <span className="cc-poll-rank">{row.rank}</span>
-      <Move rank={row.rank} previous={row.previous} />
+      {first ? <span className="cc-move" /> : <Move rank={row.rank} previous={row.previous} />}
       <span className="cc-poll-team">
         <TeamCell team={row.team} rank={null} />
         <span className="cc-poll-record">{row.team.record}</span>
@@ -96,7 +96,8 @@ function PollRow({ row, mine, points }: { row: RankingRow; mine: boolean; points
   )
 }
 
-/** A team's move since the last poll: up, down, the same, or new to it. */
+/** A team's move since the last poll: up, down, the same, or new to it. (The season's first poll,
+ * the preseason's or the committee's first, has nothing to move from: PollRow leaves it blank.) */
 function Move({ rank, previous }: { rank: number; previous: number | null }) {
   if (previous === null) {
     return (

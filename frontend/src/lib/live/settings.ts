@@ -6,11 +6,12 @@ import { useSyncExternalStore } from 'react'
 export type CallChoice = 'offense' | 'defense' | 'both' | 'watch'
 export type ClockChoice = 'realtime' | 'stopped'
 export type ViewChoice = 'field' | 'detailed'
-export type CameraChoice = 'auto' | 'overhead' | 'broadcast' // auto: broadcast when the field is sideways
+// the side view (lib/live/pixel: the field across the screen from the sideline, the ends fixed by
+// the quarter) or the coach's view from above (the classic overhead drawing, draw.ts)
+export type CameraChoice = 'side' | 'overhead'
 export const CAMERAS: { value: CameraChoice; label: string }[] = [
-  { value: 'auto', label: 'Auto' },
-  { value: 'overhead', label: 'Overhead' },
-  { value: 'broadcast', label: 'Broadcast' },
+  { value: 'side', label: 'Side view' },
+  { value: 'overhead', label: 'Coach’s view (overhead)' },
 ]
 
 export interface LivePrefs {
@@ -22,14 +23,14 @@ export interface LivePrefs {
   delayOfGame: boolean // letting the play clock run out costs 5 yards (else the OC's call is snapped)
   view: ViewChoice | null // null: Field view on a phone, Detailed on a computer
   rotateHint: boolean // the "rotate your phone" hint, until it's dismissed
-  camera: CameraChoice // overhead (the classic) or the sideline broadcast (lib/live/broadcast.ts)
+  camera: CameraChoice // the side view (the default) or the coach's view from above
   sound: boolean // the crowd, the whistle and the hits (lib/live/sound.ts)
   volume: number // 0-100
   vibration: boolean // taps on big moments (lib/live/haptics.ts)
 }
 
 const KEY = 'cfbcoach.live.prefs'
-export const DEFAULT_PREFS: LivePrefs = { calls: null, askFourth: true, askTry: true, clock: 'realtime', mode: 'full', delayOfGame: false, view: null, rotateHint: true, camera: 'auto', sound: true, volume: 70, vibration: true }
+export const DEFAULT_PREFS: LivePrefs = { calls: null, askFourth: true, askTry: true, clock: 'realtime', mode: 'full', delayOfGame: false, view: null, rotateHint: true, camera: 'side', sound: true, volume: 70, vibration: true }
 
 const listeners = new Set<() => void>()
 let cached: LivePrefs | null = null
@@ -42,8 +43,16 @@ function read(): LivePrefs {
   } catch {
     stored = {}
   }
-  cached = { ...DEFAULT_PREFS, ...stored }
+  cached = { ...DEFAULT_PREFS, ...stored, camera: cameraOf(stored) }
   return cached
+}
+
+/** The camera a stored choice means. Before the side view (version 1.11) the choices were Auto,
+ * Overhead and Broadcast, and every saved setting carried one (Auto by default): those all move to
+ * the new side view once, so everyone sees it; a choice made since is kept. */
+export function cameraOf(stored: Partial<LivePrefs> & { cameraV?: number }): CameraChoice {
+  if (stored.cameraV === 2 && (stored.camera === 'side' || stored.camera === 'overhead')) return stored.camera
+  return 'side'
 }
 
 export function getPrefs(): LivePrefs {
@@ -53,7 +62,7 @@ export function getPrefs(): LivePrefs {
 export function setPrefs(patch: Partial<LivePrefs>) {
   cached = { ...read(), ...patch }
   try {
-    globalThis.localStorage?.setItem(KEY, JSON.stringify(cached))
+    globalThis.localStorage?.setItem(KEY, JSON.stringify({ ...cached, cameraV: 2 }))
   } catch {
     // private browsing: they last this visit
   }

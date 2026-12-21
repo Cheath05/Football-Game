@@ -10,8 +10,9 @@ window opens (before anyone enters), its offers to entrants at every round.
   season's cap.
 - **Let go:** the rest of those at risk: the plan has enough at the position without them, or the
   budget is spent. Players likely to declare for the draft are noted: money doesn't keep them.
-- **Chase:** while the window is open, for each starting place the plan fills from the portal,
-  the best undecided entrants at the position at least the starters' level less
+- **Chase:** while the window is open and after it closes, as long as entrants are still deciding
+  (the decision rounds), for each starting place the plan fills from the portal, the best
+  undecided entrants at the position at least the starters' level less
   ``target_margin`` (``offers_per_place`` of them a place), offered his worth x ``offer_pay``
   (the portal's ``nil_share`` of it NIL, while the collective has it) and a starting role.
 """
@@ -32,6 +33,7 @@ from cfbcoach.money.pay import cap, pay_of, worth
 from cfbcoach.persistence.schema import game_meta, player, portal_entry, portal_offer
 
 STATE_KEY = "portal_assistant"
+CHASING = ("open", "deciding")  # the window's states when entrants can still be offered
 
 
 def is_auto(conn: Connection) -> bool:
@@ -127,7 +129,7 @@ def advice(conn: Connection, meta: CareerMeta, teams: Teams, today: date,
                      "reason": why, "offered": False})
     targets = _targets(conn, meta, user.id, plan, offers, cap_next - share,
                        nil_available(conn, user.id, season) - nil_out) \
-        if window["state"] == "open" else []
+        if window["state"] in CHASING else []
     return {"auto": is_auto(conn), "window": window["state"],
             "retention_budget": budget, "retention_used": used,
             "keep": keep if window["state"] == "before" else [],
@@ -208,8 +210,9 @@ def before_window(conn: Connection, meta: CareerMeta, teams: Teams, day: date) -
 
 
 def each_round(conn: Connection, meta: CareerMeta, teams: Teams, day: date) -> int:
-    """Switched on, at every round of the window: its offers to entrants. Returns how many."""
-    if not is_auto(conn) or portal.window_state(conn, meta, day)["state"] != "open":
+    """Switched on, at every round (the window's and the decision rounds after it closes, while
+    entrants are undecided): its offers to entrants. Returns how many."""
+    if not is_auto(conn) or portal.window_state(conn, meta, day)["state"] not in CHASING:
         return 0
     made = 0
     for t in advice(conn, meta, teams, day)["targets"]:

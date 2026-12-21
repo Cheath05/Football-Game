@@ -28,6 +28,10 @@ resume:
   quality_cut: 40
   fcs_loss_penalty: 8.0         # losing to an FCS team, on top of the loss
   conference_strength: 0.3      # credit for a strong conference: share of its average power
+  # A ranked team that hasn't played since the last poll (a bye, or a week-0 poll it sat out)
+  # holds its place on every ballot: a team behind it passes it only with a win since then over
+  # one this high in power (it still moves up when teams above it lose).
+  earned_cut: 25
 
 # Simulated voters rank 25 teams each (25 points for first, 1 for 25th). Each has a conference
 # they follow (drawn like a random FBS team's), their own pull toward big brands, and noise
@@ -52,6 +56,22 @@ polls:
     prestige_weight: 0.12
     prestige_spread: 0.4
     inertia: 0.8                # the coaches move less
+
+# Through the season the voters' weights move (by the share of a 12-game season the FBS has
+# played): the brand pull (prestige_weight and each voter's spread of it) fades by brand_fade, the
+# résumé (losses, quality wins) counts up to 1 + record_growth times, the record itself adds up to
+# record_points a game over .500 (from nothing until record_from of the season is played: the
+# November polls), and the pull toward last week's place weakens by inertia_fade, so by the
+# season's end an 11-1 team is ahead of a 9-3 brand. Tuned on simulated 2026 seasons (replayed
+# polls: 8-4 and 8-5 brands above 11-2 teams went from 6 such pairs in the pre-bowl and final top
+# 15s to 2, and no team that didn't play dropped).
+voters_season:
+  games: 12
+  brand_fade: 0.7
+  record_growth: 0.5
+  record_points: 1.5
+  record_from: 0.6
+  inertia_fade: 0.3
 
 # The CFP committee, from the first ranking in November: the résumé (record, quality wins,
 # strength of schedule, bad losses, head-to-head) over the eye test, and conference titles in

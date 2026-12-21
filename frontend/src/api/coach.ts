@@ -22,7 +22,7 @@ export interface HotSeat {
   last_goals_heat?: number // last season's goals at this school
 }
 
-export type GoalStatus = 'met' | 'missed' | 'on_track' | 'behind' | 'open'
+export type GoalStatus = 'met' | 'missed' | 'on_track' | 'behind' | 'open' | 'not_started' | 'in_progress'
 
 /** One of the athletic director's goals this season, with its progress. */
 export interface AdGoal {

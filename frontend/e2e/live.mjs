@@ -249,7 +249,7 @@ async function walk(size, context, phone, landscape) {
     else check((await page.locator('.cc-fv-hint').count()) === 0, `${where('field view')}: the rotate hint shows over a call panel`)
     await fieldCall('fieldview')
     if (landscape) {
-      // Landscape: the field sideways (the broadcast camera), the call along the right; a replay
+      // Landscape: the side view, the call along the right; a replay
       // from the button beside the menu; then finish from the menu.
       await at('landscape')
       await replay('landscape', async () => {

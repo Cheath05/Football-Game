@@ -12,7 +12,7 @@ situations:
   RUN:
     dd: [1.05, 1.5, 1.0, 0.65, 1.7, 0.42, 0.12, 1.8, 0.25]
     field: [1.3, 1.0, 1.1, 1.6]
-    clock: [1.0, 0.3, 2.2]
+    clock: [1.0, 0.2, 2.2]
   RPO:
     dd: [1.0, 1.1, 1.0, 0.8, 1.0, 0.7, 0.2, 0.9, 0.3]
     field: [0.8, 1.0, 1.0, 0.7]
@@ -88,16 +88,23 @@ beats:
 # interpolated), at aggressiveness 50; each 50 points of aggressiveness adds `per_aggression`
 # yards. `softness` blurs the edge (yards of a logistic), so borderline calls vary.
 fourth_down:
-  go: [[0, -1.0], [25, -0.2], [35, 1.3], [45, 2.7], [55, 3.6], [62, 4.1], [68, 3.8], [75, 2.6], [85, 2.0], [94, 1.9], [99, 1.5]]
+  go: [[0, -1.0], [25, -0.3], [35, 0.95], [45, 2.35], [55, 3.3], [62, 3.75], [68, 3.5], [75, 2.5], [85, 1.95], [94, 1.85], [99, 1.5]]
   per_aggression: 1.3
   softness: 0.6
   fg_min: 0.47          # a field goal is tried when the kicker makes it at least this often...
   fg_prefer: 0.8        # ...and preferred to going for it on any distance when at least this likely, inside 4:00 of a half
-  # Late in the 4th quarter, a team that needs points goes for it more: with `late` seconds left,
-  # trailing, the go distance becomes at least `late_go` yards (any distance inside `desperate`).
+  # Late in the 4th quarter, a team that needs points goes for it more: trailing, with `late`
+  # seconds left per score it needs (clock.per_score points a score), the go distance becomes at
+  # least `late_go` yards, and inside `desperate` seconds per score it goes on any distance. A
+  # field goal is still kicked when it ties or wins, or leaves one score fewer to get (down 9-11
+  # with at least `kick_first` seconds left, then an onside kick).
+  # Real: FBS teams go for it on about 1.9-2.1 4th downs a team-game; on 4th and 1-2 between
+  # the 40s about four times in five, on 4th and short in their own end about a third of the time,
+  # and trailing in the last 5:00 nearly always unless the ball is deep in their own end.
   late: 300
   late_go: 6
   desperate: 120
+  kick_first: 90
   # Leading late, a team plays it safe: aggressiveness falls by this many points.
   protect: 30
 
@@ -112,29 +119,86 @@ two_point:
   anyway: 0.02
 
 # --- Tempo and the clock ------------------------------------------------------------------------
+# How the head coaches manage the clock. Real college-football norms these aim at (per team-game
+# unless said; approximate, from public play-by-play summaries such as cfbfastR/collegefootballdata
+# and broadcast convention, where no published figure exists they are stated as assumptions):
+# about 3-4 of the 6 timeouts used, nearly all in the last few minutes of a half or to stop the
+# clock when trailing late; the winning team kneels out most games it has the ball at the end;
+# a spike in roughly a third of games; a Hail Mary in about one game in ten; teams leading late
+# run about two plays in three and use the play clock, teams trailing by two or three scores in
+# the 4th quarter throw about three in four and hurry.
 tempo:
   # Seconds of the 40-second play clock used before the snap, by the tempo slider (0, 50, 100).
   used: [38.3, 33.2, 23.8]
   hurry: 13.0           # in a two-minute drill
   milk: 38.5            # guarding a lead late
+  spike: 9.0            # a spike comes this far into the play clock (from the ready-for-play: less its delay)
   jitter: 2.5           # it varies snap to snap by up to this much either way
 clock:
   hurry_half: 120       # needing points with this many seconds left in the 1st half (or a one-score game in the 4th)
-  hurry_game: 270       # trailing with this many seconds left in the game
+  hurry_game: 270       # trailing by one score with this many seconds left in the game...
+  per_score: 8          # (a score is a touchdown and a 2-point try: a deficit of 9-16 needs two)
+  hurry_per_score: 240  # ...and this much more per extra score needed (two: 8:30, three: 12:30)...
+  hurry_scores: 3       # ...up to this many scores (further behind is garbage time: no hurry)
   protect: 330          # leading in the 4th quarter with this many seconds left
-  spike: 40             # no timeouts, clock running, under this: spike it
-  kick_fg: 6            # with this many seconds left in a half and in range: kick
-  hail_mary: 6          # with this many seconds left in a half, out of range, past `hail_from`: Hail Mary
+  # The two-minute drill at the end of the 1st half only when the field is in reach: the time
+  # needed is `reach_per_yard` seconds a yard to the opponent's `100 - reach_to` (field-goal range),
+  # less `reach_timeout` seconds per timeout in hand. Out of reach, the offense runs the half out.
+  reach_to: 65
+  reach_per_yard: 1.5
+  reach_timeout: 12
+  # Spikes: a hurrying offense spikes the ball to stop a running clock on 1st or 2nd down with
+  # `spike_min` to `spike` seconds left when it has no timeouts, or after a first down (the clock
+  # restarting on the ready-for-play) when it has at most `spike_keep` left (saving it for the kick).
+  spike: 60
+  spike_min: 3
+  spike_keep: 1
+  kick_fg: 6            # with this many seconds left in a half and in range (`fg_last` or better): kick
+  fg_last: 0.25
+  hail_mary: 6          # with this many seconds left in a half, out of range, from `hail_from` to `hail_to`: Hail Mary
   hail_from: 45
+  hail_to: 75           # (closer than this it's an ordinary shot at the end zone)
+  # Playing for the last kick: inside `kick_window` of the end of a half, with the ball where its
+  # kicker makes it at least `kick_p` of the time (in the 4th quarter only when the kick ties or
+  # wins), the offense runs the clock (runs, the whole play clock, in bounds), lets it run down to
+  # `kick_leave` seconds and calls its timeout, then kicks. With `kick_now` or less left it kicks.
+  # In the 1st half only inside `kick_window_half` (before that it still plays for a touchdown).
+  kick_window: 120
+  kick_window_half: 40
+  kick_p: 0.75
+  kick_leave: 3
+  kick_now: 12
   timeout_offense: 75   # a hurrying offense calls timeouts after in-bounds plays inside this
   timeout_defense: 210  # a trailing defense stops the clock inside this, in the 4th quarter...
   timeout_margin: 16    # ...when it trails by at most this
+  # At the end of the 1st half a defense whose opponent is running it out in its own half
+  # (`half_defense_own`) calls timeouts from `half_defense` down to `half_defense_min` seconds left
+  # to get the ball back with time to use.
+  half_defense: 90
+  half_defense_min: 20
+  half_defense_own: 50
+  # Kneeling out the 1st half: out of reach of points, under `half_kneel` seconds and inside its own
+  # `half_kneel_inside` (or with time the kneels alone can run off), the offense kneels.
+  half_kneel: 30
+  half_kneel_inside: 40
+  # Icing the kicker: in the last `ice` seconds of the game a defense calls a timeout before a kick
+  # that would tie or win it (the ball within `ice_reach` yards of the kicker's comfortable range).
+  # (Studies find icing changes nothing about the kick; it is the convention, and only costs a timeout.)
+  ice: 30
+  ice_reach: 8
   tied_kneel: 60        # tied in the 4th quarter with this many seconds left, and
   tied_inside: 40       # the ball inside its own this-many: kneel and play for overtime
 
 onside:
-  late: 150             # trailing in the 4th quarter with this many seconds left, by at most `margin`
+  # Trailing in the 4th quarter with this many seconds left, by at most `margin`: onside. Down one
+  # score (at most `one_score`) with `deep_timeouts` or more timeouts, a coach kicks deep and trusts
+  # his defense until `one_score_late`. Real: FBS teams try about 0.08 onside kicks a team-game,
+  # nearly all trailing late; the kicking team recovers about one expected onside kick in ten.
+  late: 150
   margin: 16
+  one_score: 8
+  one_score_late: 90
+  deep_timeouts: 2
   surprise: 0.004       # otherwise, a surprise onside kick this often
 
 # --- Expected points ------------------------------------------------------------------------------

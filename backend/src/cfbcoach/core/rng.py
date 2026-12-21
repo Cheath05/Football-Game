@@ -63,9 +63,12 @@ def pick_weighted[T](rng: random.Random, items: Sequence[T], weights: Sequence[f
     """One of ``items``, each as likely as its weight. An item weighted 0 is never picked."""
     if len(items) != len(weights):
         raise ValueError(f"{len(items)} items but {len(weights)} weights")
-    if not all(math.isfinite(w) and w >= 0 for w in weights):
-        raise ValueError("weights must be finite and not negative")
     cumulative = list(itertools.accumulate(weights))
+    # A finite total means no weight is infinite or NaN, so min() alone checks the rest; only
+    # otherwise is each weight looked at (the same check, made quickly in the usual case).
+    if not (cumulative and math.isfinite(cumulative[-1]) and min(weights) >= 0) \
+            and not all(math.isfinite(w) and w >= 0 for w in weights):
+        raise ValueError("weights must be finite and not negative")
     if not cumulative or not 0 < cumulative[-1] < math.inf:
         raise ValueError("the weights' total must be above 0 and finite")
     total = cumulative[-1]

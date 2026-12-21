@@ -83,6 +83,7 @@ class CfpRoundDef(DefModel):
 REQUIRED_DATES: tuple[str, ...] = (
     "season_start", "camp_opens", "preseason_coaches_poll", "preseason_ap_poll", "first_week",
     "last_week", "fcs_last_week", "first_cfp_ranking", "selection_day", "army_navy",
+    "awards_show", "heisman",
     "bowls_start", "bowls_end", "early_signing_start", "early_signing_end", "signing_day",
     "portal_opens", "portal_closes", "spring_practice_start", "spring_game", "rollover",
 )
@@ -401,6 +402,20 @@ class ResumeDef(DefModel):
     quality_cut: int = Field(ge=1)  # opponents ranked below this in power count for nothing
     fcs_loss_penalty: float = Field(ge=0)  # on top of loss_penalty
     conference_strength: Unit  # share of the conference's average power a team is credited
+    earned_cut: int = Field(ge=1)  # a win over a team this high in power earns a move past an
+    #                                ranked team that hasn't played since the last poll
+
+
+class SeasonWeightDef(DefModel):
+    """How voters' weights move as the season goes: by the share of a season played (the FBS's
+    average games over ``games``), the brand pull fades and the record counts for more."""
+
+    games: int = Field(ge=1)  # a full regular season
+    brand_fade: Unit  # the brand pull's share gone by the season's end
+    record_growth: float = Field(ge=0)  # the résumé (losses, quality wins) counts this much more
+    record_points: float = Field(ge=0)  # by the end, points per game over .500 (wins - losses)
+    record_from: float = Field(ge=0, lt=1)  # ...growing from 0 once this share is played
+    inertia_fade: Unit  # the pull toward last week's place: the share gone by the season's end
 
 
 class VoterPollDef(DefModel):
@@ -429,6 +444,7 @@ class RankingsDef(DefModel):
     power: PowerDef
     resume: ResumeDef
     polls: dict[Slug, VoterPollDef]
+    voters_season: SeasonWeightDef  # the voters' polls' weights through the season
     committee: CommitteeDef
 
 

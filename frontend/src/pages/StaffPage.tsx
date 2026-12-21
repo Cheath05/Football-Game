@@ -131,6 +131,7 @@ function Budget({ staff: s }: { staff: StaffOut }) {
       <div className="cc-bar cc-budget-bar" role="img" aria-label={`${Math.round(used * 100)}% of the budget used`}>
         <span className="cc-bar-fill" style={{ width: `${used * 100}%`, background: used >= 1 ? '#fa5252' : 'var(--cc-accent)' }} />
       </div>
+      <span className="cc-staff-sub">For the assistants: the head coach’s own salary is paid apart.</span>
     </section>
   )
 }

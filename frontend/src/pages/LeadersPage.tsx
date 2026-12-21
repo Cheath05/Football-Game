@@ -9,6 +9,7 @@ import QueryProblem from '../components/QueryProblem'
 import SeasonPicker from '../components/SeasonPicker'
 import Segmented from '../components/Segmented'
 import { careerTeam } from '../lib/career'
+import { shortDate } from '../lib/games'
 import { usePageHeader } from '../lib/pageHeader'
 
 type LeadersView = 'heisman'
@@ -112,7 +113,7 @@ function HeismanWatch() {
       <Text size="sm" c="dimmed">
         {w.final
           ? 'The vote is in: its top ten.'
-          : 'Scored the way the voters will score them: production at a premium position, winning, and a big stage. It predicts the vote, which still has its own surprises.'}
+          : `Scored the way the voters will score them: production at a premium position, winning, and a big stage, over the regular season and the conference title games. It predicts the vote, which still has its own surprises${w.heisman_day ? `; the Heisman is presented ${shortDate(w.heisman_day)}` : ''}.`}
       </Text>
       {w.players.length === 0 ? (
         <p className="cc-stat-empty">The Heisman watch starts once {w.starts_after ?? 2} weeks of the season have been played.</p>

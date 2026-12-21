@@ -46,6 +46,7 @@ class GameState:
         "distance",  # yards to go (to the goal line when goal to go)
         "down",
         "first_half_kicker",  # the side that kicked off to start the game
+        "kick_from",  # [home, away]: where each kicker is reliable (coordinator.kick_for_it)
         "free_kick",  # the coming kickoff is a free kick after a safety
         "offense",  # the side with the ball; for a kickoff, the kicking side
         "ot",  # the overtime period (1, 2, ...); 0 in regulation
@@ -68,6 +69,7 @@ class GameState:
         self.clock_mode = ON_SNAP
         self.offense = first_kicker
         self.first_half_kicker = first_kicker
+        self.kick_from = [101, 101]
         self.phase = KICKOFF
         self.free_kick = False
         self.yardline = 35

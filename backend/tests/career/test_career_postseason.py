@@ -87,6 +87,14 @@ def test_the_twelve_team_playoff(season: Engine) -> None:
     assert all(g["game"]["status"] == "final" and g["winner"] for r in cfp["rounds"]
                for g in r["games"])
     assert cfp["champion"] == champs["national"] == out["champions"]["national"]["key"]
+    # The final polls, after the CFP final: the champion first on every ballot.
+    with season.connect() as conn:
+        last = conn.execute(select(func.max(poll.c.week)).where(poll.c.poll == "ap")).scalar()
+        rows = conn.execute(select(poll.c.poll, team.c.key)
+                            .join(team, team.c.id == poll.c.team_id)
+                            .where(poll.c.week == last, poll.c.rank == 1)).all()
+    tops = {r[0]: r[1] for r in rows}
+    assert tops == {"ap": cfp["champion"], "coaches": cfp["champion"]}
     final = cfp["rounds"][-1]["games"][0]
     assert final["date"] == "2027-01-25" and final["game"]["neutral"]
     first = cfp["rounds"][0]["games"][0]

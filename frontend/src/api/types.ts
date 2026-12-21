@@ -1401,6 +1401,8 @@ export interface WatchOut {
   season: number
   final: boolean // the vote is in: its top ten
   starts_after?: number // the watch shows once this many weeks are played
+  awards_day?: string // when the season's national awards and All-Americans are given (ISO)
+  heisman_day?: string // when the Heisman is presented: the watch closes with the vote
   weeks_played?: number
   // reason: his season, then his team's rank and record ("3,104 pass yds, 27 TD · #3 Oregon, 8-1")
   players: { rank: number; player: HonourPlayer | null; team: TeamBrief | null; line: string | null; reason?: string | null; games: number | null }[]
@@ -1654,7 +1656,7 @@ export interface AdvanceToDate {
 }
 
 /** GET /api/calendar: the season a day at a time: the user's games and the key dates. */
-export type KeyDateKind = 'season' | 'poll' | 'recruiting' | 'postseason' | 'cfp' | 'bowls' | 'portal' | 'draft'
+export type KeyDateKind = 'season' | 'poll' | 'recruiting' | 'postseason' | 'cfp' | 'bowls' | 'awards' | 'portal' | 'draft'
 export interface KeyDate {
   key: string
   label: string

@@ -69,7 +69,7 @@ export default function RecordsPage() {
                       lead={e.rank}
                       player={e.player}
                       team={e.team}
-                      line={shown.kind === 'game' && e.date ? shortDate(e.date) + `, ${e.season}` : String(e.season)}
+                      line={shown.kind === 'game' && e.date ? `${shortDate(e.date)}, ${e.date.slice(0, 4)}` : String(e.season)}
                       figure={value(e.value)}
                       mine={r.scope === 'fbs' && e.team?.key === r.team?.key}
                     />

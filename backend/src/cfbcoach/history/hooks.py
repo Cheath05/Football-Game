@@ -2,8 +2,10 @@
 career/rollover.py make):
 
 - ``after_game``: a game was stored: its single-game records.
-- ``at_season_end``: the season's last game was played: the awards and All-America and
-  all-conference teams, the draft class (who declares), and season and career records.
+- ``at_awards_show`` and ``at_heisman`` (the season calendar's days in December, career/loop.py):
+  the national awards, All-America and all-conference teams; then the Heisman.
+- ``at_season_end``: the season's last game was played: the draft class (who declares), and
+  season and career records.
 - ``at_rollover``: before players leave: the NFL Draft (drafted players and declared underclassmen
   leave), then the Hall of Fame's class. Returns the drafted players' ids.
 """
@@ -18,7 +20,7 @@ from cfbcoach.career.meta import CareerMeta
 from cfbcoach.career.news import NewsDesk
 from cfbcoach.career.teams import Teams, load_teams_info
 from cfbcoach.history import records
-from cfbcoach.history.awards import award_season
+from cfbcoach.history.awards import award_heisman, award_honours
 from cfbcoach.history.draft import declarations, run_draft
 from cfbcoach.history.hall import induct
 from cfbcoach.history.tables import draft_entry, ensure_tables
@@ -40,10 +42,21 @@ def after_game(conn: Connection, game_id: int) -> None:
     records.update_game(conn, game_id)
 
 
+def at_awards_show(conn: Connection, meta: CareerMeta, teams: Teams, desk: NewsDesk,
+                   stamp: str) -> None:
+    ready(conn)
+    award_honours(conn, meta, teams, desk, stamp)
+
+
+def at_heisman(conn: Connection, meta: CareerMeta, teams: Teams, desk: NewsDesk,
+               stamp: str) -> None:
+    ready(conn)
+    award_heisman(conn, meta, teams, desk, stamp)
+
+
 def at_season_end(conn: Connection, meta: CareerMeta, teams: Teams, desk: NewsDesk,
                   stamp: str) -> None:
     ready(conn)
-    award_season(conn, meta, teams, desk, stamp)
     declarations(conn, meta, teams, desk, stamp)
     records.update_season(conn, meta.season, stamp, meta.team, desk)
 

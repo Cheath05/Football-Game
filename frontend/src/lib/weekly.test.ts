@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { GameSummaryOut, UndoOut } from '../api/weekly'
-import { rankTone, summaryHeadline, todoHref, todoTag, undoPoint } from './weekly'
+import { noNextGame, postseasonStatus, rankTone, summaryHeadline, todoHref, todoTag, undoPoint } from './weekly'
 
 describe('to-do items', () => {
   it('lead to their page with its search', () => {
@@ -39,5 +39,34 @@ describe('game summary', () => {
     expect(rankTone('entered')).toBe('good')
     expect(rankTone('down')).toBe('bad')
     expect(rankTone('pending')).toBe('neutral')
+  })
+})
+
+describe('no next game', () => {
+  it('says the season is over only once the postseason is set', () => {
+    expect(noNextGame('regular', null)).toBe('No more games this season.')
+    expect(noNextGame('postseason', null)).toBeNull()
+    expect(noNextGame('offseason', { title_games: [], cfp: null })).toBe('No more games this season.')
+    expect(noNextGame('postseason', { title_games: [], cfp: { teams: 12 } })).toBe('No more games this season.')
+    expect(noNextGame('postseason', { title_games: [], cfp: null })).toMatch(/title games are set/)
+    expect(noNextGame('postseason', { title_games: [{}], cfp: null })).toMatch(/selection day/)
+  })
+})
+
+describe('postseason status', () => {
+  const none = { title_games: [], cfp: null, champions: { national: null } }
+  const title = { kind: 'title', status: 'final' }
+  it('waits for the title games and selection day before saying the season is over', () => {
+    expect(postseasonStatus(none, 'oregon', [], null)).toMatch(/title games are set/)
+    expect(postseasonStatus({ ...none, title_games: [{}] }, 'oregon', [{ ...title, status: 'scheduled' }], null)).toBe('Your season goes on into the postseason.')
+    expect(postseasonStatus({ ...none, title_games: [{}] }, 'oregon', [title], null)).toMatch(/selection day/)
+    expect(postseasonStatus({ ...none, cfp: {} }, 'oregon', [title], null)).toBe('Not in the playoff or a bowl this year.')
+    expect(postseasonStatus({ ...none, cfp: {} }, 'oregon', [title, { kind: 'bowl', status: 'scheduled' }], null)).toBe('Your season goes on into the postseason.')
+    expect(postseasonStatus({ ...none, cfp: {} }, 'oregon', [{ kind: 'bowl', status: 'final' }], null)).toBe('Your postseason is over.')
+  })
+  it('names the seed and the champion', () => {
+    expect(postseasonStatus({ ...none, cfp: {} }, 'oregon', [], { seed: 2, bye: true })).toBe('In the playoff: the #2 seed, with a first-round bye.')
+    expect(postseasonStatus({ ...none, champions: { national: { key: 'oregon', school: 'Oregon' } } }, 'oregon', [], null)).toBe('National champions!')
+    expect(postseasonStatus({ ...none, champions: { national: { key: 'lsu', school: 'LSU' } } }, 'oregon', [], null)).toBe('LSU won the national title.')
   })
 })

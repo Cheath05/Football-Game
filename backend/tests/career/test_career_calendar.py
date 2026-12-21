@@ -167,6 +167,37 @@ def test_the_calendar(career: Engine) -> None:
         assert "selection" not in [t["key"] for t in after["targets"]]
 
 
+def test_next_event_stops_at_the_key_dates(career: Engine) -> None:
+    """Next event stops on each game day and on the key dates between them: after selection
+    day, the awards' days and the portal's opening have happened, on the morning of the early
+    signing period and National Signing Day."""
+    from cfbcoach.history.awards import given
+
+    with career.connect() as conn:
+        cal = career_calendar(read_career(conn))
+        advance(conn, "date", sim=FakeSim(), until=cal.last_week.saturday)
+        stops: list[str] = []
+        seen: dict[str, tuple[bool, bool, bool]] = {}
+        for _ in range(150):
+            advance(conn, "next_event", sim=FakeSim())
+            meta = read_career(conn)
+            stops.append(meta.game_date)
+            if meta.game_date >= cal.signing_day.isoformat():
+                break  # nothing left before the next season
+            seen[meta.game_date] = (read_state(conn, meta.season).cfp is not None,
+                                    given(conn, meta.season, heisman=False),
+                                    given(conn, meta.season, heisman=True))
+        for day in (cal.early_signing.start, cal.selection_day, cal.awards_show, cal.heisman,
+                    cal.portal.start, cal.signing_day):
+            assert day.isoformat() in stops, day
+        assert stops == sorted(stops)
+        # Selection day and the awards: stopped once they have happened; the mornings: before.
+        assert seen[cal.selection_day.isoformat()][0]
+        assert seen[cal.awards_show.isoformat()][1:] == (True, False)
+        assert seen[cal.heisman.isoformat()][1:] == (True, True)
+        assert not seen[cal.early_signing.start.isoformat()][1]
+
+
 class _Watching(FakeSim):
     """Notes what the start page's progress route says while the playbooks are chosen."""
 

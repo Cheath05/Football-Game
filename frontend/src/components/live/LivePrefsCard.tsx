@@ -57,7 +57,7 @@ export default function LivePrefsCard() {
           </Text>
           <Segmented label="Camera" grow options={CAMERAS} value={prefs.camera} onChange={(camera) => setPrefs({ camera })} />
           <Text size="xs" c="dimmed">
-            Broadcast shows the field sideways from the sideline, like on TV: wider for passes and kicks, tighter on runs. Auto uses it when your phone is on its side.
+            Side view: the field from the sideline like on TV, the teams driving left or right (they change ends each quarter). Coach’s view: the field from above.
           </Text>
         </div>
         <Toggle label="Sound" description="The crowd, the whistle and the hits. It follows your phone’s silent switch." checked={prefs.sound} onChange={(on) => setPrefs({ sound: on })} />

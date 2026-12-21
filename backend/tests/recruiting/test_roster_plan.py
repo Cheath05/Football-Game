@@ -102,3 +102,34 @@ def test_the_portal_assistant_suggests_with_reasons_and_acts_when_on(career: Eng
         assert sum(int(r.revenue_share) for r in rows) <= off["retention_budget"]
         on = portal_assistant.advice(conn, meta, teams, opens - timedelta(days=1))
         assert on["auto"] and all(k["offered"] for k in on["keep"])
+
+
+def test_the_portal_assistant_keeps_chasing_through_the_decision_rounds(career: Engine) -> None:
+    # After the window closes, entrants still deciding can be offered until the last round:
+    # the assistant keeps chasing them, by the same rules.
+    from cfbcoach.career import portal
+    from cfbcoach.career.news import NewsDesk
+
+    with career.connect() as conn:
+        meta = read_career(conn)
+        teams = load_teams_info(conn, meta.season)
+        span = career_calendar(meta).portal
+        portal.open_window(conn, meta, teams, span.start, NewsDesk(conn, meta.season))
+        rounds = portal.round_dates(span.start)
+        late = [d for d in rounds if d > span.end]
+        assert late, "the decision rounds run past the window"
+        day = late[0]
+        assert portal.window_state(conn, meta, day)["state"] == "deciding"
+        during = portal_assistant.advice(conn, meta, teams, span.end)
+        after = portal_assistant.advice(conn, meta, teams, day)
+        assert after["window"] == "deciding"
+        assert [t["id"] for t in after["targets"]] == [t["id"] for t in during["targets"]]
+        assert after["targets"], "the plan has places to fill from the portal"
+        assert portal_assistant.each_round(conn, meta, teams, day) == 0  # off: suggests only
+        portal_assistant.set_auto(conn, True)
+        made = portal_assistant.each_round(conn, meta, teams, day)
+        user_id = teams.by_key[meta.team].id
+        offered = {int(r.player_id) for r in conn.execute(select(portal_offer).where(
+            portal_offer.c.team_id == user_id, portal_offer.c.kind == "transfer"))}
+        assert made == len(offered) > 0
+        assert offered <= {t["id"] for t in after["targets"]}

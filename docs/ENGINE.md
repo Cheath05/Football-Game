@@ -291,6 +291,35 @@ How the engine meets this contract, and what M3 and M4 build on.
   `tuning.yaml`'s `matchup_cap` (15): within FBS a point is nearly a point, but a mismatch of 30 counts like
   one of 15, so huge gaps give big wins, not absurd ones.
 - **Garbage time:** a team leading by 35 in the 3rd quarter or 24 in the 4th rests its starters.
+- **Game management** (`coordinator.py`; numbers in `coordinators.yaml` `fourth_down`, `clock`, `onside`;
+  measured with `python -m cfbcoach.calibration.situations --games 200`, which steps seeded games
+  and prints timeouts, kneels, spikes, the 4th-down chart, tries, onside kicks and comebacks by situation):
+  - **Clock modes.** A trailing team hurries inside 4:30 when down one score, and `hurry_per_score`
+    earlier for each extra score it needs (two: 8:30, three: 12:30; further behind is garbage time). A
+    team leading in the 4th protects inside 5:30. In the last 2:00 of the 1st half the two-minute drill
+    runs only when field-goal range is in reach (`reach_*`: yards to go against seconds and timeouts);
+    otherwise the offense runs the half out and kneels (`half_kneel`) when nothing can come of it.
+  - **Playing for the last kick.** Inside 2:00 of the 4th (40 s of the 1st half), with the ball where
+    the kicker makes it `kick_p` of the time and a kick that ties or wins, the offense runs the clock
+    (protect mode), lets it run to `kick_leave` seconds and calls its timeout (`kick_setup`), then kicks;
+    with no timeouts it snaps the kick with a few seconds left; inside `kick_now` it kicks on any down.
+    Each team's reliable spot (`GameState.kick_from`) is worked out from its kicker when the game starts.
+  - **Spikes and the snap.** The spike is decided before the play clock runs (the runoff used to stop
+    the clock first, so the old check never fired): with no timeouts, or after a first down when saving
+    the last one. A spike comes `tempo.spike` seconds into the play clock, and a hurrying offense snaps
+    before the half runs out when it can (`snap_used`); `play_clock_plan()` reports the same.
+  - **Timeouts.** A hurrying offense stops the clock inside 1:15; a trailing defense inside 3:30 of the
+    4th; at the end of the 1st half a defense whose opponent is running it out in its own half stops the
+    clock to get the ball back (`half_defense*`); and a defense ices a kick that would tie or win in the
+    last 30 s (`ice`; it changes nothing about the kick).
+  - **4th down.** The chart (`go`, interpolated by field position, plus the aggressiveness slider) goes
+    for it on about half of 4th-and-1s in the own 30s and nearly all between the 40s. Trailing late it
+    scales with the scores needed: inside `late` x scores the go distance is at least `late_go`, and
+    inside `desperate` x scores it always goes, unless a field goal ties, wins or leaves one score fewer
+    (down 9-11 with `kick_first` left: kick, then onside).
+  - **Onside kicks** trailing late, except one score down with two timeouts and more than 1:30 left
+    (kick deep and trust the defense). **Two-point tries** from the chart by margin, from the 4th quarter.
+  - **Hail Mary** in the last 6 s from the opponent's 45 to 25 (closer, an ordinary shot).
 - **FCS lineups** are made at `team.fcs_rating` plus `fcs.yaml`'s `level` (14). M1's FCS ratings average 28
   below FBS teams'; at face value FBS teams won every game by about 50, against a real 92-95% by about 28.
   With the offset they win about 93.6% (900 games) by about 31. The team's own rating is unchanged everywhere

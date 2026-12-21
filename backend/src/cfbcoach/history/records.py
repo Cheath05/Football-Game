@@ -11,10 +11,10 @@ empty) is quiet.
 """
 
 import json
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 
-from sqlalchemy import Connection, and_, select
+from sqlalchemy import Connection, and_, bindparam, select
 
 from cfbcoach.career.meta import read_career
 from cfbcoach.career.news import NewsDesk
@@ -72,15 +72,21 @@ def merge(old: list[Entry], new: Iterable[Entry], kind: str, keep: int) -> list[
     return [e for _, e in ordered[:keep]]
 
 
-def _write(conn: Connection, scope: str, kind: str, stat: str, entries: list[Entry]) -> None:
-    conn.execute(record_entry.delete().where(and_(record_entry.c.scope == scope,
-                                                  record_entry.c.kind == kind,
-                                                  record_entry.c.stat == stat)))
-    if entries:
-        conn.execute(record_entry.insert(), [
-            {"scope": scope, "kind": kind, "stat": stat, "rank": i + 1, "value": e.value,
+def _write(conn: Connection, kind: str, lists: Mapping[tuple[str, str], list[Entry]]) -> None:
+    """Replace the lists ``lists`` ((scope, stat) -> entries) of ``kind``: one delete and one
+    insert for them all (each list is its own rows, so this is the same as list by list)."""
+    if not lists:
+        return
+    conn.execute(record_entry.delete().where(and_(record_entry.c.scope == bindparam("_scope"),
+                                                  record_entry.c.kind == bindparam("_kind"),
+                                                  record_entry.c.stat == bindparam("_stat"))),
+                 [{"_scope": scope, "_kind": kind, "_stat": stat} for scope, stat in lists])
+    rows = [{"scope": scope, "kind": kind, "stat": stat, "rank": i + 1, "value": e.value,
              "player_id": e.player_id, "team_id": e.team_id, "season": e.season,
-             "game_id": e.game_id, "date": e.date} for i, e in enumerate(entries)])
+             "game_id": e.game_id, "date": e.date}
+            for (scope, stat), entries in lists.items() for i, e in enumerate(entries)]
+    if rows:
+        conn.execute(record_entry.insert(), rows)
 
 
 def _value(v: float) -> str:
@@ -88,22 +94,33 @@ def _value(v: float) -> str:
 
 
 def _apply(conn: Connection, kind: str, candidates: Mapping[tuple[str, str], list[Entry]],
-           season: int, day: str, user_scope: str | None, desk: NewsDesk | None) -> list[str]:
-    """Merge candidates into their lists; news for fallen records. Returns the headlines."""
+           season: int, day: str, user_scope: str | None | Callable[[], str | None],
+           desk: NewsDesk | None) -> list[str]:
+    """Merge candidates into their lists; news for fallen records. Returns the headlines.
+    ``user_scope`` (the user's team's key) may be given as a function, called only if needed."""
+
+    def user() -> str | None:
+        nonlocal user_scope
+        if callable(user_scope):
+            user_scope = user_scope()
+        return user_scope
+
     cfg = load_history().records
     labels = {s.key: s.label for s in cfg.stats}
     lists = _load(conn, {scope for scope, _ in candidates}, kind)
     fallen: list[tuple[str, str, Entry, Entry]] = []
+    changed: dict[tuple[str, str], list[Entry]] = {}
     for (scope, stat), new in candidates.items():
         old = lists.get((scope, stat), [])
         merged = merge(old, new, kind, cfg.keep)
         if merged == old:
             continue
-        _write(conn, scope, kind, stat, merged)
+        changed[(scope, stat)] = merged
         if old and merged[0] != old[0] and old[0].season < season \
                 and merged[0].ident(kind) != old[0].ident(kind) \
-                and (scope == "fbs" or scope == user_scope):
+                and (scope == "fbs" or scope == user()):
             fallen.append((scope, stat, merged[0], old[0]))
+    _write(conn, kind, changed)
     if not fallen:
         return []
     ids = {e.player_id for _, _, e, o in fallen} | {o.player_id for _, _, e, o in fallen}
@@ -137,9 +154,12 @@ def _user_scope(conn: Connection) -> str | None:
         return None
 
 
-def _fbs(conn: Connection) -> dict[int, str]:
-    return {int(r.id): r.key for r in conn.execute(
-        select(team.c.id, team.c.key).where(team.c.level == "FBS"))}
+def _fbs(conn: Connection, ids: Iterable[int] | None = None) -> dict[int, str]:
+    """FBS teams' keys by id (all of them, or those of ``ids``)."""
+    query = select(team.c.id, team.c.key).where(team.c.level == "FBS")
+    if ids is not None:
+        query = query.where(team.c.id.in_(list(ids)))
+    return {int(r.id): r.key for r in conn.execute(query)}
 
 
 def update_game(conn: Connection, game_id: int) -> list[str]:
@@ -148,9 +168,11 @@ def update_game(conn: Connection, game_id: int) -> list[str]:
     if g is None:
         return []
     stats = load_history().records.stats
-    fbs = _fbs(conn)
+    rows = conn.execute(select(player_game_stat)
+                        .where(player_game_stat.c.game_id == game_id)).all()
+    fbs = _fbs(conn, {int(r.team_id) for r in rows})  # the game's teams, if FBS
     candidates: dict[tuple[str, str], list[Entry]] = {}
-    for r in conn.execute(select(player_game_stat).where(player_game_stat.c.game_id == game_id)):
+    for r in rows:
         tid = int(r.team_id)
         if tid not in fbs:
             continue
@@ -165,7 +187,8 @@ def update_game(conn: Connection, game_id: int) -> list[str]:
                 candidates.setdefault((scope, s.key), []).append(e)
     if not candidates:
         return []
-    return _apply(conn, "game", candidates, int(g.season), str(g.date), _user_scope(conn), None)
+    return _apply(conn, "game", candidates, int(g.season), str(g.date),
+                  lambda: _user_scope(conn), None)
 
 
 def update_season(conn: Connection, season: int, day: str, user_scope: str | None,

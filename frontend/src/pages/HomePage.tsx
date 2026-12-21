@@ -9,6 +9,7 @@ import CoachCard from '../components/CoachCard'
 import ContinueButton from '../components/ContinueButton'
 import WatchButton from '../components/WatchButton'
 import { useContinue } from '../lib/advance'
+import { noNextGame, postseasonStatus } from '../lib/weekly'
 import GameCard from '../components/GameCard'
 import GameDayCard from '../components/GameDayCard'
 import HonourRow from '../components/HonourRow'
@@ -67,7 +68,7 @@ export default function HomePage() {
             <h3 className="cc-stat-title" id="home-next">
               Next game
             </h3>
-            {d.next_game ? <GameCard game={d.next_game} mine={mine} /> : <p className="cc-stat-empty">No more games this season.</p>}
+            {d.next_game ? <GameCard game={d.next_game} mine={mine} /> : <NoNextGame phase={d.career.phase} />}
             {d.next_game && (d.career.phase === 'regular' || d.career.phase === 'postseason') && (d.next_game.week === d.career.week ? <WatchOrSim gameId={d.next_game.game_id} /> : <SimToGameWeek />)}
             {d.next_game && (d.career.phase === 'regular' || d.career.phase === 'postseason') && d.next_game.week === d.career.week && <ScoutingReport gameId={d.next_game.game_id} />}
           </section>
@@ -210,6 +211,13 @@ function SimToGameWeek() {
   )
 }
 
+/** No next game: the season is over, or its postseason isn't set yet. */
+function NoNextGame({ phase }: { phase: string }) {
+  const post = usePostseason() // shared with the postseason card above
+  const text = noNextGame(phase, post.data)
+  return text === null ? null : <p className="cc-stat-empty">{text}</p>
+}
+
 /** In the postseason and offseason: where the player's team is in it (a playoff seed, its title
  * game, its bowl or its playoff games), and the way to the whole postseason. */
 function PostseasonCard({ team }: { team: string }) {
@@ -220,18 +228,7 @@ function PostseasonCard({ team }: { team: string }) {
   const cfpGames = (p.cfp?.rounds ?? []).flatMap((r) => r.games.map((g) => g.game)).filter(mine) as GameLine[]
   const games = [...p.title_games.filter(mine), ...cfpGames, ...p.bowls.filter(mine)].sort((a, b) => a.date.localeCompare(b.date))
   const seed = p.cfp?.field.find((f) => f.team.key === team)
-  const champion = p.champions.national
-  const status = champion
-    ? champion.key === team
-      ? 'National champions!'
-      : `${champion.school} won the national title.`
-    : seed
-      ? `In the playoff: the #${seed.seed} seed${seed.bye ? ', with a first-round bye' : ''}.`
-      : games.length
-        ? 'Your season goes on into the postseason.'
-        : p.cfp
-          ? 'Not in the playoff or a bowl this year.'
-          : 'The postseason field is set after the title games.'
+  const status = postseasonStatus(p, team, games, seed)
   return (
     <section className="cc-stat-section" aria-labelledby="home-post">
       <h3 className="cc-stat-title" id="home-post">

@@ -98,7 +98,7 @@ class SummaryOut(BaseModel):
 class GoalOut(BaseModel):
     kind: str  # wins, playoff, bowl, conference_title, conference_top, rival, recruiting
     text: str  # "Win 8 games"
-    status: Literal["met", "missed", "on_track", "behind", "open"]
+    status: Literal["met", "missed", "on_track", "behind", "open", "not_started", "in_progress"]
     progress: str  # "6 of 8 wins, 3 games left"
 
 

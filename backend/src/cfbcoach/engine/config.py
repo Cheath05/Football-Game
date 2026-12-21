@@ -480,6 +480,7 @@ class FourthDownDef(DefModel):
     late: int
     late_go: float
     desperate: int
+    kick_first: int
     protect: float
 
 
@@ -494,6 +495,7 @@ class TempoDef(DefModel):
     used: Three
     hurry: float
     milk: float
+    spike: float
     jitter: Weight
 
 
@@ -510,11 +512,36 @@ class ClockDef(DefModel):
     timeout_margin: int
     tied_kneel: int = 0
     tied_inside: int = 0
+    per_score: int
+    hurry_per_score: int
+    hurry_scores: int
+    spike_keep: int
+    spike_min: float
+    hail_to: int
+    fg_last: Share
+    kick_p: Share
+    kick_window: int
+    kick_window_half: int
+    kick_leave: float
+    kick_now: int
+    reach_to: int
+    reach_per_yard: float
+    reach_timeout: float
+    half_kneel: int
+    half_kneel_inside: int
+    half_defense: int
+    half_defense_min: int
+    half_defense_own: int
+    ice: int
+    ice_reach: int
 
 
 class OnsideCallDef(DefModel):
     late: int
     margin: int
+    one_score: int
+    one_score_late: int
+    deep_timeouts: int
     surprise: Share
 
 

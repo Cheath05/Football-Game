@@ -1661,7 +1661,8 @@ a.cc-sched-row:focus-visible { outline: 2px solid var(--cc-accent); outline-offs
 .cc-bracket-game[data-link]:hover { border-color: var(--cc-dim); }
 .cc-bracket-game[data-mine] { border-color: rgba(255, 193, 7, 0.5); }
 .cc-bracket-when { display: flex; justify-content: space-between; gap: 6px; font-size: 0.66rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--cc-dim); }
-.cc-bracket-when > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cc-bracket-when > span:first-child { flex: none; white-space: nowrap; } /* the date whole; the venue gives way */
+.cc-bracket-when > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cc-bracket-name { font-size: 0.72rem; font-weight: 600; color: #c5ceda; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cc-bracket-team { display: grid; grid-template-columns: 18px 22px minmax(0, 1fr) auto; align-items: center; gap: 6px; min-height: 26px; }
 .cc-bracket-seed { font-size: 0.72rem; font-weight: 700; color: var(--cc-dim); text-align: right; }
@@ -2348,6 +2349,7 @@ a.cc-honour:focus-visible { outline: 2px solid var(--cc-accent); outline-offset:
 .cc-cal-page [data-kind="postseason"], .cc-cal-sheet [data-kind="postseason"] { --kind: #ff922b; }
 .cc-cal-page [data-kind="cfp"], .cc-cal-sheet [data-kind="cfp"] { --kind: #ff6b6b; }
 .cc-cal-page [data-kind="bowls"], .cc-cal-sheet [data-kind="bowls"] { --kind: #cc5de8; }
+.cc-cal-page [data-kind="awards"], .cc-cal-sheet [data-kind="awards"] { --kind: #f06595; }
 .cc-cal-page [data-kind="portal"], .cc-cal-sheet [data-kind="portal"] { --kind: #22b8cf; }
 .cc-cal-page [data-kind="draft"], .cc-cal-sheet [data-kind="draft"] { --kind: #fcc419; }
 .cc-cal-page [data-kind="game"] { --kind: var(--cc-accent); }
