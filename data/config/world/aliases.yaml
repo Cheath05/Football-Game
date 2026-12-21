@@ -1,4 +1,4 @@
-# What fans call the schools and conferences, beyond the names the team files already give (school,
+# What fans call the schools and conferences, and the NFL's clubs, beyond the names the team files already give (school,
 # short name, nickname, abbreviation): the header's team search and the conference pickers find them by
 # these too. Matching ignores case, accents and punctuation ("Texas A&M" is "texas am"), so write them
 # plainly. A name can belong to several schools ("osu"): the search offers all of them.
@@ -216,6 +216,39 @@ teams:
   western-illinois: [wiu]
   william-mary: [w and m, william and mary, tribe]
   youngstown-state: [ysu, youngstown]
+  # --- NFL (leagues/nfl/teams.yaml) ---
+  buffalo-bills: [bills, buf, bills mafia]
+  miami-dolphins: [dolphins, fins, phins]
+  new-england-patriots: [patriots, pats, ne, new england]
+  new-york-jets: [jets, nyj, gang green]
+  baltimore-ravens: [ravens, bal]
+  cincinnati-bengals: [bengals, cin, cincy bengals]
+  cleveland-browns: [browns, cle]
+  pittsburgh-steelers: [steelers, pit, steel city]
+  houston-texans: [texans, hou]
+  indianapolis-colts: [colts, ind, indy]
+  jacksonville-jaguars: [jaguars, jags, jax]
+  tennessee-titans: [titans, ten]
+  denver-broncos: [broncos, den]
+  kansas-city-chiefs: [chiefs, kc, kansas city]
+  las-vegas-raiders: [raiders, lv, oakland raiders]
+  los-angeles-chargers: [chargers, lac, bolts, la chargers]
+  dallas-cowboys: [cowboys, dal, americas team]
+  new-york-giants: [giants, nyg, big blue]
+  philadelphia-eagles: [eagles, phi, philly]
+  washington-commanders: [commanders, was, commies]
+  chicago-bears: [bears, chi, da bears]
+  detroit-lions: [lions, det]
+  green-bay-packers: [packers, gb, pack]
+  minnesota-vikings: [vikings, min, vikes]
+  atlanta-falcons: [falcons, atl, dirty birds]
+  carolina-panthers: [panthers, car]
+  new-orleans-saints: [saints, "no", nola, who dat]
+  tampa-bay-buccaneers: [buccaneers, bucs, tb, tampa bay]
+  arizona-cardinals: [cardinals, ari, cards, arizona]
+  los-angeles-rams: [rams, lar, la rams]
+  san-francisco-49ers: [49ers, niners, sf, san fran]
+  seattle-seahawks: [seahawks, sea, hawks, 12s]
 conferences:
   acc: [atlantic coast]
   big-ten: [b1g, big 10]
@@ -242,3 +275,5 @@ conferences:
   swac: [southwestern athletic]
   uac: [united athletic]
   fcs-independents: [ind, independent, fcs independents]
+  afc: [american football conference, american conference]
+  nfc: [national football conference, national conference]
