@@ -59,12 +59,13 @@ export const HELP_TOPICS: HelpTopic[] = [
   {
     id: 'finding',
     title: 'Finding your way around',
-    summary: 'Searching for a team, ranks before names, Back, conference buttons, past seasons.',
+    summary: 'Searching for a team, ranks before names, Back, conference buttons, past seasons, the NFL’s teams.',
     blocks: [
       'Search for any team from the top of the screen (the magnifier on a phone, or press / on a computer). Type a school, its abbreviation or a nickname (bama, osu, roll tide) and pick a result, or press Enter for the first one.',
       '#12 before a team is its AP Top 25 rank. On a game it is the rank the team had going into that week; before a season’s first poll, last season’s final poll is shown.',
       'Pages remember their tab, filters, sort, week and season, so Back returns you to the same view. Schedule, Scoreboard, Standings and Rankings have a Season menu for past seasons.',
       'Standings, the Scoreboard and the teams list have buttons for your conference and the Power Four; type in All conferences to find any other by name or abbreviation (mwc, b1g).',
+      'The NFL is in the world too: on Teams, switch FBS / FCS / NFL to see its 32 teams by division, and the search finds them by name or nickname (chiefs, niners, bucs). An NFL roster shows each player’s age, experience (R for a rookie) and college; his page links that college when it is one of the game’s schools. The NFL season itself arrives in a later update.',
     ],
   },
   {

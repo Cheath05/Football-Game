@@ -40,6 +40,8 @@ export function teamMatcher(query: string): (team: TeamSummary) => boolean {
   return (t) => teamNames(t).some((s) => closeness(s, needle) !== null)
 }
 
+const LEVEL_ORDER: Record<string, number> = { FBS: 0, FCS: 1, NFL: 2 }
+
 export interface TeamEntry {
   team: TeamSummary
   conference: Conference
@@ -52,9 +54,10 @@ export function teamIndex(conferences: readonly Conference[]): TeamIndex {
   return new Map(conferences.flatMap((conference) => conference.teams.map((team) => [team.key, { team, conference }] as const)))
 }
 
-/** The teams (FBS and FCS) that answer to ``query``, best first: an exact name or alias ("osu" is
- * Ohio State, Oklahoma State and Oregon State), then a name that starts with it, then one that has it
- * anywhere; among equals FBS first, then the stronger program. At most ``limit``. */
+/** The teams (FBS, FCS and the NFL's) that answer to ``query``, best first: an exact name or alias
+ * ("osu" is Ohio State, Oklahoma State and Oregon State), then a name that starts with it, then one
+ * that has it anywhere; among equals FBS first, then FCS, then the NFL ("miami" is the Hurricanes
+ * before the Dolphins; "chiefs" only the Chiefs), then the stronger program. At most ``limit``. */
 export function searchTeams(conferences: readonly Conference[], query: string, limit = 8): TeamEntry[] {
   const needle = plain(query)
   if (!needle) return []
@@ -69,7 +72,7 @@ export function searchTeams(conferences: readonly Conference[], query: string, l
       if (score !== null) found.push({ entry: { team, conference }, score })
     }
   }
-  const level = (e: TeamEntry) => (e.conference.level === 'FBS' ? 0 : 1)
+  const level = (e: TeamEntry) => LEVEL_ORDER[e.conference.level] ?? LEVEL_ORDER.NFL
   return found
     .sort((a, b) => a.score - b.score || level(a.entry) - level(b.entry) || (b.entry.team.prestige ?? 0) - (a.entry.team.prestige ?? 0) || a.entry.team.school.localeCompare(b.entry.team.school))
     .slice(0, limit)

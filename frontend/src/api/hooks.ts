@@ -91,6 +91,9 @@ const BROWSE = { staleTime: 5 * 60_000, retry: answered }
 
 /** This season's conferences and their teams. */
 export const useConferences = () => useQuery({ queryKey: ['conferences'], queryFn: () => api.get<Conferences>('/conferences'), ...BROWSE })
+/** The NFL's conferences (the AFC and NFC) and their teams, by division (docs/NFL.md). */
+export const useNflConferences = (enabled = true) =>
+  useQuery({ queryKey: ['conferences', 'nfl'], queryFn: () => api.get<Conferences>('/conferences?league=nfl'), enabled, ...BROWSE })
 
 /** A team and its roster. */
 export const useTeam = (key: string) =>

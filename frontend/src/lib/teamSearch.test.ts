@@ -61,6 +61,25 @@ describe('the team search', () => {
     expect(WORLD.flatMap((c) => c.teams).filter(matches).map((t) => t.key)).toEqual(['ohio-state', 'oregon-state', 'oklahoma-state'])
   })
 
+  it('finds NFL clubs by name and nickname, college teams first only on a tie', () => {
+    const nfl: Conference = {
+      key: 'afc',
+      name: 'American Football Conference',
+      short_name: 'AFC',
+      level: 'NFL',
+      tier: 'NFL',
+      teams: [team('kansas-city-chiefs', 'Kansas City', 'KC', 'Chiefs', 90, ['chiefs', 'kc']), team('miami-dolphins', 'Miami', 'MIA', 'Dolphins', 70, ['fins'])],
+    }
+    const miami = conference('acc', 'FBS', [team('miami', 'Miami', 'MIA', 'Hurricanes', 60, ['the u'])])
+    const world = [...WORLD, miami, nfl]
+    const find = (query: string) => searchTeams(world, query).map((e) => e.team.key)
+    expect(find('chiefs')).toEqual(['kansas-city-chiefs'])
+    expect(find('KC')).toEqual(['kansas-city-chiefs'])
+    expect(find('dolphins')).toEqual(['miami-dolphins'])
+    expect(find('miami')).toEqual(['miami', 'miami-dolphins']) // a tie: the college team first, though weaker
+    expect(find('kansas')[0]).toBe('kansas-city-chiefs')
+  })
+
   it('finds a conference by its name or abbreviation', () => {
     const big10 = { key: 'big-ten', short_name: 'Big Ten', name: 'Big Ten Conference', aliases: ['b1g', 'big 10'] }
     expect(conferenceMatches(big10, 'B1G')).toBe(true)

@@ -2000,6 +2000,12 @@ a.cc-honour:focus-visible { outline: 2px solid var(--cc-accent); outline-offset:
 @media (min-width: 48em) {
   .cc-roster[data-scouted] .cc-roster-row { grid-template-columns: 34px minmax(0, 2fr) 96px 92px 96px minmax(0, 1.3fr) 36px 70px 44px 60px; }
 }
+/* An NFL roster: age and experience where a college roster has its class, college for hometown. */
+@media (min-width: 48em) {
+  .cc-roster[data-pro] .cc-roster-row { grid-template-columns: 34px minmax(0, 2fr) 104px 44px 44px 104px minmax(0, 1.6fr) 44px; }
+  .cc-roster[data-pro][data-scouted] .cc-roster-row { grid-template-columns: 34px minmax(0, 2fr) 96px 44px 44px 96px minmax(0, 1.3fr) 44px 60px; }
+}
+
 .cc-potential-range { font-size: 0.85rem; color: var(--cc-dim); font-weight: 600; }
 /* Recruiting: the one-tap contact plan. */
 .cc-rec-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 10px; }

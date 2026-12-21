@@ -3,7 +3,7 @@ import { useDebouncedValue } from '@mantine/hooks'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
 
-import { useCareer, useConferences, useRanks } from '../api/hooks'
+import { useCareer, useConferences, useNflConferences, useRanks } from '../api/hooks'
 import type { Conference, Level, TeamSummary } from '../api/types'
 import ConferencePicker from '../components/ConferencePicker'
 import SearchBox from '../components/SearchBox'
@@ -12,20 +12,24 @@ import TeamCrest from '../components/TeamCrest'
 import { WorldProblem } from '../components/WorldProblem'
 import { careerTeam } from '../lib/career'
 import { rankPrefix } from '../lib/games'
+import { divisionCards, levelFrom, levelParam } from '../lib/nfl'
 import { useInBrowseShell, usePageHeader } from '../lib/pageHeader'
 import { count, ratingColor, tierName } from '../lib/players'
 import { teamMatcher } from '../lib/teamSearch'
 
-// Every team in the world, conference by conference (the Power Four first), FBS or FCS, with a
-// search and a conference picker. The division, the conference and the search are kept in the
-// address, so coming back to the page brings the same list.
+// Every team in the world, conference by conference (the Power Four first), FBS, FCS or the NFL
+// (its teams division by division), with a search and a conference picker. The league, the
+// conference and the search are kept in the address, so coming back to the page brings the same list.
+const LEVELS: Level[] = ['FBS', 'FCS', 'NFL']
 export default function WorldPage() {
   usePageHeader('Teams')
   const inShell = useInBrowseShell()
   const search = useSearch({ from: '/world' })
   const navigate = useNavigate({ from: '/world' })
-  const data = useConferences()
-  const level: Level = search.level === 'fcs' ? 'FCS' : 'FBS'
+  const college = useConferences()
+  const nfl = useNflConferences()
+  const level = levelFrom(search.level)
+  const data = level === 'NFL' ? nfl : college
   const [query, setQuery] = useState(search.q ?? '')
   const [settled] = useDebouncedValue(query, 250)
 
@@ -35,46 +39,52 @@ export default function WorldPage() {
     if (q !== search.q) void navigate({ search: (prev) => ({ ...prev, q }), replace: true })
   }, [settled, search.q, navigate])
 
-  const setLevel = (next: Level) => void navigate({ search: (prev) => ({ ...prev, level: next === 'FCS' ? 'fcs' : undefined, conference: undefined }), replace: true })
+  const setLevel = (next: Level) => void navigate({ search: (prev) => ({ ...prev, level: levelParam(next), conference: undefined }), replace: true })
   const setConference = (key: string | null) => void navigate({ search: (prev) => ({ ...prev, conference: key ?? undefined }), replace: true })
   const career = useCareer()
   const mine = career.data ? careerTeam(career.data.meta) : null
 
-  const conferences = useMemo(() => data.data?.conferences ?? [], [data.data])
+  // Both leagues' conferences: the search counts matches in the other levels too.
+  const conferences = useMemo(() => [...(college.data?.conferences ?? []), ...(nfl.data?.conferences ?? [])], [college.data, nfl.data])
   const matches = useMemo(() => teamMatcher(query), [query])
   const picked = search.conference && conferences.some((c) => c.key === search.conference && c.level === level) ? search.conference : null
-  const shown = useMemo(
-    () =>
-      conferences
-        .filter((c) => c.level === level && (!picked || c.key === picked))
-        .map((c) => ({ ...c, teams: c.teams.filter(matches) }))
-        .filter((c) => c.teams.length > 0),
-    [conferences, level, matches, picked],
-  )
+  const shown = useMemo(() => {
+    const cards = conferences
+      .filter((c) => c.level === level && (!picked || c.key === picked))
+      .map((c) => ({ ...c, teams: c.teams.filter(matches) }))
+      .filter((c) => c.teams.length > 0)
+    return level === 'NFL' ? divisionCards(cards) : cards
+  }, [conferences, level, matches, picked])
   const inLevel = useMemo(() => conferences.filter((c) => c.level === level), [conferences, level])
   const own = inLevel.find((c) => c.teams.some((t) => t.key === mine))?.key ?? null
   const totals = useMemo(() => {
     const teams = (l: Level) => conferences.filter((c) => c.level === l).reduce((n, c) => n + c.teams.length, 0)
-    return { FBS: teams('FBS'), FCS: teams('FCS') }
+    return { FBS: teams('FBS'), FCS: teams('FCS'), NFL: teams('NFL') }
   }, [conferences])
-  const other: Level = level === 'FBS' ? 'FCS' : 'FBS'
-  const otherMatches = query.trim() ? conferences.filter((c) => c.level === other).reduce((n, c) => n + c.teams.filter(matches).length, 0) : 0
+  const elsewhere = query.trim()
+    ? LEVELS.filter((l) => l !== level)
+        .map((l) => ({ level: l, count: conferences.filter((c) => c.level === l).reduce((n, c) => n + c.teams.filter(matches).length, 0) }))
+        .find((o) => o.count > 0)
+    : undefined
   const found = shown.reduce((n, c) => n + c.teams.length, 0)
+  const noun = level === 'NFL' ? 'NFL' : level
 
   return (
     <Stack gap="md">
       {!inShell && <Title order={2}>Teams</Title>}
-      {data.data && (
+      {college.data && (
         <Text size="sm" c="dimmed">
-          {data.data.season} season · {count(totals.FBS)} FBS teams · {count(totals.FCS)} FCS teams
+          {college.data.season} season · {count(totals.FBS)} FBS teams · {count(totals.FCS)} FCS teams
+          {totals.NFL > 0 && ` · ${count(totals.NFL)} NFL teams`}
         </Text>
       )}
       <div className="cc-world-controls">
         <Segmented
-          label="Division"
+          label="League"
           options={[
             { value: 'FBS', label: 'FBS' },
             { value: 'FCS', label: 'FCS' },
+            { value: 'NFL', label: 'NFL' },
           ]}
           value={level}
           onChange={setLevel}
@@ -96,17 +106,17 @@ export default function WorldPage() {
         <>
           {query.trim() && (
             <Text size="sm" c="dimmed" aria-live="polite">
-              {found === 0 ? `No ${level} team matches “${query.trim()}”.` : `${found} ${level} ${found === 1 ? 'team matches' : 'teams match'} “${query.trim()}”.`}
+              {found === 0 ? `No ${noun} team matches “${query.trim()}”.` : `${found} ${noun} ${found === 1 ? 'team matches' : 'teams match'} “${query.trim()}”.`}
             </Text>
           )}
-          {found === 0 && otherMatches > 0 && (
-            <Button variant="light" onClick={() => setLevel(other)} style={{ alignSelf: 'flex-start' }}>
-              Show {otherMatches} {other} {otherMatches === 1 ? 'team' : 'teams'}
+          {found === 0 && elsewhere && (
+            <Button variant="light" onClick={() => setLevel(elsewhere.level)} style={{ alignSelf: 'flex-start' }}>
+              Show {elsewhere.count} {elsewhere.level} {elsewhere.count === 1 ? 'team' : 'teams'}
             </Button>
           )}
-          {conferences.length === 0 && (
+          {inLevel.length === 0 && (
             <Alert color="gray" variant="light">
-              This world has no teams yet.
+              {level === 'NFL' ? 'This world has no NFL teams. Rebuild it to add the league.' : 'This world has no teams yet.'}
             </Alert>
           )}
           <div className="cc-conf-grid">
@@ -121,13 +131,13 @@ export default function WorldPage() {
 }
 
 function ConferenceCard({ conference }: { conference: Conference }) {
-  const fbs = conference.level === 'FBS'
+  const fbs = conference.level !== 'FCS' // FBS and NFL teams: rated from their rosters
   const id = `conference-${conference.key}`
   return (
     <section className="cc-conf" aria-labelledby={id}>
       <header className="cc-conf-head">
         <div style={{ minWidth: 0 }}>
-          <div className="cc-label">{tierName(conference.tier)}</div>
+          <div className="cc-label">{conference.level === 'NFL' ? 'NFL' : tierName(conference.tier)}</div>
           <Title order={3} id={id} className="cc-conf-title">
             {conference.short_name}
           </Title>

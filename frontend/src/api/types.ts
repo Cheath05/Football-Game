@@ -44,8 +44,10 @@ export interface TeamRating {
   special: number
 }
 
-export type Level = 'FBS' | 'FCS'
-export type Tier = 'P4' | 'G6' | 'IND' | 'FCS'
+export type Level = 'FBS' | 'FCS' | 'NFL'
+export type Tier = 'P4' | 'G6' | 'IND' | 'FCS' | 'NFL'
+/** Which league: college football, or the NFL (docs/NFL.md). */
+export type League = 'ncaa' | 'nfl'
 
 /** A team in a conference's list. FBS teams have a rating from their roster (null while it is
  * empty); FCS teams have no stored roster, just a strength rating on the same scale. */
@@ -61,6 +63,7 @@ export interface TeamSummary {
   players: number
   prestige?: number // 1–100, when the server sends it (a new career's school list shows it)
   aliases?: string[] // what fans call it ("osu", "bama"): the team search finds it by these too
+  division?: string | null // an NFL team's ("AFC East")
 }
 
 export interface Conference {
@@ -74,7 +77,7 @@ export interface Conference {
 }
 
 /** GET /api/conferences: this season's conferences, Power Four first, then the Group of Six, the
- * FBS independents and FCS. */
+ * FBS independents and FCS; with ?league=nfl the AFC and NFC, their teams by division. */
 export interface Conferences {
   season: number
   conferences: Conference[]
@@ -107,6 +110,10 @@ export interface RosterPlayer {
   potential?: Potential | null // the staff's view, in a career
   overall_start?: number | null // his overall as the season began (a career's)
   draft_watch?: DraftWatchStatus | null // the user's own players who may leave early
+  // A pro's (absent for college players); class_label is "Pro":
+  age?: number | null // on July 1 of the season (in a career, on its date)
+  years_pro?: number | null // NFL seasons before this one (0: a rookie)
+  college?: string | null // where he played in college
 }
 
 /** GET /api/teams/{key} */
@@ -118,6 +125,8 @@ export interface TeamDetail {
   abbr: string
   level: Level
   conference: { key: string; short_name: string; name: string } | null
+  league?: League // ncaa, or nfl
+  division?: string | null // an NFL team's ("AFC East")
   city: string
   state: string
   stadium: string | null
@@ -178,6 +187,14 @@ export interface PlayerDetail {
   career_stats?: PlayerCareerStats | null // every season's totals; null: no stats yet
   draft_watch?: DraftWatch | null // the user's own players who may leave early for the draft
   stay?: StayPitch | null // asking him to stay: the user's likely leavers
+  // A pro's (absent or null for college players):
+  league?: League
+  free_agent?: boolean // an NFL free agent (no team)
+  birth_date?: string | null // "1995-09-17"
+  age?: number | null
+  years_pro?: number | null
+  college?: string | null // as EA names it
+  college_team?: { key: string; school: string; abbr: string; colors: [string, string] } | null // that school, when it is one of the world's teams
 }
 
 /** What a save says about its career. Careers arrive in M3; until then it may hold anything. */

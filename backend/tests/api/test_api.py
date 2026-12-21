@@ -70,7 +70,8 @@ def test_world_not_built(client: TestClient) -> None:
     # What a built world holds is null until there is one (tests/api/test_world_api.py).
     assert response.json() == {"built": False, "file": "base-2026.sqlite", "season": 2026,
                                "source": None, "iteration": None, "teams_fbs": None,
-                               "teams_fcs": None, "players": None, "built_at": None}
+                               "teams_fcs": None, "players": None, "built_at": None,
+                               "teams_nfl": None, "players_nfl": None}
 
 
 def test_a_built_world_is_seen(client: TestClient, base_world: Path) -> None:
