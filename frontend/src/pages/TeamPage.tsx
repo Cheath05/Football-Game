@@ -15,6 +15,7 @@ import ThinWarnings from '../components/ThinWarnings'
 import { WorldProblem } from '../components/WorldProblem'
 import { useDevice } from '../lib/device'
 import { DRAFT_WATCH } from '../lib/draftWatch'
+import { NFL_LATER, experience, experienceWords, isPro } from '../lib/nfl'
 import { usePageHeader } from '../lib/pageHeader'
 import { injuryTag, injuryText, moraleColor, moraleWord } from '../lib/management'
 import { count, height, hometown, ratingColor, weight } from '../lib/players'
@@ -28,8 +29,9 @@ import { bannerColors } from '../lib/teamColors'
 export type Filter = Unit | 'all'
 export type RosterView = 'players' | 'depth'
 
-// A team: a banner in its colours (who, where it plays), its ratings and, for an FBS team, its
-// roster by position. FCS teams have no stored roster: a lineup is made up when they play an FBS
+// A team: a banner in its colours (who, where it plays), its ratings and, for an FBS or NFL team,
+// its roster by position (an NFL roster shows age, experience and college where a college one shows
+// class and hometown). FCS teams have no stored roster: a lineup is made up when they play an FBS
 // team.
 export default function TeamPage() {
   const { key } = useParams({ from: '/teams/$key' })
@@ -50,7 +52,7 @@ export function TeamView({ teamKey, filter, onFilter, own = false, view = 'playe
 }) {
   const team = useTeam(teamKey)
   const t = team.data
-  const parent = t?.level === 'FCS' ? '/world?level=fcs' : '/world'
+  const parent = t?.level === 'FCS' ? '/world?level=fcs' : t?.level === 'NFL' ? '/world?level=nfl' : '/world'
   usePageHeader(own ? 'Roster' : (t?.school ?? null), own ? null : parent)
   const setFilter = onFilter
 
@@ -81,8 +83,16 @@ export function TeamView({ teamKey, filter, onFilter, own = false, view = 'playe
       ) : (
         <Roster team={t} filter={filter} onFilter={setFilter} view={own ? view : 'players'} onView={own ? onView : undefined} />
       )}
-      <RecentMoves teamKey={t.key} />
-      <Seasons teamKey={t.key} />
+      {t.level === 'NFL' ? (
+        <Text size="sm" c="dimmed">
+          {NFL_LATER}
+        </Text>
+      ) : (
+        <>
+          <RecentMoves teamKey={t.key} />
+          <Seasons teamKey={t.key} />
+        </>
+      )}
     </Stack>
   )
 }
@@ -101,7 +111,7 @@ function Banner({ team }: { team: TeamDetail }) {
       <TeamCrest abbr={team.abbr} colors={team.colors} size={phone ? 72 : 96} />
       <div className="cc-team-banner-text">
         <div className="cc-team-banner-eyebrow" style={{ color: colors.dim }}>
-          {[team.conference?.short_name, team.level].filter(Boolean).join(' · ')}
+          {[team.division ?? team.conference?.short_name, team.level].filter(Boolean).join(' · ')}
         </div>
         <Title order={2} className="cc-team-banner-school">
           {rank && <span className="cc-team-banner-rank">#{rank} </span>}
@@ -174,7 +184,8 @@ function Roster({ team, filter, onFilter, view, onView }: { team: TeamDetail; fi
   const filtering = filterCount(filters) > 0
   const listed = shown.reduce((n, g) => n + g.players.length, 0)
   const missing = filtering ? [] : POSITIONS.filter((p) => (filter === 'all' || p.unit === filter) && !team.position_counts[p.key])
-  const career = team.roster.some((p) => p.morale !== null && p.morale !== undefined) // a career's: fit, morale, injuries
+  const pro = team.level === 'NFL' // age, experience and college in place of class and hometown
+  const career = !pro && team.roster.some((p) => p.morale !== null && p.morale !== undefined) // a career's: fit, morale, injuries
   const scouted = team.roster.some((p) => p.potential) // a career's: the staff's view of potential
   const tiers = usePotentialTiers(scouted).data?.tiers
   const sorted = sortRoster(shown.flatMap((g) => g.players), sort)
@@ -231,7 +242,7 @@ function Roster({ team, filter, onFilter, view, onView }: { team: TeamDetail; fi
             { value: 'position' as RosterSort, label: 'Position' },
             { value: 'overall' as RosterSort, label: 'Overall' },
             { value: 'potential' as RosterSort, label: 'Potential' },
-            { value: 'class' as RosterSort, label: 'Class' },
+            ...(pro ? [] : [{ value: 'class' as RosterSort, label: 'Class' }]),
           ]}
           value={sort}
           onChange={setSort}
@@ -247,7 +258,7 @@ function Roster({ team, filter, onFilter, view, onView }: { team: TeamDetail; fi
             onChange={(e) => setFilters({ pos: e.currentTarget.value || undefined })}
             data={[{ value: '', label: 'Any' }, ...POSITIONS.filter((p) => filter === 'all' || p.unit === filter).map((p) => ({ value: p.key, label: p.key }))]}
           />
-          <NativeSelect className="cc-select" label="Class" size="md" value={filters.cls ?? ''} onChange={(e) => setFilters({ cls: e.currentTarget.value || undefined })} data={[{ value: '', label: 'Any' }, ...CLASSES.map((c) => ({ value: c, label: c }))]} />
+          {!pro && <NativeSelect className="cc-select" label="Class" size="md" value={filters.cls ?? ''} onChange={(e) => setFilters({ cls: e.currentTarget.value || undefined })} data={[{ value: '', label: 'Any' }, ...CLASSES.map((c) => ({ value: c, label: c }))]} />}
           {scouted && tiers && (
             <NativeSelect className="cc-select" label="Potential" size="md" value={filters.pot ?? ''} onChange={(e) => setFilters({ pot: e.currentTarget.value || undefined })} data={[{ value: '', label: 'Any' }, ...tiers.map((t) => ({ value: t.key, label: t.min > 0 ? `${t.label} (${t.min}+)` : t.label }))]} />
           )}
@@ -287,14 +298,23 @@ function Roster({ team, filter, onFilter, view, onView }: { team: TeamDetail; fi
         </>
       ) : (
         <>
-      <div className="cc-roster" data-career={career || undefined} data-scouted={scouted || undefined}>
+      <div className="cc-roster" data-career={career || undefined} data-scouted={scouted || undefined} data-pro={pro || undefined}>
         <div className="cc-roster-row cc-roster-cols" aria-hidden="true">
           <span>#</span>
           <span>Name</span>
           <span className="cc-wide">Pos</span>
-          <span className="cc-wide">Class</span>
+          {pro ? (
+            <>
+              <span className="cc-wide">Age</span>
+              <span className="cc-wide" title="Experience: seasons in the NFL before this one (R: a rookie)">
+                Exp
+              </span>
+            </>
+          ) : (
+            <span className="cc-wide">Class</span>
+          )}
           <span className="cc-wide">Size</span>
-          <span className="cc-wide">Hometown</span>
+          <span className="cc-wide">{pro ? 'College' : 'Hometown'}</span>
           {career && (
             <>
               <span className="cc-wide cc-num-col" title="Scheme fit: how well he suits the team's playbook (0-100)">
@@ -375,7 +395,11 @@ function RosterRow({ player: p, career, scouted, onOpen, pick, own = false }: { 
   const hurt = injuryText(p.injury, p.injury_weeks, p.season_ending)
   const fit = p.scheme_fit ?? null
   const morale = p.morale ?? null
-  const classText = (
+  const pro = isPro(p)
+  const proText = pro ? [p.age !== null && p.age !== undefined ? `Age ${p.age}` : null, experienceWords(p.years_pro ?? 0), p.college].filter(Boolean).join(' · ') : ''
+  const classText = pro ? (
+    proText
+  ) : (
     <>
       {p.class_label}
       {p.redshirted && (
@@ -394,7 +418,7 @@ function RosterRow({ player: p, career, scouted, onOpen, pick, own = false }: { 
       onClick={open}
       data-picked={pick?.picked || undefined}
       aria-pressed={pick ? pick.picked : undefined}
-      aria-label={`${pick ? 'Compare ' : ''}${name}, ${[p.position, eaPosition(p)].filter(Boolean).join(' ')}, ${p.class_label}, overall ${p.overall}${changeText(p.overall, p.overall_start)}${p.potential ? `, ${potentialText(p.potential)}` : ''}${hurt ? `, ${hurt}` : ''}${p.draft_watch ? `, ${DRAFT_WATCH[p.draft_watch].tag}` : ''}`}
+      aria-label={`${pick ? 'Compare ' : ''}${name}, ${[p.position, eaPosition(p)].filter(Boolean).join(' ')}, ${pro ? proText : p.class_label}, overall ${p.overall}${changeText(p.overall, p.overall_start)}${p.potential ? `, ${potentialText(p.potential)}` : ''}${hurt ? `, ${hurt}` : ''}${p.draft_watch ? `, ${DRAFT_WATCH[p.draft_watch].tag}` : ''}`}
     >
       <span className="cc-jersey">{p.jersey ?? '–'}</span>
       <span className="cc-roster-name">
@@ -436,11 +460,18 @@ function RosterRow({ player: p, career, scouted, onOpen, pick, own = false }: { 
       <span className="cc-wide cc-dim">
         <Position player={p} />
       </span>
-      <span className="cc-wide">{classText}</span>
+      {pro ? (
+        <>
+          <span className="cc-wide cc-num">{p.age ?? '–'}</span>
+          <span className="cc-wide cc-num">{experience(p.years_pro)}</span>
+        </>
+      ) : (
+        <span className="cc-wide">{classText}</span>
+      )}
       <span className="cc-wide cc-dim">
         {height(p.height_in)} {weight(p.weight_lb)}
       </span>
-      <span className="cc-wide cc-dim cc-ellipsis">{town ?? '–'}</span>
+      <span className="cc-wide cc-dim cc-ellipsis">{(pro ? p.college : town) ?? '–'}</span>
       {career && (
         <>
           <span className="cc-wide cc-num cc-num-col" style={{ color: fit === null ? 'var(--cc-dim)' : ratingColor(fit) }}>

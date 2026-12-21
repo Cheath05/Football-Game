@@ -30,6 +30,15 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.19"
+  date: "2026-12-21"
+  title: "The NFL arrives: all 32 teams and their rosters"
+  changes:
+    - "The NFL is in the world: all 32 teams with their real Madden NFL 27 rosters, in the AFC and NFC and their eight divisions, plus a pool of free agents."
+    - "Teams has a new FBS / FCS / NFL switch, and the team search finds NFL clubs by name or nickname (chiefs, niners, bucs)."
+    - "NFL rosters show each player's age, experience and college, and a pro's page links his college when it's one of the game's schools."
+    - "The NFL season itself (games, standings, the playoffs and the Super Bowl), then contracts, free agency, trades and the draft into NFL teams, arrive in the next updates."
+
 - version: "1.11"
   date: "2026-12-21"
   title: "Pixel-art games from the sideline, smarter AI coaches, realistic polls and award dates"

@@ -20,6 +20,8 @@ from cfbcoach.domain.attributes import ATTRIBUTE_KEYS
 from cfbcoach.domain.positions import POSITION_KEYS
 
 PROFILES_FILE = Path("ratings") / "profiles.yaml"
+# Each league's (docs/NFL.md): college football's where it has always been, the NFL's from Madden.
+PROFILES_FILES = {"ncaa": PROFILES_FILE, "nfl": Path("leagues") / "nfl" / "profiles.yaml"}
 NonNegative = Annotated[float, Field(ge=0.0)]
 
 
@@ -86,20 +88,22 @@ class ProfilesDef(DefModel):
         return self
 
 
-def profiles_path(root: Path | None = None) -> Path:
-    return (root or config_dir()) / PROFILES_FILE
+def profiles_path(root: Path | None = None, league: str = "ncaa") -> Path:
+    return (root or config_dir()) / PROFILES_FILES[league]
 
 
-def load_profiles() -> ProfilesDef:
-    """The configured folder's ratings/profiles.yaml, read once per folder."""
-    return _load(config_dir())
+def load_profiles(league: str = "ncaa") -> ProfilesDef:
+    """The configured folder's ratings/profiles.yaml (the NFL's: leagues/nfl/profiles.yaml),
+    read once per folder."""
+    return _load(config_dir(), league)
 
 
 @cache
-def _load(root: Path) -> ProfilesDef:
-    path = profiles_path(root)
+def _load(root: Path, league: str = "ncaa") -> ProfilesDef:
+    path = profiles_path(root, league)
     if not path.exists():
-        raise DefinitionError(f"{path} is missing: run `cfbcoach fit-overall`")
+        raise DefinitionError(f"{path} is missing: run `cfbcoach fit-overall"
+                              f"{' --league nfl' if league == 'nfl' else ''}`")
     return load_yaml(path, ProfilesDef)
 
 

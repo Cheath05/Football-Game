@@ -21,6 +21,7 @@ from cfbcoach.persistence.schema import (
     player_state,
     team_game_stat,
 )
+from cfbcoach.world.leagues import college_player
 
 
 def store_result(conn: Connection, game_id: int, home_id: int, away_id: int,
@@ -96,7 +97,7 @@ def mark_season_ending(conn: Connection, season: int) -> list[int]:
                         .join(player, player.c.id == player_state.c.player_id)
                         .where(player_state.c.injury_weeks > 0,
                                player_state.c.season_ending.is_(False),
-                               player.c.team_id.is_not(None))).all()
+                               player.c.team_id.is_not(None), college_player())).all()
     if not rows:
         return []
     left: Counter[int] = Counter()

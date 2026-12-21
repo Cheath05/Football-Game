@@ -47,10 +47,10 @@ const rootRoute = createRootRoute({ component: Layout })
 
 const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value : undefined)
 
-/** /world?level=fcs&q=…: which division's teams, and the search, kept in the address so Back
- * returns to the same list. */
+/** /world?level=fcs&q=…: which league's teams (FBS by default, fcs or nfl), and the search, kept
+ * in the address so Back returns to the same list. */
 export interface WorldSearch {
-  level?: 'fcs'
+  level?: 'fcs' | 'nfl'
   q?: string
   conference?: string // one conference's teams
 }
@@ -129,7 +129,7 @@ const browse = [
     getParentRoute: () => rootRoute,
     path: '/world',
     validateSearch: (search: Record<string, unknown>): WorldSearch => ({
-      level: search.level === 'fcs' ? 'fcs' : undefined,
+      level: search.level === 'fcs' || search.level === 'nfl' ? search.level : undefined,
       q: text(search.q),
       conference: text(search.conference),
     }),

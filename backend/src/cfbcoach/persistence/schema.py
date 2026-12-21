@@ -24,7 +24,7 @@ from sqlalchemy import (
 
 from cfbcoach.domain.attributes import ATTRIBUTE_KEYS
 
-SCHEMA_VERSION = 10  # bump on any schema change and add a step to persistence/migrations.py
+SCHEMA_VERSION = 11  # bump on any schema change and add a step to persistence/migrations.py
 
 metadata = MetaData()
 
@@ -54,8 +54,10 @@ conference = Table(
     Column("key", Text, nullable=False, unique=True),  # "big-ten"
     Column("name", Text, nullable=False),  # "Big Ten Conference"
     Column("short_name", Text, nullable=False),  # "Big Ten"
-    Column("level", Text, nullable=False),  # FBS or FCS
-    Column("tier", Text, nullable=False),  # P4, G6, IND (FBS independents) or FCS
+    Column("level", Text, nullable=False),  # FBS, FCS or NFL
+    Column("tier", Text, nullable=False),  # P4, G6, IND (FBS independents), FCS or NFL
+    # v11: the league it belongs to (world/leagues.py): ncaa (college football) or nfl.
+    Column("league", Text, nullable=False, server_default="ncaa"),
 )
 
 team = Table(
@@ -67,7 +69,7 @@ team = Table(
     Column("short_name", Text, nullable=False),  # "Ohio St."
     Column("nickname", Text, nullable=False),  # "Buckeyes"
     Column("abbr", Text, nullable=False),  # "OSU"
-    Column("level", Text, nullable=False),  # FBS or FCS
+    Column("level", Text, nullable=False),  # FBS, FCS or NFL
     Column("state", Text, nullable=False),  # two letters
     Column("city", Text, nullable=False),
     Column("latitude", Float, nullable=False),
@@ -80,9 +82,15 @@ team = Table(
     # FCS teams have no stored roster: a strength rating instead (lineups are generated when
     # they play an FBS team, M2/M3).
     Column("fcs_rating", SmallInteger),
-    Column("ea_team_id", Integer, unique=True),  # EA's team id, for FBS teams
+    Column("ea_team_id", Integer),  # EA's team id, for FBS and NFL teams (unique in a league)
     Column("ea_label", Text),  # EA's name for it ("Miami (Ohio)")
+    # v11: the league it plays in (world/leagues.py): ncaa (college football) or nfl. An NFL
+    # team's ``school`` is its city ("Kansas City"), its ``nickname`` the club ("Chiefs").
+    Column("league", Text, nullable=False, server_default="ncaa"),
 )
+# EA's team ids are only unique within one of its games (CFB 27's Boston College and Madden 27's
+# Bengals are both 13...). Saves made before v11 keep their old UNIQUE on ea_team_id alone.
+Index("ux_team_ea", team.c.league, team.c.ea_team_id, unique=True)
 
 membership = Table(
     "membership",
@@ -90,7 +98,7 @@ membership = Table(
     Column("season", Integer, ForeignKey("season.year"), nullable=False),
     Column("team_id", Integer, ForeignKey("team.id"), nullable=False),
     Column("conference_id", Integer, ForeignKey("conference.id"), nullable=False),
-    Column("division", Text),  # unused in 2026 (no FBS conference uses divisions)
+    Column("division", Text),  # unused by FBS in 2026; an NFL team's division ("AFC East")
     PrimaryKeyConstraint("season", "team_id"),
 )
 Index("ix_membership_conference", membership.c.season, membership.c.conference_id)
@@ -99,7 +107,8 @@ player = Table(
     "player",
     metadata,
     Column("id", Integer, primary_key=True),
-    # Content key for random streams: "ea-<EA id>" for EA's players, "gen-..." for generated ones.
+    # Content key for random streams: "ea-<EA id>" for EA's college players, "madden-<EA id>" for
+    # Madden's pros, "gen-..." for generated ones.
     Column("key", Text, nullable=False, unique=True),
     Column("team_id", Integer, ForeignKey("team.id")),  # NULL: not on a roster
     Column("first_name", Text, nullable=False),
@@ -112,7 +121,8 @@ player = Table(
     Column("home_town", Text),
     Column("home_state", Text),  # two letters where known
     # Eligibility under the NCAA's 5-in-5 rule (June 2026): five seasons within five years of
-    # enrolling, no redshirts. ``class_year`` is the year in the program (1 = first season).
+    # enrolling, no redshirts. ``class_year`` is the year in the program (1 = first season). A pro
+    # (``years_pro`` set) has used his up: his college years, worked out from his NFL ones.
     Column("enrolled_season", Integer, nullable=False),
     Column("last_season", Integer, nullable=False),
     Column("redshirted", Boolean, nullable=False, default=False),  # had a redshirt year before
@@ -120,11 +130,24 @@ player = Table(
     Column("ea_overall", SmallInteger),  # EA's, kept for comparison
     Column("potential", SmallInteger, nullable=False),  # hidden ceiling, 0-99
     Column("dev_trait", Text, nullable=False),  # normal, impact, star or elite
-    Column("source", Text, nullable=False),  # ea or generated
-    Column("ea_id", Integer, unique=True),
+    Column("source", Text, nullable=False),  # ea (College Football), madden or generated
+    Column("ea_id", Integer),  # EA's id in its ``source`` game (unique with it)
+    # active, departed, drafted...; free_agent: an NFL free agent (no team)
     Column("status", Text, nullable=False, default="active"),
+    # v11, the pros (NULL for college players: a set ``years_pro`` is what makes a player a pro,
+    # world/leagues.py):
+    Column("birth_date", Text),  # ISO date
+    Column("years_pro", SmallInteger),  # NFL seasons before this one (0: a rookie)
+    Column("college", Text),  # where he played in college, as EA names it ("Ohio State")
+    Column("college_key", Text),  # that school's world team key, when it is one
 )
 Index("ix_player_team", player.c.team_id, player.c.position)
+# EA's ids are only unique within one of its games: a Madden id can equal a College Football one.
+# (Saves made before v11 also keep their old UNIQUE on ea_id alone: their players are all EA's
+# college players.)
+Index("ux_player_ea", player.c.source, player.c.ea_id, unique=True)
+PLAYER_V11 = {"birth_date": "TEXT", "years_pro": "SMALLINT", "college": "TEXT",
+              "college_key": "TEXT"}
 
 # One row per player, a column per rating (domain/attributes.py), 0-99.
 player_attr = Table(

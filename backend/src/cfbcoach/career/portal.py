@@ -51,6 +51,7 @@ from cfbcoach.persistence.schema import (
     team_scheme,
 )
 from cfbcoach.postseason.geo import miles
+from cfbcoach.world.leagues import college_player
 
 OPEN, COMMITTED, SIGNED, UNSIGNED = "open", "committed", "signed", "unsigned"
 ROLES = ("starter", "rotation")
@@ -373,7 +374,7 @@ def bid_round(conn: Connection, meta: CareerMeta, teams: Teams, day: date) -> No
     size: dict[int, int] = defaultdict(int)
     for tid, position, overall in conn.execute(
             select(player.c.team_id, player.c.position, player.c.overall).where(
-                player.c.status == "active", player.c.team_id.is_not(None),
+                player.c.status == "active", player.c.team_id.is_not(None), college_player(),
                 player.c.last_season > meta.season, player.c.id.not_in(leaving))):
         depth[(int(tid), position)].append(int(overall))
         size[int(tid)] += 1
@@ -564,7 +565,7 @@ def sign_transfers(conn: Connection, done: int) -> tuple[int, int]:
     rows = conn.execute(select(portal_entry).where(portal_entry.c.season == done)).all()
     taken: dict[int, set[int]] = defaultdict(set)
     for tid, jersey in conn.execute(select(player.c.team_id, player.c.jersey).where(
-            player.c.status == "active", player.c.team_id.is_not(None))):
+            player.c.status == "active", player.c.team_id.is_not(None), college_player())):
         if jersey is not None:
             taken[int(tid)].add(int(jersey))
     signed = gone = 0

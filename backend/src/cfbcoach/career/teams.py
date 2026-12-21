@@ -1,6 +1,7 @@
-"""Every team of a career's world as the career pages and the loop read them: names, colors, level,
-conference (the season's membership), prestige and the team rating (FBS from the roster, FCS the
-stored strength rating)."""
+"""Every college team of a career's world as the career pages and the loop read them: names,
+colors, level, conference (the season's membership), prestige and the team rating (FBS from the
+roster, FCS the stored strength rating). The NFL's teams aren't here: the college season leaves
+them be (world/leagues.py)."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -11,6 +12,7 @@ from sqlalchemy import Connection, select
 from cfbcoach.defs.loader import load_world
 from cfbcoach.persistence.schema import conference, membership, team
 from cfbcoach.season.rankings import TeamPrior
+from cfbcoach.world.leagues import college_team
 from cfbcoach.world.team_ratings import team_ratings
 
 
@@ -55,7 +57,7 @@ def load_teams_info(conn: Connection, season: int) -> Teams:
     ratings = team_ratings(conn, load_world().roster)
     confs = {r.id: r for r in conn.execute(
         select(conference.c.id, conference.c.key, conference.c.name, conference.c.short_name,
-               conference.c.tier))}
+               conference.c.tier).where(conference.c.league == "ncaa"))}
     member_of: dict[int, int] = {
         int(tid): int(cid) for tid, cid in conn.execute(
             select(membership.c.team_id, membership.c.conference_id)
@@ -64,7 +66,7 @@ def load_teams_info(conn: Connection, season: int) -> Teams:
     for r in conn.execute(select(team.c.id, team.c.key, team.c.school, team.c.abbr,
                                  team.c.nickname, team.c.color_primary, team.c.color_secondary,
                                  team.c.level, team.c.prestige, team.c.fcs_rating)
-                          .order_by(team.c.key)):
+                          .where(college_team()).order_by(team.c.key)):
         conf = confs[member_of[r.id]]
         rated = ratings.get(r.id)
         overall = rated.overall if rated is not None else r.fcs_rating

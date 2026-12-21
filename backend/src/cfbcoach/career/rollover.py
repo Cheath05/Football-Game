@@ -100,6 +100,7 @@ from cfbcoach.world.generate import (
     potential_and_trait,
     shift_to,
 )
+from cfbcoach.world.leagues import college_player, next_college_player_id
 
 _NOT_SUMMED = {"id", "name", "pos", "jersey", "long", "rating"}
 
@@ -127,8 +128,9 @@ def rollover(conn: Connection, meta: CareerMeta, sim: Simulator, desk: NewsDesk,
     arrived = recruiting_hooks.at_rollover(conn, meta, year, dev, headlines)  # M7: signees
     if dev.balance.starters:
         balance(conn, level, dev.balance.max_shift)
-    conn.execute(update(player_state).values(injury=None, injury_weeks=0, season_ending=False,
-                                             dev_points=0.0))
+    conn.execute(update(player_state).where(player_state.c.player_id.in_(
+        select(player.c.id).where(college_player())))
+                 .values(injury=None, injury_weeks=0, season_ending=False, dev_points=0.0))
     set_chemistry(conn, returning)
     drift_prestige(conn, done, dev)
     rebudget(conn)
@@ -274,9 +276,9 @@ def compact_ledger(conn: Connection, through: int) -> None:
 def graduate(conn: Connection, done: int) -> dict[int, int]:
     """Players out of eligibility leave their teams. Returns how many left each team."""
     leaving = conn.execute(select(player.c.team_id, func.count()).where(
-        player.c.status == "active", player.c.team_id.is_not(None),
+        player.c.status == "active", player.c.team_id.is_not(None), college_player(),
         player.c.last_season <= done).group_by(player.c.team_id)).all()
-    conn.execute(update(player).where(player.c.status == "active",
+    conn.execute(update(player).where(player.c.status == "active", college_player(),
                                       player.c.last_season <= done)
                  .values(status="departed", team_id=None))
     return {int(tid): int(n) for tid, n in leaving}
@@ -294,7 +296,8 @@ def progress(conn: Connection, done: int, seed: int, dev: DevelopmentDef,
                                player.c.potential, player.c.dev_trait, player.c.enrolled_season,
                                player.c.team_id, *cols)
                         .join(player_attr, player_attr.c.player_id == player.c.id)
-                        .where(player.c.status == "active", player.c.team_id.is_not(None))
+                        .where(player.c.status == "active", player.c.team_id.is_not(None),
+                               college_player())
                         .order_by(player.c.id)).all()
     overall_rows, attr_rows = [], []
     for r in rows:
@@ -322,7 +325,7 @@ def _overalls(conn: Connection) -> dict[int, tuple[int, int]]:
     """Every rostered player's (team, overall)."""
     return {int(pid): (int(tid), int(o)) for pid, tid, o in conn.execute(
         select(player.c.id, player.c.team_id, player.c.overall).where(
-            player.c.status == "active", player.c.team_id.is_not(None)))}
+            player.c.status == "active", player.c.team_id.is_not(None), college_player()))}
 
 
 def _growth(conn: Connection, before: dict[int, tuple[int, int]], team_id: int) -> float | None:
@@ -342,7 +345,7 @@ def starter_levels(conn: Connection) -> dict[str, float]:
     by_team: dict[tuple[int, str], list[int]] = defaultdict(list)
     for tid, position, overall in conn.execute(
             select(player.c.team_id, player.c.position, player.c.overall)
-            .where(player.c.status == "active", player.c.team_id.is_not(None))):
+            .where(player.c.status == "active", player.c.team_id.is_not(None), college_player())):
         by_team[(int(tid), position)].append(int(overall))
     sums: dict[str, list[int]] = defaultdict(list)
     for (_, position), values in by_team.items():
@@ -364,6 +367,7 @@ def balance(conn: Connection, before: dict[str, float], max_shift: int) -> None:
         rows = conn.execute(select(player.c.id, player.c.potential, *cols)
                             .join(player_attr, player_attr.c.player_id == player.c.id)
                             .where(player.c.status == "active", player.c.team_id.is_not(None),
+                                   college_player(),
                                    player.c.position == position)).all()
         overall_rows, attr_rows = [], []
         for r in rows:
@@ -395,10 +399,11 @@ def freshmen(conn: Connection, year: int, seed: int, dev: DevelopmentDef) -> dic
     roster: dict[int, list[Any]] = defaultdict(list)
     for r in conn.execute(select(player.c.team_id, player.c.position, player.c.first_name,
                                  player.c.last_name, player.c.jersey)
-                          .where(player.c.status == "active", player.c.team_id.is_not(None))):
+                          .where(player.c.status == "active", player.c.team_id.is_not(None),
+                                 college_player())):
         roster[int(r.team_id)].append(r)
     players, attrs, made = [], [], {}
-    next_id = int(conn.execute(select(func.max(player.c.id))).scalar() or 0) + 1
+    next_id = next_college_player_id(conn)
     for t in fbs:
         current = roster.get(int(t.id), [])
         counts = Counter(r.position for r in current)

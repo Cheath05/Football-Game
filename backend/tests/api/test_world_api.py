@@ -6,6 +6,7 @@ Everything runs on a tiny world built here (three conferences and five teams) an
 config folder, so nothing depends on the real world being built or the real config's teams."""
 
 import os
+import shutil
 import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
@@ -17,6 +18,7 @@ from sqlalchemy import Engine, update
 
 from cfbcoach.api.app import create_app
 from cfbcoach.api.session import CareerSession
+from cfbcoach.core.paths import REPO_ROOT
 from cfbcoach.defs.loader import load_yaml
 from cfbcoach.defs.world import RosterRules
 from cfbcoach.domain.attributes import ATTRIBUTE_KEYS, ATTRIBUTES, GROUPS
@@ -232,14 +234,14 @@ def test_the_world_summary(client: TestClient, world: Path) -> None:
         "built": True, "file": "base-2026.sqlite", "season": 2026, "source": "ea",
         "iteration": "1-base", "teams_fbs": 3, "teams_fcs": 2,
         "players": 10,  # on a roster and active: Georgia's 9 and Alabama's 1
-        "built_at": "2026-12-01T22:30:00+00:00"}
+        "built_at": "2026-12-01T22:30:00+00:00", "teams_nfl": 0, "players_nfl": 0}
 
 
 def test_the_summary_of_a_world_not_built(client: TestClient) -> None:
     assert client.get("/api/world").json() == {
         "built": False, "file": "base-2026.sqlite", "season": 2026, "source": None,
         "iteration": None, "teams_fbs": None, "teams_fcs": None, "players": None,
-        "built_at": None}
+        "built_at": None, "teams_nfl": None, "players_nfl": None}
 
 
 def test_a_world_without_its_build_record_still_counts(client: TestClient, tmp_path: Path) -> None:
@@ -270,7 +272,7 @@ def test_conferences_power_four_first_and_teams_strongest_first(client: TestClie
     assert georgia == {
         "key": "georgia", "school": "Georgia", "short_name": "Georgia", "nickname": "Bulldogs",
         "abbr": "UGA", "colors": ["#ba0c2f", "#000000"], "rating": _expected_rating(GEORGIA),
-        "fcs_rating": None, "prestige": 92, "players": 9, "aliases": []}
+        "fcs_rating": None, "prestige": 92, "players": 9, "aliases": [], "division": None}
     assert georgia["rating"] == {"overall": 82, "offense": 85, "defense": 81, "special": 70}
     assert sec["teams"][1]["rating"] == _expected_rating(ALABAMA)
     assert sec["teams"][1]["players"] == 1
@@ -279,7 +281,7 @@ def test_conferences_power_four_first_and_teams_strongest_first(client: TestClie
     assert mac["teams"] == [{
         "key": "toledo", "school": "Toledo", "short_name": "Toledo", "nickname": "Rockets",
         "abbr": "TOL", "colors": ["#15397f", "#ffcc00"], "rating": None, "fcs_rating": None,
-        "prestige": 50, "players": 0, "aliases": []}]
+        "prestige": 50, "players": 0, "aliases": [], "division": None}]
     # FCS teams have a strength rating instead of a roster; the stronger first.
     assert [(t["key"], t["rating"], t["fcs_rating"], t["players"]) for t in big_sky["teams"]] == [
         ("montana-state", None, 66, 0), ("montana", None, 62, 0)]
@@ -298,7 +300,7 @@ def test_a_team_and_its_roster(client: TestClient, world: Path) -> None:
         "conference": {"key": "sec", "short_name": "SEC", "name": "Southeastern Conference"},
         "city": "Athens", "state": "GA", "stadium": "Sanford Stadium", "capacity": 93033,
         "colors": ["#ba0c2f", "#000000"], "prestige": 92, "rating": _expected_rating(GEORGIA),
-        "fcs_rating": None}
+        "fcs_rating": None, "league": "ncaa", "division": None}
     # By position (QB, RB, WR, OT, EDGE, CB, K, LS), the best first; not the transferred QB.
     roster = data["roster"]
     assert [p["id"] for p in roster] == [1, 2, 3, 4, 5, 6, 7, 8, 9]
@@ -310,7 +312,9 @@ def test_a_team_and_its_roster(client: TestClient, world: Path) -> None:
         # Career state, the staff's view of his potential, his change since the season began
         # and the draft watch: none in the base world.
         "morale": None, "injury": None, "injury_weeks": 0, "season_ending": False,
-        "scheme_fit": None, "potential": None, "overall_start": None, "draft_watch": None}
+        "scheme_fit": None, "potential": None, "overall_start": None, "draft_watch": None,
+        # A pro's age, experience and college: not a college player's.
+        "age": None, "years_pro": None, "college": None}
     # Class by year in the program: enrolled 2026 is a freshman, 2022 a fifth-year, 2021 too.
     assert [(p["id"], p["class_year"], p["class_label"]) for p in roster] == [
         (1, 3, "Jr"), (2, 1, "Fr"), (3, 2, "So"), (4, 4, "Sr"), (5, 5, "5th"), (6, 2, "So"),
@@ -363,7 +367,8 @@ def test_a_player_and_his_ratings(client: TestClient, world: Path) -> None:
         "scheme_fit": None, "potential": None,
         # His seasons (none stored in the base world), and the career's own: none.
         "overall_start": None, "seasons": [], "career_stats": None, "draft_watch": None,
-        "stay": None}
+        "stay": None, "league": "ncaa", "free_agent": False, "birth_date": None, "age": None,
+        "years_pro": None, "college": None, "college_team": None}
     # The true potential and trait stay hidden (the staff's view is null in the base world), and
     # EA's own overall and ids stay out of it.
     assert data["potential"] is None
@@ -487,3 +492,68 @@ def test_with_a_career_loaded_its_own_world_is_browsed(client: TestClient,
     world.unlink()  # the career has its own copy
     assert client.get("/api/conferences").status_code == 200
 
+
+
+# --- The NFL (docs/NFL.md) ------------------------------------------------------------------
+
+
+def _add_nfl(path: Path, config: Path) -> None:
+    """The Chiefs in the AFC West with a quarterback who played at Georgia, and a free agent;
+    the real NFL config (its roster rules rate the team)."""
+    shutil.copytree(REPO_ROOT / "data" / "config" / "leagues", config / "leagues")
+    engine = open_database(path)
+    with engine.begin() as conn:
+        conn.execute(conference.insert(), [
+            {"id": 10, "key": "afc", "name": "American Football Conference", "short_name": "AFC",
+             "level": "NFL", "tier": "NFL", "league": "nfl"}])
+        conn.execute(team.insert(), [
+            _team(10, "kansas-city-chiefs", "Kansas City", "Chiefs", "KC", "NFL",
+                  league="nfl", ea_team_id=9, city="Kansas City", state="MO")])
+        conn.execute(membership.insert(), [
+            {"season": 2026, "team_id": 10, "conference_id": 10, "division": "AFC West"}])
+        pros = [
+            _player(100, 10, "Pat", "Passer", "QB", 94, key="madden-100", source="madden",
+                    years_pro=9, birth_date="1995-09-17", college="Georgia",
+                    college_key="georgia", home_town=None, home_state=None, last_season=2016),
+            _player(101, None, "Free", "Agent", "WR", 70, key="madden-101", source="madden",
+                    years_pro=0, birth_date="2004-01-02", college="Nowhere State",
+                    college_key=None, status="free_agent")]
+        conn.execute(player.insert(), pros)
+        conn.execute(player_attr.insert(), [_attributes(p["id"], 5) for p in pros])
+    engine.dispose()
+
+
+def test_the_nfl_has_its_own_league(client: TestClient, world: Path, config: Path) -> None:
+    _add_nfl(world, config)
+    college = client.get("/api/conferences").json()
+    assert [c["key"] for c in college["conferences"]] == ["sec", "mac", "big-sky"]
+    nfl = client.get("/api/conferences", params={"league": "nfl"}).json()
+    (afc,) = nfl["conferences"]
+    assert (afc["key"], afc["level"], afc["tier"]) == ("afc", "NFL", "NFL")
+    (chiefs,) = afc["teams"]
+    assert (chiefs["key"], chiefs["division"], chiefs["players"]) == (
+        "kansas-city-chiefs", "AFC West", 1)
+    assert chiefs["rating"] is not None
+    assert client.get("/api/conferences", params={"league": "xfl"}).status_code == 422
+    summary = client.get("/api/world").json()
+    assert (summary["teams_nfl"], summary["players_nfl"], summary["players"]) == (1, 1, 10)
+
+
+def test_an_nfl_team_and_its_players(client: TestClient, world: Path, config: Path) -> None:
+    _add_nfl(world, config)
+    data = client.get("/api/teams/kansas-city-chiefs").json()
+    assert (data["level"], data["league"], data["division"]) == ("NFL", "nfl", "AFC West")
+    (qb,) = data["roster"]
+    assert (qb["age"], qb["years_pro"], qb["college"], qb["class_label"], qb["seasons_left"]) \
+        == (30, 9, "Georgia", "Pro", 0)  # 30 on July 1, 2026
+    pro = client.get("/api/players/100").json()
+    assert (pro["league"], pro["age"], pro["years_pro"], pro["birth_date"], pro["free_agent"]) \
+        == ("nfl", 30, 9, "1995-09-17", False)
+    assert pro["college_team"] == {"key": "georgia", "school": "Georgia", "abbr": "UGA",
+                                   "colors": ["#ba0c2f", "#000000"]}
+    free = client.get("/api/players/101").json()
+    assert (free["free_agent"], free["team"], free["college"], free["college_team"]) == (
+        True, None, "Nowhere State", None)
+    college = client.get("/api/players/1").json()
+    assert (college["league"], college["age"], college["years_pro"]) == ("ncaa", None, None)
+    assert client.get("/api/teams/georgia").json()["league"] == "ncaa"
