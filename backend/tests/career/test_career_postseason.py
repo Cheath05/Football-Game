@@ -164,13 +164,15 @@ def test_the_rollover(generated_world: Path, tmp_path: Path) -> None:
     engine = _season(generated_world, tmp_path / "two")
     with engine.connect() as conn:
         leaving: list[int] = list(conn.execute(select(player.c.id).where(
-            player.c.status == "active", player.c.last_season <= 2026)).scalars())
+            player.c.status == "active", player.c.last_season <= 2026,
+            player.c.years_pro.is_(None))).scalars())  # college players: pros stay as they are
         returning = {r.id: r.overall for r in conn.execute(select(player.c.id, player.c.overall)
             .where(player.c.status == "active", player.c.last_season > 2026))}
         step = advance(conn, "next_season", sim=FakeSim())
         meta = read_career(conn)
         sizes = conn.execute(select(player.c.team_id, player.c.position, func.count())
-                             .where(player.c.status == "active", player.c.team_id.is_not(None))
+                             .where(player.c.status == "active", player.c.team_id.is_not(None),
+                                    player.c.years_pro.is_(None))  # college rosters
                              .group_by(player.c.team_id, player.c.position)).all()
         gone = conn.execute(select(func.count()).select_from(player).where(
             player.c.id.in_(leaving), player.c.status == "active")).scalar()
