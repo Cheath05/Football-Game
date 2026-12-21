@@ -1,0 +1,326 @@
+# The NFL: a second league (plan)
+
+The user asked (21 Dec 2026) to "implement the NFL into this as well using agents as needed and QoL
+improvements". This is the plan. Decisions marked *default* were made without asking, so the work could
+go on. Each can be changed later.
+
+## What it is
+
+- **One world, two leagues.** Every save holds college football (as now) and the NFL: 32 teams in 2
+  conferences and 8 divisions, with real rosters from EA SPORTS Madden NFL ratings. The fallback is a
+  generated league, as with college. The AI runs both leagues every season.
+- **The leagues are connected.** The NFL Draft (already in the game) sends drafted college players to NFL
+  teams, so a player you recruited can be followed through his NFL career (Alumni, his player page).
+- **You coach one team** *(default)*.
+  - **Before the career:** a new career can start at any NFL team (*NFL* career), just as *Classic* starts
+    at any FBS school.
+  - **During a Coach career:** a coach with a high reputation can get NFL offers, and an NFL coach can be
+    fired and offered college jobs.
+- **The NFL side has an NFL front office** *(default: you are head coach and general manager, the common
+  sim choice)*:
+  - the 53-man roster and practice squad;
+  - salary cap and contracts;
+  - re-signing, the franchise tag, free agency and trades;
+  - the draft war room, with the college players as the prospects;
+  - aging and retirement.
+- **College-only systems stay college-only:** recruiting, the portal, NIL, polls, the CFP and bowls.
+  Menus show what fits the league you coach in.
+
+## Data
+
+- **Ratings:** `cfbcoach fetch-ratings --game madden` pages EA's Madden ratings site the same way the CFB
+  fetcher does (one request a second or slower). It caches the raw JSON in `data/raw/ea_madden<yy>/`, which
+  is never committed.
+  - The importer maps positions with the shared `domain/positions` table.
+  - It reads age and years pro.
+  - It fits an NFL overall formula, so the game's overall is within ±2 of Madden's for 90% or more of
+    players.
+  - The site's exact shape is still being researched; see Research below.
+- **Contracts:** generated, not scraped *(default)*: the terms of use of contract sites rule them out.
+  - Pay comes from position, overall, age and experience: a market curve per position, in YAML.
+  - Rookie deals follow the rookie wage scale by draft slot.
+  - The league is seeded so every team starts under the cap, with a realistic spread of cap room.
+- **The schedule:** generated from the NFL's own formula.
+  - Six division games.
+  - One AFC and one NFC division rotation.
+  - Two same-place games in the conference.
+  - A 17th game against the other conference.
+  - The real 2026 schedule is used instead when a free machine-readable source exists.
+- **Coaches:** generated names *(default)*, as for college staff.
+
+## Rules (`data/config/leagues/nfl/rules.yaml`)
+
+The snap engine is shared: one engine, with rules switched per league in YAML.
+
+- **The clock:** a first down doesn't stop the clock. There is a two-minute warning in each half. A run out
+  of bounds stops the clock only in the last 2:00 of the first half and the last 5:00 of the second. A
+  10-second runoff applies.
+- **Tries:** the PAT is snapped from the 15, and a 2-point try from the 2.
+- **Kickoffs:** the dynamic kickoff, with its landing zone and the touchback at the 35 (the 2025 rule).
+  Onside kicks must be declared.
+- **Overtime:** a 10-minute period in the regular season, with ties allowed. Both teams get the ball
+  unless the first possession scores a touchdown, under the current rule as researched. Playoff games
+  continue until there is a winner.
+- **Other:**
+  - The NFL's hash width becomes a rules parameter. The engine already uses NFL hashes everywhere, so
+    college gets its own width (20 and 33⅓ yards from the sideline).
+  - One foot in bounds.
+  - A runner is down only when touched.
+- **Calibration:** NFL per-team-game targets, from the real 2025 season, go in
+  `data/config/leagues/nfl/game_targets.yaml`, with their own tuning. Accepting the work takes 1,000 games
+  (CLAUDE.md).
+
+## The NFL season
+
+- **The calendar** runs on real dates: Thursday, Sunday and Monday games, with the week stored on each game
+  rather than worked out from the date.
+  - Weeks 1–18 hold 17 games each, plus one bye.
+  - Wild Card, Divisional and Conference rounds follow, then the Super Bowl.
+  - The trade deadline, free agency and the draft fall on their 2026–27 dates.
+- **Standings:** divisions with ties. The NFL tiebreakers are applied in order: head-to-head, division
+  record, common games, conference record, then strength of victory and strength of schedule.
+- **Playoffs:** 7 teams per conference. The top seed gets a bye, and the bracket is reseeded each round.
+- **Weekly news and awards:**
+  - weekly power rankings;
+  - MVP, OPOY, DPOY and the rookie awards;
+  - All-Pro teams;
+  - Super Bowl MVP;
+  - NFL records.
+- **Both leagues share one career date.** One loop runs both leagues' events in date order:
+  - The college regular season and the NFL's overlap, Sep–Jan.
+  - The NFL Draft in late April falls between the college season's end and the college rollover. It takes
+    the drafted players.
+
+## Building it (milestones; each ends with `just check`, commit, push, phone install)
+
+Agents do the work in parallel where the pieces don't overlap. Only one heavy job runs at a time on this
+8 GB Mac.
+
+1. **N0, the league foundation** (one agent, first). It must keep every college result identical.
+   - Save schema: `league` on teams and conferences; age and years pro on players; namespaced EA ids.
+   - League-aware config loaders: `load_world(league)`, `load_football(league)`, the season config and the
+     overall formula.
+   - Every player-wide query is filtered by league: the rollover's `graduate`, `progress`, `balance` and
+     `starter_levels`, plus team ratings and the "not FBS means FCS" fallbacks.
+2. **N1, the NFL world.**
+   - The Madden fetcher and importer, the NFL overall formula and the generated fallback.
+   - Teams, divisions and colours.
+   - The NFL team, roster and player pages: age, experience and contract columns.
+3. **N2, NFL games and seasons.** These can be built at the same time as each other.
+   - **Engine rules and calibration:**
+     - per-league rules (clock, tries, kickoff, overtime with ties, hashes);
+     - NFL coordinator tuning;
+     - a 1,000-game acceptance run.
+   - **Season:**
+     - the NFL calendar and schedule formula, standings and tiebreakers;
+     - the reseeded 14-team playoff and the Super Bowl;
+     - the Scoreboard, Standings, Schedule and Playoff pages by league;
+     - NFL awards and records.
+4. **N3, the front office.** These can be built at the same time as each other.
+   - **Contracts and the cap:** generation, cap tables, re-signing, the franchise tag, cuts and dead money.
+   - **Player careers:** aging, progression, decline and retirement for pros.
+   - **The draft to NFL teams:** draft order from the standings, tradeable picks, AI picks by need, rookie
+     contracts, and undrafted free agents.
+   - **Free agency:** AI bidding, with the user's offers.
+   - **Trades:** a value model, AI accepting and proposing trades, and the trade deadline.
+5. **N4, the NFL career.**
+   - New-career NFL mode, and NFL jobs in Coach career.
+   - The hot seat and goals with NFL inputs.
+   - A league-aware menu.
+   - NFL screens: Cap, Contracts, Free agency, Trades, Draft room.
+   - The guide and changelog.
+   - QoL across both leagues:
+     - a league switcher on the browse pages;
+     - the "your former players in the NFL" view;
+     - draft-night news for your college players;
+     - search across both leagues.
+
+## What's built
+
+### N0, the league foundation, and N1, the NFL world (21 Dec 2026)
+
+- **Save schema v11** (`persistence/migrations.py`, step 11, self-contained):
+  - `league` ('ncaa' by default, or 'nfl') on `team` and `conference`;
+  - on `player`: `birth_date`, `years_pro` (null for college players; it is what marks a pro), `college`
+    (as EA writes it) and `college_key` (that school's world team, when it is one);
+  - EA ids unique per source (`ux_player_ea`: source, ea_id) and per league (`ux_team_ea`), because Madden's
+    ids overlap College Football's. Old saves keep their column UNIQUE constraints (SQLite can't drop
+    them without a table rebuild), which is harmless since they hold no NFL rows.
+- **College football can't see the NFL** (`world/leagues.py`):
+  - Every player-wide query in a college process adds `college_player()` (years_pro IS NULL). That covers:
+    - the rollover (graduation, progression, starter levels, balance, freshmen, the player-state reset);
+    - team ratings, recruiting's roster counts and walk-ons;
+    - the portal, practice, season start and the injury list.
+  - NFL teams have the level "NFL", so everything that picks FBS or FCS by level leaves them out.
+  - `load_teams_info` (the career loop, polls, schedules and standings) lists college teams only.
+  - NFL rows come after college ones: conference and team ids follow the college ones, and player ids
+    start at 10,000,001. New college players are numbered after the highest college id, so a college
+    career is byte-identical with or without the NFL in its world.
+  - Tested:
+    - a career's season and rollover give every college row the same with and without the NFL;
+    - the rollover leaves every NFL row untouched;
+    - the draft board lists no pros.
+- **League-aware config:**
+  - `data/config/leagues/nfl/`:
+    - `teams.yaml` (2 conferences, 8 divisions, 32 teams with EA ids, colours and stadiums);
+    - `roster.yaml` (53 active plus a 16-man practice squad; position floors);
+    - `overall.yaml` and `profiles.yaml` (the fit);
+    - `fit.yaml`, `generation.yaml` (ages, potential by age, traits, the generated league, depth);
+    - `colleges.yaml` (Madden's spellings of college names).
+  - `load_world("nfl")`, `load_overall("nfl")`, `load_profiles("nfl")` and `load_fit_settings(league=...)`
+    are league-aware. College defaults are unchanged; the engine is untouched.
+- **Fetching:** `cfbcoach fetch-ratings --game madden [--iteration …]` (`importers/madden_fetch.py`).
+  - It reads each team's whole roster (`&team=<id>`) at one request a second, and pages through everything
+    only when there are players on no team.
+  - It caches under `data/raw/ea_madden27/<iteration>/`, never committed.
+  - Run on 21 Dec:
+    - week 14: 1,989 players, all on rosters, in 33 requests;
+    - launch (`1-base`): 3,111 players, 1,240 of them free agents, in 64 requests.
+- **The overall formula:** `cfbcoach fit-overall --league nfl` on week 14. 99.3% of 1,989 players are
+  within 2 of Madden's (MAE 0.28; within 1, 96.9%). In the built world, launch free agents included, it is
+  99.0% of 3,067. The weakest position is LS (70% of 33).
+- **The world build** (`world/nfl.py`, `world/nfl_checks.py`; `cfbcoach build-world [--no-nfl]
+  [--nfl-iteration …]`):
+  - Madden's week-14 rosters, each player rated by the NFL formula, with his birth date, years pro and
+    college. The college is linked for 2,990 of 3,067 players; the rest went to schools outside the world.
+  - Launch free agents who are on no week-14 roster form the pool: 1,078 players, team NULL, status
+    `free_agent`.
+  - Generated depth players (young, ratings copied from Madden's at the position) fill each roster to the
+    floors and 69 players.
+  - Hidden potential and the development trait come from age (room to grow at 21, none past about 28)
+    and how good he is.
+  - `--generated`, or no Madden data cached, gives a generated league: 69 a team plus 150 free agents.
+  - Checks:
+    - 32 teams in 8 divisions of 4;
+    - every roster between 69 and 90, meeting the floors;
+    - 0 unmapped teams and positions;
+    - the fit's 90% bar.
+  - The world is 4.5 MB.
+- **Pages:**
+  - **Teams** has an FBS / FCS / NFL switch (`?level=nfl`), with the NFL in division cards and an AFC / NFC
+    picker.
+  - **An NFL team's page** has its division in the banner. Its roster shows Age, Exp (R for a rookie) and
+    College in place of Class and Hometown; there is no Class filter or sort.
+  - **A pro's page** shows his age, experience, birth date and Madden ratings, and links his college when
+    it is a world team. Free agents read "NFL free agent".
+  - **The header search** finds NFL teams by name and alias (chiefs, kc, niners, pats, bucs), ranking a
+    college team first only on a tie ("miami").
+  - Where a college page would show seasons or moves: "The NFL season arrives in a later update."
+  - API: `/api/conferences?league=nfl`; NFL counts in `/api/world`; pro fields on rosters and players.
+- **Not yet** (N2 onwards): NFL games, schedules, standings, contracts, aging of pros, the draft into NFL
+  teams, free agency and trades. Pros are frozen as built.
+
+## Research (21 Dec 2026; sources in the research notes, summarised)
+
+### Madden NFL 27 ratings
+- **Where:** `https://www.ea.com/games/madden-nfl/ratings?iteration=<id>&page=N`. Each page is
+  server-rendered `__NEXT_DATA__` holding 100 players, the same shape as the CFB page.
+- **Iterations:** `1-base` (launch) and `madden-ratings-week-1` to `madden-ratings-week-14`. The latest
+  iteration is the default.
+- **Size:** week 14 has 1,989 players (55–70 per team, no free agents). The launch roster has 3,111 players,
+  about 1,100 of them free agents.
+- **Data paths:**
+  - Players: `props.pageProps.ratingDetails.items[]`.
+  - Divisions: `ratingsFilters.teamGroups`, 8 of them, with conference labels and EA team ids.
+- **Per player:**
+  - `id`, `firstName`, `lastName`, `birthdate`, `age`, `height`, `weight`, `college`, `jerseyNum`,
+    `yearsPro`, `overallRating`, `archetype`, `team{id,label}`, `position{id}` (22 ids, including
+    LEDG/REDG/SAM/MIKE/WILL as in CFB), `playerAbilities[]`;
+  - `stats`: 53 attributes plus overall plus runningStyle, each `{value, diff}`. These are the same
+    attribute names as CFB.
+- **Not on the site:** contract, dev trait, draft slot and potential. These are generated.
+- **What the game uses** *(default)*: the latest week's rosters for the teams, and the launch file's free
+  agents as the first free-agent pool.
+
+### The 2026 season
+- **Schedule:** 18 weeks, 272 games. The opener is Wed 9 Sep (NE at SEA, the champions). Week 18 is 9–10 Jan
+  2027. Byes fall in weeks 5–14.
+- **Machine-readable schedule:** the open nflverse `games.csv`
+  (github.com/nflverse/nfldata, data/games.csv) has every 2026 game: date, home/away, neutral site and
+  division game.
+  - The game imports it into `data/raw/nflverse/`, which is not committed, and ignores the real results.
+  - Later seasons come from the formula.
+- **The formula** (2026 pairings confirmed from the data):
+  - 6 division games;
+  - 4 against a same-conference division, on a 3-year rotation;
+  - 4 against an other-conference division, on a 4-year rotation;
+  - 2 same-place games;
+  - a 17th game against a same-place team from the other conference, hosted by the NFC in even years.
+- **Playoffs:** 14 teams. Division winners are seeds 1–4 and wild cards 5–7. Only seed 1 gets a bye, and the
+  bracket is reseeded after the Wild Card round.
+- **Playoff dates:** Wild Card 16–18 Jan, Divisional 23–24 Jan, Conference 31 Jan. **Super Bowl LXI: Sun 14
+  Feb 2027, SoFi Stadium.**
+- **Transactions:**
+  - trade deadline 10 Nov 2026;
+  - franchise tag window 17 Feb – 3 Mar;
+  - free agency and the new league year 11 Mar 2027;
+  - **Draft 29 Apr – 1 May 2027.**
+- **Rosters:** 90 in the offseason, 53 after the cutdown (30 Aug), and a 17-man practice squad.
+  48 players dress on game day.
+- **Salary cap:** **$301.2M in 2026.** The game assumes +7% a year (about $322M in 2027), set in YAML.
+
+### Rules (2026 NFL Rulebook)
+- **Kickoff (the dynamic kickoff):**
+  - The kick is from the 35. The coverage team lines up at the receiving 40; the receiving setup zone is
+    its 30–35. The landing zone runs from the goal line to the 20.
+  - A kick short of the landing zone or out of bounds puts the ball at the 40.
+  - A kick that lands in the landing zone and then goes into the end zone is a touchback at the 20. A kick
+    that lands in the end zone in the air is a touchback at the 35.
+  - There is no fair catch. In 2025, 74% of kickoffs were returned.
+- **Onside kicks:** declared in advance, at any time (2026).
+- **Try:** the kick is from the 15 (95.9% in 2025); 2 points from the 2 (46%).
+- **Overtime:**
+  - Regular season: 10 minutes, both teams possess, 2 timeouts each, and a tie is possible.
+  - Playoffs: 15-minute periods until there is a winner.
+- **Clock:** first downs don't stop it. There is a two-minute warning in each half and a 10-second runoff.
+  Out of bounds stops the clock only in the last 2:00 of the first half and the last 5:00 of the game.
+- **Other rules:**
+  - The hashes are 70'9" from each sideline (the engine already uses this).
+  - A catch needs two feet in bounds.
+  - An untouched runner who falls isn't down.
+  - The tush push is legal.
+
+### Calibration targets (2025 regular season, worked out from nflverse play-by-play)
+
+| Stat | Value |
+|---|---|
+| Points per team-game | 23.0 |
+| Plays | 60.6 (57% dropbacks) |
+| Yards per play | 5.41 |
+| Pass attempts | 32.1 |
+| Completion % | 64.3 |
+| Yards per attempt | 7.0 |
+| Rushes | 26.1 |
+| Yards per rush | 4.51 |
+| Sacks | 2.37 |
+| Interceptions | 0.70 |
+| Fumbles lost | 0.46 |
+| Penalties | about 6.4 |
+| 3rd-down conversion | 39.5% |
+| 4th-down attempts | 1.63 (55% converted) |
+| Field goal attempts | 2.0 (85.6%) |
+| Punts | 3.55 |
+| Drives | 10.5 |
+| Clock seconds per scrimmage play | about 29.7 |
+| Home edge | +2.2 points |
+| Overtime | 5.1% (1 tie) |
+| Margin standard deviation | 14.2 |
+
+### Contracts
+- **Sources:** contract sites (OverTheCap, Spotrac) forbid scraping, so contracts are **generated** and
+  stated as a share of the cap.
+  - **Veteran pay per year:** the cap × the position's top share × f(overall) × an age factor.
+  - **Position top shares:** QB 21%, EDGE 16.5%, WR 14%, DT 12.5%, CB 11%, OT 10%, C 9%, S 8%, RB and
+    OG 7.5%, LB 7%, TE 6.3%, K 2.3%, P 1.4%, LS 0.6%.
+  - **f(overall):** about 1.0 at 95, 0.5 at 85, 0.2 at 78, and the minimum below 72.
+  - **Age factor:** about −10% a year after 30 (after 27 for running backs).
+  - **Length and guarantees:** 1 year at the low end, about 3 years for big deals; about 49% guaranteed.
+    The signing bonus is prorated over up to 5 years.
+- **Rookie scale for 2026** (4 years, plus a 5th-year option in round 1):
+  - per year: #1 $14.3M, #10 $7.7M, #32 $4.2M, #64 $1.97M, #100 $1.67M, #257 $1.125M;
+  - a decay curve fitted through these points.
+- **Minimum salaries:** $885K for a rookie, up to $1.3M for 7+ years.
+
+### Coaches
+- The 32 head coaches of 2026 are known from nflverse. **NFL coaches are generated, as college staff are**
+  *(default)*.

@@ -422,3 +422,27 @@ checkpoint commits (`b515278`, `3e2654c`, then this one) rather than one commit 
   - Penalties are simplified.
   - Home edge is 2.45 points, and FBS beats FCS 96.5% of the time; both are just outside their expected ranges.
   - The phone timings haven't been measured.
+
+### N0/N1 — The NFL's foundation and world (built 21 Dec 2026)
+The NFL joins the world as a second league (`docs/NFL.md`, "What's built").
+- **Schema v11:**
+  - `league` on teams and conferences;
+  - birth date, years pro and college on players;
+  - EA ids unique per source and league.
+- **College football can't see the NFL:**
+  - every college process keeps to `college_player()`;
+  - NFL teams have the level "NFL";
+  - NFL ids come after college ones;
+  - a career's college season and rollover are byte-identical with or without the NFL (tested).
+- **Madden NFL 27:**
+  - `fetch-ratings --game madden` (week 14 plus the launch file's free agents);
+  - an NFL overall formula: 99.3% within 2 of Madden's;
+  - 32 teams in 8 divisions, filled to 69 with depth players, plus 1,078 free agents;
+  - a generated fallback.
+- **Pages:**
+  - Teams' FBS / FCS / NFL switch;
+  - NFL rosters with Age, Exp and College;
+  - pro pages linking their college;
+  - the search finds NFL teams (chiefs, niners).
+- **Not yet:** NFL games, seasons, contracts and the front office (N2–N4).
+
