@@ -121,7 +121,7 @@ export default function WorldPage() {
           )}
           <div className="cc-conf-grid">
             {shown.map((c) => (
-              <ConferenceCard key={c.key} conference={c} />
+              <ConferenceCard key={`${c.key}-${c.short_name}`} conference={c} />
             ))}
           </div>
         </>
@@ -132,7 +132,7 @@ export default function WorldPage() {
 
 function ConferenceCard({ conference }: { conference: Conference }) {
   const fbs = conference.level !== 'FCS' // FBS and NFL teams: rated from their rosters
-  const id = `conference-${conference.key}`
+  const id = conference.level === 'NFL' ? `conference-${conference.key}-${conference.short_name.toLowerCase().replace(/\W+/g, '-')}` : `conference-${conference.key}` // a division card: one of four in its conference
   return (
     <section className="cc-conf" aria-labelledby={id}>
       <header className="cc-conf-head">
