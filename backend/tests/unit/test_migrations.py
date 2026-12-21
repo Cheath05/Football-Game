@@ -218,3 +218,41 @@ def test_a_v8_career_gets_saved_plans_and_favourites(tmp_path: Path) -> None:
     assert read_meta(engine)["schema_version"] == SCHEMA_VERSION
     assert migrations.migrate(engine) == SCHEMA_VERSION  # again: nothing to do
     engine.dispose()
+
+
+def test_a_v10_world_gets_the_leagues(tmp_path: Path) -> None:
+    """v11 (docs/NFL.md): every team and conference is college football's ('ncaa'), players get
+    the pro columns (empty: every player is a college player), and EA ids are unique per source
+    and league rather than outright, so Madden's ids can't clash with College Football's."""
+    from cfbcoach.persistence.schema import PLAYER_V11
+
+    engine = create_database(tmp_path / "v10.sqlite")
+    with engine.begin() as conn:
+        conn.execute(text("DROP INDEX ux_player_ea"))
+        conn.execute(text("DROP INDEX ux_team_ea"))
+        for column in PLAYER_V11:
+            conn.execute(text(f"ALTER TABLE player DROP COLUMN {column}"))
+        for table in ("team", "conference"):
+            conn.execute(text(f"ALTER TABLE {table} DROP COLUMN league"))
+        conn.execute(text("INSERT INTO conference (id, key, name, short_name, level, tier) "
+                          "VALUES (1, 'sec', 'SEC', 'SEC', 'FBS', 'P4')"))
+        conn.execute(text(
+            "INSERT INTO team (id, key, school, short_name, nickname, abbr, level, state, city, "
+            "latitude, longitude, color_primary, color_secondary, prestige, ea_team_id) VALUES "
+            "(1, 'georgia', 'Georgia', 'Georgia', 'Bulldogs', 'UGA', 'FBS', 'GA', 'Athens', 0, 0, "
+            "'#ba0c2f', '#000000', 80, 13)"))
+    write_meta(engine, {"schema_version": 10})
+    assert migrations.migrate(engine) == 10
+    with engine.connect() as conn:
+        columns = {c["name"] for c in inspect(conn).get_columns("player")}
+        assert set(PLAYER_V11) <= columns
+        assert conn.execute(text("SELECT league FROM team")).scalar() == "ncaa"
+        assert conn.execute(text("SELECT league FROM conference")).scalar() == "ncaa"
+        indexes = {i["name"]: i for i in inspect(conn).get_indexes("player")}
+        assert indexes["ux_player_ea"]["unique"]
+        assert indexes["ux_player_ea"]["column_names"] == ["source", "ea_id"]
+        team_indexes = {i["name"]: i for i in inspect(conn).get_indexes("team")}
+        assert team_indexes["ux_team_ea"]["column_names"] == ["league", "ea_team_id"]
+    assert read_meta(engine)["schema_version"] == SCHEMA_VERSION
+    assert migrations.migrate(engine) == SCHEMA_VERSION  # again: nothing to do
+    engine.dispose()

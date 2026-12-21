@@ -46,6 +46,7 @@ from cfbcoach.persistence.schema import (
 from cfbcoach.recruiting.actions import set_auto
 from cfbcoach.recruiting.checks import recruiting_checks
 from cfbcoach.recruiting.tables import ENROLLED, SIGNED, recruit
+from cfbcoach.world.leagues import college_player
 
 BUDGET_SECONDS = 15.0
 REAL = {"points": 26.2, "home_win": "about 57-60%", "fcs": "92-95%", "margin_sd": "15-16"}
@@ -235,7 +236,8 @@ def rollover_checks(conn: Connection, year: int) -> list[tuple[str, bool, str]]:
     past his last season."""
     rules = load_world().roster
     rows = conn.execute(select(player.c.team_id, player.c.position, func.count())
-                        .where(player.c.status == "active", player.c.team_id.is_not(None))
+                        .where(player.c.status == "active", player.c.team_id.is_not(None),
+                               college_player())
                         .group_by(player.c.team_id, player.c.position)).all()
     size: dict[int, int] = {}
     below = 0
@@ -243,7 +245,7 @@ def rollover_checks(conn: Connection, year: int) -> list[tuple[str, bool, str]]:
         size[tid] = size.get(tid, 0) + n
         below += n < rules.floor[position]
     stale = conn.execute(select(func.count()).select_from(player).where(
-        player.c.status == "active", player.c.last_season < year)).scalar()
+        player.c.status == "active", player.c.last_season < year, college_player())).scalar()
     low, high = min(size.values()), max(size.values())
     return [(f"rosters within {rules.min_players}-{rules.max_players} after the rollover",
              rules.min_players <= low and high <= rules.max_players, f"{low}-{high}"),
@@ -462,7 +464,7 @@ def class_health(conn: Connection, h: Health, red: dict[int, int]) -> None:
     fresh: dict[str, list[int]] = defaultdict(list)
     for tid, overall in conn.execute(select(player.c.team_id, player.c.overall).where(
             player.c.status == "active", player.c.enrolled_season == year,
-            player.c.team_id.is_not(None))):
+            player.c.team_id.is_not(None), college_player())):
         if tid in third:
             fresh[third[tid]].append(int(overall))
     h.transfers = {k: (len(moved[k]), statistics.fmean(moved[k]) if moved[k] else 0.0)

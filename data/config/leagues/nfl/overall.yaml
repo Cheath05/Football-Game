@@ -1,0 +1,436 @@
+# The NFL's overall (ratings/overall.py), fitted by `cfbcoach fit-overall --league nfl`
+# to EA SPORTS Madden NFL 27's overalls (madden-ratings-week-14, 1,989 players). Generated:
+# don't edit
+# by hand (the fit's settings and the hand-made formulas are in fit.yaml).
+#
+# A position has one or more styles (EA's archetypes). A style's value is its intercept
+# plus the sum of weight x rating; a player's overall is his best style's, rounded
+# (halves up) and clamped to 0-99.
+# Against EA's overall, all 1,989 players: MAE 0.28; exact 76.5%, within 1 96.9%, within 2 99.3%.
+iteration: madden-ratings-week-14
+players: 1989
+positions:
+  QB:  # 96 players, 2 styles: MAE 0.20; exact 80.2%, within 1 100.0%, within 2 100.0%
+    # MAE of players held out of the fit, by number of styles: 1: 1.450, 2: 0.500
+    - name: qb-1  # the best style for 50.0% of them; leans on throw_power, throw_accuracy_mid, awareness
+      intercept: -95.531
+      weights:
+        throw_power: 0.5775
+        throw_accuracy_mid: 0.3928
+        awareness: 0.3001
+        throw_accuracy_short: 0.2692
+        throw_accuracy_deep: 0.2312
+        throw_under_pressure: 0.1192
+        throw_on_the_run: 0.0909
+        play_action: 0.0523
+    - name: qb-2  # the best style for 50.0% of them; leans on throw_power, throw_on_the_run, throw_accuracy_mid
+      intercept: -90.276
+      weights:
+        throw_power: 0.4494
+        throw_on_the_run: 0.2752
+        throw_accuracy_mid: 0.2509
+        throw_accuracy_short: 0.2008
+        break_sack: 0.2002
+        acceleration: 0.1611
+        awareness: 0.1485
+        throw_under_pressure: 0.1205
+        speed: 0.0762
+        bc_vision: 0.0360
+        carrying: 0.0313
+        spin_move: 0.0215
+  RB:  # 127 players, 3 styles: MAE 0.05; exact 96.1%, within 1 99.2%, within 2 100.0%
+    # MAE of players held out of the fit, by number of styles: 1: 1.381, 2: 0.667, 3: 0.286
+    - name: rb-1  # the best style for 69.3% of them; leans on speed, acceleration, awareness
+      intercept: -129.934
+      weights:
+        speed: 0.3217
+        acceleration: 0.3101
+        awareness: 0.2877
+        agility: 0.2867
+        carrying: 0.2692
+        bc_vision: 0.2522
+        spin_move: 0.2175
+        change_of_direction: 0.1932
+        juke_move: 0.1742
+        break_tackle: 0.1228
+    - name: rb-2  # the best style for 18.9% of them; leans on carrying, strength, bc_vision
+      intercept: -141.263
+      weights:
+        carrying: 0.3922
+        strength: 0.3876
+        bc_vision: 0.3577
+        awareness: 0.2691
+        juke_move: 0.2395
+        acceleration: 0.2355
+        break_tackle: 0.2003
+        trucking: 0.1229
+        stiff_arm: 0.0952
+        jumping: 0.0944
+        speed: 0.0792
+        pass_block: 0.0672
+        play_recognition: 0.0478
+        block_shedding: 0.0454
+        stamina: 0.0352
+        throw_under_pressure: 0.0215
+    - name: rb-3  # the best style for 11.8% of them; leans on break_tackle, acceleration, awareness
+      intercept: -101.228
+      weights:
+        break_tackle: 0.5462
+        acceleration: 0.3399
+        awareness: 0.2993
+        change_of_direction: 0.2790
+        speed: 0.1783
+        catching: 0.1443
+        deep_route_running: 0.1375
+        stiff_arm: 0.1303
+        bc_vision: 0.0706
+        injury: 0.0540
+  FB:  # 16 players, 1 style: MAE 0.00; exact 100.0%, within 1 100.0%, within 2 100.0%
+    # MAE of players held out of the fit, by number of styles: 1: 6.500
+    - name: fb-1  # the best style for 100.0% of them; leans on lead_block, stamina, pass_block
+      intercept: -40.475
+      weights:
+        lead_block: 0.3183
+        stamina: 0.2872
+        pass_block: 0.2262
+        bc_vision: 0.2112
+        break_tackle: 0.1913
+        pass_block_finesse: 0.1486
+        awareness: 0.1169
+        jumping: 0.0414
+        spectacular_catch: 0.0386
+        power_moves: 0.0366
+        hit_power: 0.0304
+        deep_route_running: 0.0232
+  WR:  # 211 players, 2 styles: MAE 0.26; exact 74.9%, within 1 99.1%, within 2 100.0%
+    # MAE of players held out of the fit, by number of styles: 1: 0.471, 2: 0.265, 3: 0.471
+    - name: wr-1  # the best style for 52.6% of them; leans on short_route_running, speed, awareness
+      intercept: -71.899
+      weights:
+        short_route_running: 0.2914
+        speed: 0.2418
+        awareness: 0.2121
+        catching: 0.2117
+        catch_in_traffic: 0.1622
+        acceleration: 0.1456
+        deep_route_running: 0.1215
+        agility: 0.1158
+        release: 0.0933
+        spectacular_catch: 0.0849
+        change_of_direction: 0.0518
+        stamina: 0.0507
+    - name: wr-2  # the best style for 47.4% of them; leans on speed, agility, medium_route_running
+      intercept: -71.267
+      weights:
+        speed: 0.2191
+        agility: 0.1880
+        medium_route_running: 0.1854
+        juke_move: 0.1741
+        acceleration: 0.1714
+        awareness: 0.1241
+        bc_vision: 0.1162
+        deep_route_running: 0.1086
+        catching: 0.1013
+        spectacular_catch: 0.0778
+        short_route_running: 0.0651
+        change_of_direction: 0.0629
+        break_tackle: 0.0608
+        catch_in_traffic: 0.0484
+        release: 0.0396
+        spin_move: 0.0248
+  TE:  # 146 players, 3 styles: MAE 0.04; exact 95.9%, within 1 100.0%, within 2 100.0%
+    # MAE of players held out of the fit, by number of styles: 1: 0.707, 2: 0.829, 3: 0.488
+    - name: te-1  # the best style for 49.3% of them; leans on catching, awareness, acceleration
+      intercept: -78.761
+      weights:
+        catching: 0.2528
+        awareness: 0.2049
+        acceleration: 0.1767
+        short_route_running: 0.1572
+        medium_route_running: 0.1566
+        catch_in_traffic: 0.1417
+        speed: 0.1412
+        agility: 0.1052
+        run_block: 0.1043
+        deep_route_running: 0.0998
+        run_block_finesse: 0.0891
+        spectacular_catch: 0.0821
+        pass_block_power: 0.0817
+        juke_move: 0.0582
+        jumping: 0.0554
+        stiff_arm: 0.0533
+        break_tackle: 0.0526
+        release: 0.0463
+    - name: te-2  # the best style for 35.6% of them; leans on catch_in_traffic, medium_route_running, catching
+      intercept: -79.673
+      weights:
+        catch_in_traffic: 0.3103
+        medium_route_running: 0.1944
+        catching: 0.1922
+        awareness: 0.1888
+        run_block: 0.1690
+        acceleration: 0.1261
+        short_route_running: 0.1237
+        spectacular_catch: 0.0993
+        agility: 0.0929
+        impact_blocking: 0.0868
+        pass_block: 0.0720
+        strength: 0.0701
+        stiff_arm: 0.0576
+        release: 0.0559
+        run_block_finesse: 0.0486
+        jumping: 0.0465
+        break_tackle: 0.0445
+        lead_block: 0.0427
+        run_block_power: 0.0362
+        deep_route_running: 0.0298
+        pass_block_finesse: 0.0241
+    - name: te-3  # the best style for 15.1% of them; leans on pass_block, short_route_running, catching
+      intercept: -107.035
+      weights:
+        pass_block: 0.6643
+        short_route_running: 0.2941
+        catching: 0.2932
+        pass_block_power: 0.2881
+        lead_block: 0.2076
+        awareness: 0.2012
+        release: 0.1455
+        run_block_finesse: 0.1220
+        acceleration: 0.1147
+        bc_vision: 0.0984
+        agility: 0.0859
+        trucking: 0.0681
+        injury: 0.0446
+  OT:  # 145 players, 1 style: MAE 0.72; exact 45.5%, within 1 84.8%, within 2 97.9%
+    # MAE of players held out of the fit, by number of styles: 1: 0.700, 2: 0.700
+    - name: ot-1  # the best style for 100.0% of them; leans on run_block, pass_block_power, pass_block
+      intercept: -46.073
+      weights:
+        run_block: 0.3139
+        pass_block_power: 0.2137
+        pass_block: 0.2008
+        pass_block_finesse: 0.1821
+        strength: 0.1509
+        awareness: 0.1399
+        speed: 0.1219
+        impact_blocking: 0.0709
+        run_block_power: 0.0673
+        lead_block: 0.0441
+        kick_power: 0.0380
+        stamina: 0.0257
+  OG:  # 132 players, 1 style: MAE 0.46; exact 58.3%, within 1 97.7%, within 2 99.2%
+    # MAE of players held out of the fit, by number of styles: 1: 0.565, 2: 0.522
+    - name: og-1  # the best style for 100.0% of them; leans on run_block, pass_block_power, strength
+      intercept: -51.161
+      weights:
+        run_block: 0.2380
+        pass_block_power: 0.2351
+        strength: 0.2153
+        awareness: 0.1775
+        run_block_power: 0.1672
+        pass_block_finesse: 0.1361
+        lead_block: 0.1142
+        impact_blocking: 0.0979
+        pass_block: 0.0714
+        speed: 0.0513
+        acceleration: 0.0351
+        injury: 0.0351
+        agility: 0.0261
+  C:  # 72 players, 1 style: MAE 0.47; exact 56.9%, within 1 95.8%, within 2 100.0%
+    # MAE of players held out of the fit, by number of styles: 1: 0.692, 2: 1.538
+    - name: c-1  # the best style for 100.0% of them; leans on pass_block_finesse, awareness, run_block_power
+      intercept: -56.723
+      weights:
+        pass_block_finesse: 0.2775
+        awareness: 0.2315
+        run_block_power: 0.2186
+        strength: 0.1891
+        run_block_finesse: 0.1709
+        impact_blocking: 0.1617
+        stamina: 0.1118
+        pass_block: 0.0947
+        pass_block_power: 0.0812
+        lead_block: 0.0622
+        spin_move: 0.0532
+        jumping: 0.0308
+  EDGE:  # 183 players, 3 styles: MAE 0.04; exact 96.2%, within 1 100.0%, within 2 100.0%
+    # MAE of players held out of the fit, by number of styles: 1: 0.548, 2: 0.381, 3: 0.167
+    - name: edge-1  # the best style for 41.0% of them; leans on finesse_moves, acceleration, tackle
+      intercept: -55.763
+      weights:
+        finesse_moves: 0.4119
+        acceleration: 0.2511
+        tackle: 0.2138
+        awareness: 0.1803
+        agility: 0.1468
+        pursuit: 0.1389
+        speed: 0.1334
+        strength: 0.0777
+        play_recognition: 0.0638
+        hit_power: 0.0228
+    - name: edge-2  # the best style for 35.5% of them; leans on power_moves, strength, tackle
+      intercept: -55.931
+      weights:
+        power_moves: 0.3927
+        strength: 0.2534
+        tackle: 0.2498
+        awareness: 0.2428
+        acceleration: 0.1581
+        speed: 0.1234
+        pursuit: 0.1153
+        agility: 0.1073
+    - name: edge-3  # the best style for 23.5% of them; leans on tackle, block_shedding, play_recognition
+      intercept: -56.886
+      weights:
+        tackle: 0.3066
+        block_shedding: 0.3051
+        play_recognition: 0.2550
+        strength: 0.1806
+        pursuit: 0.1626
+        acceleration: 0.1361
+        awareness: 0.0765
+        hit_power: 0.0670
+        agility: 0.0631
+        speed: 0.0606
+        finesse_moves: 0.0387
+  DT:  # 209 players, 2 styles: MAE 0.08; exact 92.3%, within 1 100.0%, within 2 100.0%
+    # MAE of players held out of the fit, by number of styles: 1: 0.393, 2: 0.179, 3: 0.250
+    - name: dt-1  # the best style for 80.9% of them; leans on block_shedding, strength, tackle
+      intercept: -61.300
+      weights:
+        block_shedding: 0.3715
+        strength: 0.3495
+        tackle: 0.2976
+        play_recognition: 0.2028
+        pursuit: 0.1493
+        acceleration: 0.1090
+        awareness: 0.0681
+        agility: 0.0619
+        speed: 0.0497
+        hit_power: 0.0469
+    - name: dt-2  # the best style for 19.1% of them; leans on awareness, strength, power_moves
+      intercept: -77.337
+      weights:
+        awareness: 0.3887
+        strength: 0.3211
+        power_moves: 0.2546
+        tackle: 0.2487
+        speed: 0.1740
+        injury: 0.1426
+        stamina: 0.1162
+        finesse_moves: 0.1118
+        acceleration: 0.0759
+        throw_accuracy_short: 0.0575
+        hit_power: 0.0397
+        catch_in_traffic: 0.0356
+  LB:  # 188 players, 1 style: MAE 0.51; exact 53.7%, within 1 95.7%, within 2 100.0%
+    # MAE of players held out of the fit, by number of styles: 1: 0.605, 2: 0.605, 3: 0.658
+    - name: lb-1  # the best style for 100.0% of them; leans on pursuit, tackle, play_recognition
+      intercept: -75.184
+      weights:
+        pursuit: 0.2956
+        tackle: 0.2843
+        play_recognition: 0.2075
+        block_shedding: 0.1954
+        strength: 0.1805
+        speed: 0.1748
+        zone_coverage: 0.1448
+        acceleration: 0.1412
+        awareness: 0.0828
+        man_coverage: 0.0559
+        change_of_direction: 0.0540
+        hit_power: 0.0461
+        catching: 0.0285
+        agility: 0.0243
+  CB:  # 193 players, 2 styles: MAE 0.12; exact 88.1%, within 1 99.5%, within 2 100.0%
+    # MAE of players held out of the fit, by number of styles: 1: 0.385, 2: 0.282
+    - name: cb-1  # the best style for 56.0% of them; leans on acceleration, speed, zone_coverage
+      intercept: -70.900
+      weights:
+        acceleration: 0.3332
+        speed: 0.3041
+        zone_coverage: 0.2740
+        awareness: 0.1943
+        man_coverage: 0.1562
+        play_recognition: 0.1269
+        tackle: 0.1056
+        change_of_direction: 0.0861
+        agility: 0.0785
+        press: 0.0779
+        catching: 0.0355
+        jumping: 0.0277
+    - name: cb-2  # the best style for 44.0% of them; leans on man_coverage, acceleration, speed
+      intercept: -74.318
+      weights:
+        man_coverage: 0.3770
+        acceleration: 0.3550
+        speed: 0.3547
+        awareness: 0.2214
+        press: 0.1193
+        change_of_direction: 0.0837
+        play_recognition: 0.0785
+        agility: 0.0736
+        tackle: 0.0566
+        zone_coverage: 0.0418
+        jumping: 0.0362
+        catching: 0.0250
+  S:  # 167 players, 1 style: MAE 0.32; exact 68.3%, within 1 100.0%, within 2 100.0%
+    # MAE of players held out of the fit, by number of styles: 1: 0.472, 2: 0.472
+    - name: s-1  # the best style for 100.0% of them; leans on awareness, speed, tackle
+      intercept: -64.708
+      weights:
+        awareness: 0.3206
+        speed: 0.2148
+        tackle: 0.1944
+        zone_coverage: 0.1913
+        acceleration: 0.1783
+        pursuit: 0.1564
+        agility: 0.1280
+        man_coverage: 0.1203
+        play_recognition: 0.1079
+        jumping: 0.0489
+        change_of_direction: 0.0381
+        strength: 0.0331
+        press: 0.0316
+        carrying: 0.0241
+  K:  # 36 players, 1 style: MAE 0.08; exact 91.7%, within 1 100.0%, within 2 100.0%
+    # MAE of players held out of the fit, by number of styles: 1: 0.333, 2: 1.167
+    - name: k-1  # the best style for 100.0% of them; leans on awareness, kick_power, kick_accuracy
+      intercept: -21.083
+      weights:
+        awareness: 0.4551
+        kick_power: 0.3721
+        kick_accuracy: 0.3126
+        press: 0.1101
+        trucking: 0.0761
+        stamina: 0.0538
+        pass_block: 0.0436
+        zone_coverage: 0.0435
+  P:  # 35 players, 1 style: MAE 0.09; exact 91.4%, within 1 100.0%, within 2 100.0%
+    # MAE of players held out of the fit, by number of styles: 1: 0.000, 2: 0.500
+    - name: p-1  # the best style for 100.0% of them; leans on kick_power, awareness, kick_accuracy
+      intercept: -16.822
+      weights:
+        kick_power: 0.4989
+        awareness: 0.4649
+        kick_accuracy: 0.2166
+  LS:  # 33 players, 1 style: MAE 1.97; exact 15.2%, within 1 36.4%, within 2 69.7%
+    # MAE of players held out of the fit, by number of styles: 1: 3.556
+    - name: ls-1  # the best style for 100.0% of them; leans on pass_block, injury, awareness
+      intercept: -152.305
+      weights:
+        pass_block: 0.7925
+        injury: 0.7372
+        awareness: 0.4175
+        change_of_direction: 0.2763
+        kick_accuracy: 0.2568
+        acceleration: 0.2091
+        stamina: 0.2018
+        lead_block: 0.1609
+        run_block_finesse: 0.1591
+        juke_move: 0.1307
+        kick_return: 0.1133
+        block_shedding: 0.0881
+        run_block_power: 0.0865
+        tackle: 0.0571
+        strength: 0.0322

@@ -1,0 +1,17 @@
+# The NFL's roster rules (docs/NFL.md). In the season a club has 53 players on its active roster and a
+# practice squad (17 from 2026; the game fills 16 and keeps a place free), and up to 90 in the offseason.
+# Madden's rosters run 55-70 deep: the world build adds generated depth players (young, undrafted, the
+# practice squad's kind) until every club has min_players (53 + 16) and at least `floor` at each position.
+max_players: 90
+min_players: 69
+active: 53
+practice_squad: 16
+floor: {QB: 3, RB: 4, FB: 1, WR: 6, TE: 4, OT: 5, OG: 5, C: 2, EDGE: 6, DT: 6, LB: 6, CB: 6, S: 5, K: 1, P: 1, LS: 1}
+
+# The starters a team rating averages (the best at each position by overall) and how the units mix into
+# the team overall: the same base set as college football's (world/roster.yaml).
+lineup:
+  offense: {QB: 1, RB: 1, WR: 3, TE: 1, OT: 2, OG: 2, C: 1}
+  defense: {EDGE: 2, DT: 2, LB: 3, CB: 2, S: 2}
+  special: {K: 1, P: 1}
+weights: {offense: 0.47, defense: 0.47, special: 0.06}

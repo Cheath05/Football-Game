@@ -23,6 +23,7 @@ from cfbcoach.history.draft import declarations, run_draft
 from cfbcoach.history.hall import induct
 from cfbcoach.history.tables import draft_entry, ensure_tables
 from cfbcoach.persistence.schema import player
+from cfbcoach.world.leagues import college_player
 
 _READY: set[str] = set()  # databases whose tables are known to exist, this process
 
@@ -53,7 +54,7 @@ def at_rollover(conn: Connection, meta: CareerMeta, desk: NewsDesk) -> set[int]:
     teams = load_teams_info(conn, meta.season)
     done = meta.season
     leaving = _ids(conn.execute(select(player.c.id).where(
-        player.c.status == "active", player.c.team_id.is_not(None),
+        player.c.status == "active", player.c.team_id.is_not(None), college_player(),
         player.c.last_season <= done)))
     drafted = run_draft(conn, meta, teams, desk)
     leaving |= _ids(conn.execute(select(draft_entry.c.player_id).where(

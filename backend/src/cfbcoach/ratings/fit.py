@@ -38,10 +38,9 @@ from cfbcoach.defs.common import DefModel, Label
 from cfbcoach.defs.loader import load_yaml
 from cfbcoach.domain.attributes import ATTRIBUTE_KEYS
 from cfbcoach.domain.positions import POSITION_KEYS
-from cfbcoach.importers.ea_cfb import EaPlayer
 from cfbcoach.ratings import overall as overall_module
 from cfbcoach.ratings import profiles as profiles_module
-from cfbcoach.ratings.overall import OverallDef, OverallModel, StyleDef
+from cfbcoach.ratings.overall import OverallDef, OverallModel, Rated, StyleDef
 from cfbcoach.ratings.profiles import (
     Line,
     OverallSpread,
@@ -52,6 +51,10 @@ from cfbcoach.ratings.profiles import (
 )
 
 FIT_FILE = Path("ratings") / "fit.yaml"
+# Each league's settings: college football's fits College Football 27, the NFL's Madden NFL 27.
+FIT_FILES = {"ncaa": FIT_FILE, "nfl": Path("leagues") / "nfl" / "fit.yaml"}
+GAMES = {"ncaa": "EA SPORTS College Football 27", "nfl": "EA SPORTS Madden NFL 27"}
+
 _RIDGE = 1.0  # keeps the plain least-squares steps solvable when ratings don't vary in a group
 
 
@@ -75,8 +78,8 @@ class FitSettings(DefModel):
     hand_made: dict[str, HandMade] = Field(default_factory=dict)
 
 
-def load_fit_settings(root: Path | None = None) -> FitSettings:
-    return load_yaml((root or config_dir()) / FIT_FILE, FitSettings)
+def load_fit_settings(root: Path | None = None, league: str = "ncaa") -> FitSettings:
+    return load_yaml((root or config_dir()) / FIT_FILES[league], FitSettings)
 
 
 # --- Least squares ------------------------------------------------------------------------
@@ -360,7 +363,7 @@ def agreement(ours: Sequence[int], theirs: Sequence[int]) -> Agreement:
                      within1=float((diff <= 1).mean()), within2=float((diff <= 2).mean()))
 
 
-def compare(model: OverallModel, players: Sequence[EaPlayer]) -> dict[str, Agreement]:
+def compare(model: OverallModel, players: Sequence[Rated]) -> dict[str, Agreement]:
     """Our overall against EA's, by position and for everyone (``"all"``)."""
     ours: dict[str, list[int]] = defaultdict(list)
     theirs: dict[str, list[int]] = defaultdict(list)
@@ -380,7 +383,7 @@ class OverallFit:
     agreement: dict[str, Agreement]
 
 
-def _matrix(players: Sequence[EaPlayer]) -> np.ndarray:
+def _matrix(players: Sequence[Rated]) -> np.ndarray:
     return np.array([p.ratings for p in players], dtype=np.float64)
 
 
@@ -394,11 +397,11 @@ def _style(name: str, intercept: float, weights: dict[str, float], settings: Fit
                     weights={key: w for key, w in kept.items() if w > 0}, hand_made=hand_made)
 
 
-def fit_overall(players: Sequence[EaPlayer], settings: FitSettings, iteration: str | None,
+def fit_overall(players: Sequence[Rated], settings: FitSettings, iteration: str | None,
                 log: Callable[[str], None] = print) -> OverallFit:
     """Every position's styles from EA's ``players``, plus fit.yaml's hand-made formulas for
     positions EA doesn't rate."""
-    by_position: dict[str, list[EaPlayer]] = defaultdict(list)
+    by_position: dict[str, list[Rated]] = defaultdict(list)
     for p in sorted(players, key=lambda p: p.ea_id):
         by_position[p.position].append(p)
     clash = sorted(set(settings.hand_made) & set(by_position))
@@ -443,10 +446,10 @@ def _line(x: np.ndarray, y: np.ndarray) -> tuple[float, float, float]:
     return float(a), float(b), float(residual.std())
 
 
-def fit_profiles(model: OverallModel, players: Sequence[EaPlayer],
+def fit_profiles(model: OverallModel, players: Sequence[Rated],
                  iteration: str | None) -> ProfilesDef:
     """Summary statistics of EA's players by position and style: no individual player."""
-    by_position: dict[str, list[EaPlayer]] = defaultdict(list)
+    by_position: dict[str, list[Rated]] = defaultdict(list)
     for p in sorted(players, key=lambda p: p.ea_id):
         by_position[p.position].append(p)
     positions: dict[str, PositionProfile] = {}
@@ -513,11 +516,18 @@ def _plain(value: float) -> str:
     return text + "0" if text.endswith(".") else text
 
 
-def overall_yaml(fit: OverallFit, settings: FitSettings) -> str:
+def overall_yaml(fit: OverallFit, settings: FitSettings, league: str = "ncaa") -> str:
     d = fit.definition
-    lines = [
+    head = [
         "# Our overall (ratings/overall.py), fitted by `cfbcoach fit-overall` to EA SPORTS College",
         f"# Football 27's overalls ({d.iteration}, {d.players:,} players). Generated: don't edit",
+    ] if league == "ncaa" else [
+        "# The NFL's overall (ratings/overall.py), fitted by `cfbcoach fit-overall --league nfl`",
+        f"# to {GAMES[league]}'s overalls ({d.iteration}, {d.players:,} players). Generated:",
+        "# don't edit",
+    ]
+    lines = [
+        *head,
         "# by hand (the fit's settings and the hand-made formulas are in fit.yaml).",
         "#",
         "# A position has one or more styles (EA's archetypes). A style's value is its intercept",
@@ -558,11 +568,18 @@ def overall_yaml(fit: OverallFit, settings: FitSettings) -> str:
     return "\n".join(lines) + "\n"
 
 
-def profiles_yaml(profiles: ProfilesDef) -> str:
-    lines = [
+def profiles_yaml(profiles: ProfilesDef, league: str = "ncaa") -> str:
+    head = [
         "# Position profiles for `cfbcoach build-world --generated` (ratings/profiles.py), written",
         "# by `cfbcoach fit-overall` from EA SPORTS College Football 27's players "
         f"({profiles.iteration}).",
+    ] if league == "ncaa" else [
+        "# The NFL's position profiles for a generated NFL (ratings/profiles.py, world/nfl.py),",
+        f"# written by `cfbcoach fit-overall --league nfl` from {GAMES[league]}'s players "
+        f"({profiles.iteration}).",
+    ]
+    lines = [
+        *head,
         "# Summary statistics only: no individual player. Generated: don't edit by hand.",
         "#",
         "# Per position: the spread of our overall, height (inches), and weight (pounds) as a line",
@@ -592,14 +609,14 @@ def profiles_yaml(profiles: ProfilesDef) -> str:
 
 
 def write_fit(fit: OverallFit, profiles: ProfilesDef, settings: FitSettings,
-              root: Path | None = None) -> tuple[Path, Path]:
-    """Write overall.yaml and profiles.yaml into the config folder's ratings/; check they read
-    back as the same model."""
-    model_path = overall_module.overall_path(root)
-    profile_path = profiles_module.profiles_path(root)
+              root: Path | None = None, league: str = "ncaa") -> tuple[Path, Path]:
+    """Write overall.yaml and profiles.yaml into the config folder's ratings/ (the NFL's into
+    leagues/nfl/); check they read back as the same model."""
+    model_path = overall_module.overall_path(root, league)
+    profile_path = profiles_module.profiles_path(root, league)
     model_path.parent.mkdir(parents=True, exist_ok=True)
-    model_path.write_text(overall_yaml(fit, settings), encoding="utf-8")
-    profile_path.write_text(profiles_yaml(profiles), encoding="utf-8")
+    model_path.write_text(overall_yaml(fit, settings, league), encoding="utf-8")
+    profile_path.write_text(profiles_yaml(profiles, league), encoding="utf-8")
     overall_module.forget_loaded()
     profiles_module.forget_loaded()
     if load_yaml(model_path, OverallDef) != fit.definition:

@@ -1,0 +1,16 @@
+# How `cfbcoach fit-overall --league nfl` fits the NFL's overall to Madden NFL 27's (ratings/fit.py), the
+# same way as college football's (ratings/fit.yaml). Madden rates every position, long snappers too, so no
+# formula is hand-made. Writes overall.yaml and profiles.yaml beside this file.
+
+max_styles: 6          # the most styles (Madden's archetypes: one formula each) a position may have
+restarts: 5            # random starting splits tried for each number of styles
+min_style_players: 12  # a style must be the best formula for at least this many players... (Madden has
+min_style_share: 0.05  # ...and this share of the position's; about a sixth as many players as CFB 27)
+holdout: 0.2           # the share of players held out to choose how many styles a position gets
+standard_errors: 1.0   # fewer styles win when their held-out overalls' MAE is within this many
+                       # standard errors of the best number of styles' (the one-SE rule)
+patience: 2            # more styles stop being tried once this many in a row fail to beat the best
+min_weight: 0.02       # weights under this are dropped and the formula fitted again without them
+weight_decimals: 4
+max_rounds: 60         # regroupings before a start is taken as it stands
+seed: 27               # the random starts' and the hold-out's streams

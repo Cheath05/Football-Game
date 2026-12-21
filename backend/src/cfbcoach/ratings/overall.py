@@ -20,7 +20,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
-from typing import Self
+from typing import Protocol, Self
 
 from pydantic import field_validator, model_validator
 
@@ -30,7 +30,28 @@ from cfbcoach.defs.loader import DefinitionError, load_yaml
 from cfbcoach.domain.attributes import ATTRIBUTE_KEYS
 from cfbcoach.domain.positions import POSITION_KEYS
 
+
+class Rated(Protocol):
+    """A player EA rated (importers/ea_cfb.EaPlayer, importers/madden.MaddenPlayer)."""
+
+    @property
+    def ea_id(self) -> int: ...
+    @property
+    def position(self) -> str: ...
+    @property
+    def ratings(self) -> tuple[int, ...]: ...
+    @property
+    def ea_overall(self) -> int: ...
+    @property
+    def height_in(self) -> int: ...
+    @property
+    def weight_lb(self) -> int: ...
+
+
 OVERALL_FILE = Path("ratings") / "overall.yaml"
+# Each league's model (docs/NFL.md): college football's fitted to College Football 27, the NFL's
+# to Madden NFL 27 (``cfbcoach fit-overall --league nfl``).
+OVERALL_FILES = {"ncaa": OVERALL_FILE, "nfl": Path("leagues") / "nfl" / "overall.yaml"}
 _INDEX = {key: i for i, key in enumerate(ATTRIBUTE_KEYS)}
 
 
@@ -135,21 +156,23 @@ class OverallModel:
         return out
 
 
-def overall_path(root: Path | None = None) -> Path:
-    return (root or config_dir()) / OVERALL_FILE
+def overall_path(root: Path | None = None, league: str = "ncaa") -> Path:
+    return (root or config_dir()) / OVERALL_FILES[league]
 
 
-def load_overall() -> OverallModel:
-    """The model in the configured folder's ratings/overall.yaml, read once per folder."""
-    return _load(config_dir())
+def load_overall(league: str = "ncaa") -> OverallModel:
+    """The model in the configured folder's ratings/overall.yaml (the NFL's:
+    leagues/nfl/overall.yaml), read once per folder."""
+    return _load(config_dir(), league)
 
 
 @cache
-def _load(root: Path) -> OverallModel:
-    path = overall_path(root)
+def _load(root: Path, league: str = "ncaa") -> OverallModel:
+    path = overall_path(root, league)
     if not path.exists():
-        raise DefinitionError(f"{path} is missing: run `cfbcoach fit-overall` (needs EA's "
-                              "ratings, fetched by `cfbcoach fetch-ratings`)")
+        flag = " --league nfl" if league == "nfl" else ""
+        raise DefinitionError(f"{path} is missing: run `cfbcoach fit-overall{flag}` (needs "
+                              f"EA's ratings, fetched by `cfbcoach fetch-ratings`)")
     return OverallModel(load_yaml(path, OverallDef))
 
 

@@ -14,6 +14,7 @@ from collections.abc import Iterable, Mapping
 from sqlalchemy import Connection, select
 
 from cfbcoach.persistence.schema import player, player_season_start
+from cfbcoach.world.leagues import college_player
 
 
 def record_season_start(conn: Connection, season: int,
@@ -27,7 +28,7 @@ def record_season_start(conn: Connection, season: int,
              "overall": int(before[int(pid)]) if before and int(pid) in before else int(o)}
             for pid, o in conn.execute(
                 select(player.c.id, player.c.overall)
-                .where(player.c.status == "active", player.c.team_id.is_not(None))
+                .where(player.c.status == "active", player.c.team_id.is_not(None), college_player())
                 .order_by(player.c.id))
             if int(pid) not in have]
     if rows:
