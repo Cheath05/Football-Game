@@ -11,7 +11,7 @@ import json
 from collections import Counter, defaultdict
 from typing import Any
 
-from sqlalchemy import Connection, bindparam, delete, func, select, update
+from sqlalchemy import Connection, bindparam, delete, select, update
 
 from cfbcoach.core.rng import derive_random, normal, randint
 from cfbcoach.defs.loader import load_world
@@ -32,13 +32,15 @@ from cfbcoach.recruiting.tables import (
 )
 from cfbcoach.world.eligibility import SEASONS
 from cfbcoach.world.generate import load_generation, potential_and_trait
+from cfbcoach.world.leagues import college_player, next_college_player_id
 
 
 def _rosters(conn: Connection) -> dict[int, list[Any]]:
     out: dict[int, list[Any]] = defaultdict(list)
     for r in conn.execute(select(player.c.team_id, player.c.position, player.c.first_name,
                                  player.c.last_name, player.c.jersey)
-                          .where(player.c.status == "active", player.c.team_id.is_not(None))):
+                          .where(player.c.status == "active", player.c.team_id.is_not(None),
+                                 college_player())):
         out[int(r.team_id)].append(r)
     return out
 
@@ -60,7 +62,7 @@ def enroll(conn: Connection, seed: int, year: int) -> dict[int, int]:
     jerseys = {tid: {int(r.jersey) for r in rows if r.jersey is not None}
                for tid, rows in rosters.items()}
     size = {tid: len(rows) for tid, rows in rosters.items()}
-    next_id = int(conn.execute(select(func.max(player.c.id))).scalar() or 0) + 1
+    next_id = next_college_player_id(conn)
     players, attrs, links, dropped = [], [], [], []
     joined: Counter[int] = Counter()
     for r in conn.execute(select(recruit).where(recruit.c.class_year == year,
@@ -109,7 +111,7 @@ def walk_ons(conn: Connection, seed: int, year: int) -> dict[int, int]:
     maker = maker_for(seed)
     ideal = ideal_roster(rules.min_players)
     rosters = _rosters(conn)
-    next_id = int(conn.execute(select(func.max(player.c.id))).scalar() or 0) + 1
+    next_id = next_college_player_id(conn)
     players, attrs = [], []
     made: dict[int, int] = {}
     for t in conn.execute(select(team.c.id, team.c.key, team.c.state)

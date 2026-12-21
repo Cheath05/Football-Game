@@ -27,6 +27,7 @@ from cfbcoach.persistence.schema import (
     MONEY_TABLES,
     PLAYER_STATE_V5,
     PLAYER_V10_TABLES,
+    PLAYER_V11,
     SCHEMA_VERSION,
     WORLD_TABLES,
     game_meta,
@@ -106,6 +107,27 @@ def _v10_season_start(conn: Connection) -> None:
             "AND team_id IS NOT NULL"), {"season": career["season"]})
 
 
+def _v11_leagues(conn: Connection) -> None:
+    """v11 (N0, docs/NFL.md): a league on every team and conference (all of a save's so far are
+    college football's, "ncaa"); a pro's birth date, years in the NFL and college on players (NULL
+    for college players); and EA's ids unique within one of its games, (source, ea_id), so a
+    Madden id can't clash with a College Football one, and the same for teams, (league,
+    ea_team_id). The save's old UNIQUEs on ea_id and ea_team_id alone stay (SQLite can't drop them
+    without rebuilding the tables): its players and teams are all College Football's.
+    """
+    for table in ("conference", "team"):
+        have = {c["name"] for c in inspect(conn).get_columns(table)}
+        if "league" not in have:
+            conn.execute(text(f"ALTER TABLE {table} ADD COLUMN league TEXT NOT NULL "
+                              "DEFAULT 'ncaa'"))
+    have = {c["name"] for c in inspect(conn).get_columns("player")}
+    for name, kind in PLAYER_V11.items():
+        if name not in have:
+            conn.execute(text(f"ALTER TABLE player ADD COLUMN {name} {kind}"))
+    conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ux_player_ea ON player (source, ea_id)"))
+    conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ux_team_ea ON team (league, ea_team_id)"))
+
+
 # Target version -> the step that upgrades from the version before it.
 MIGRATIONS: dict[int, Callable[[Connection], None]] = {
     2: _v2_world_tables,
@@ -117,6 +139,7 @@ MIGRATIONS: dict[int, Callable[[Connection], None]] = {
     8: _v8_honours,
     9: _v9_saved_plans,
     10: _v10_season_start,
+    11: _v11_leagues,
 }
 
 

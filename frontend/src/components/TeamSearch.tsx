@@ -4,15 +4,16 @@ import { useDisclosure, useHotkeys } from '@mantine/hooks'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useMemo, useState, type KeyboardEvent } from 'react'
 
-import { useConferences, useRanks } from '../api/hooks'
+import { useConferences, useNflConferences, useRanks } from '../api/hooks'
 import { useDevice } from '../lib/device'
 import { rankPrefix } from '../lib/games'
 import { searchTeams } from '../lib/teamSearch'
 import SearchBox from './SearchBox'
 import TeamCrest from './TeamCrest'
 
-/** The header's team search: any school, FBS or FCS, by its name, short name, abbreviation or what
- * fans call it ("osu", "bama"; accents and punctuation don't matter), opening its page. A button
+/** The header's team search: any school, FBS or FCS, or NFL club, by its name, short name,
+ * abbreviation or what fans call it ("osu", "bama", "niners"; accents and punctuation don't
+ * matter), opening its page. A button
  * that opens the search: on a computer a field-like button in the header ("/" opens it too), on a
  * phone a magnifier that opens a sheet from the top (above the keyboard). The world's teams load the
  * first time it opens; matching is on the device (lib/teamSearch.ts). */
@@ -60,9 +61,10 @@ export default function TeamSearch() {
 function SearchPanel({ onDone }: { onDone: () => void }) {
   const [query, setQuery] = useState('')
   const conferences = useConferences()
+  const nfl = useNflConferences()
   const ranks = useRanks()
   const navigate = useNavigate()
-  const found = useMemo(() => searchTeams(conferences.data?.conferences ?? [], query), [conferences.data, query])
+  const found = useMemo(() => searchTeams([...(conferences.data?.conferences ?? []), ...(nfl.data?.conferences ?? [])], query), [conferences.data, nfl.data, query])
   const go = (key: string) => {
     onDone()
     void navigate({ to: '/teams/$key', params: { key } })
@@ -104,8 +106,8 @@ function SearchPanel({ onDone }: { onDone: () => void }) {
                         {team.school}
                       </span>
                       <span className="cc-team-row-nickname">
-                        {team.nickname} · {conference.short_name}
-                        {conference.level === 'FCS' ? ' (FCS)' : ''}
+                        {team.nickname} · {team.division ?? conference.short_name}
+                        {conference.level === 'FCS' ? ' (FCS)' : conference.level === 'NFL' ? ' (NFL)' : ''}
                       </span>
                     </span>
                   </Link>

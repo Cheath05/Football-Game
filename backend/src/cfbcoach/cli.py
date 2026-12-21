@@ -2,7 +2,7 @@
 """Command-line tools: `uv run cfbcoach --help`."""
 
 import argparse
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -25,9 +25,17 @@ def _info(_args: argparse.Namespace) -> int:
 
 
 def _fetch_ratings(args: argparse.Namespace) -> int:
+    if args.game == "madden":
+        from cfbcoach.importers import madden_fetch  # build-time only: not on the phone
+
+        got = madden_fetch.fetch(iteration=args.iteration or madden_fetch.LATEST,
+                                 delay=args.delay)
+        print(f"saved {got.unique} players ({got.teams} teams, {got.rostered} on rosters, "
+              f"{got.paged} read page by page; {got.downloaded} requests) in {got.folder}")
+        return 0
     from cfbcoach.importers.ea_fetch import fetch  # build-time only: not on the phone
 
-    summary = fetch(iteration=args.iteration, delay=args.delay)
+    summary = fetch(iteration=args.iteration or "1-base", delay=args.delay)
     print(f"saved {summary.players} players ({summary.pages} pages, {summary.downloaded} "
           f"downloaded now) in {summary.folder}")
     return 0
@@ -43,14 +51,24 @@ def _fit_overall(args: argparse.Namespace) -> int:
         summary_lines,
         write_fit,
     )
-    from cfbcoach.ratings.overall import OverallModel
+    from cfbcoach.ratings.overall import OverallModel, Rated
 
-    data = load_ea(args.iteration)
-    settings = load_fit_settings()
-    print(f"fitting our overall to EA's: {len(data.players)} players ({data.iteration})")
-    fit = fit_overall(data.players, settings, data.iteration)
-    profiles = fit_profiles(OverallModel(fit.definition), data.players, data.iteration)
-    model_path, profiles_path = write_fit(fit, profiles, settings)
+    league = args.league
+    players: Sequence[Rated]
+    if league == "nfl":
+        from cfbcoach.importers.madden import load_madden
+        from cfbcoach.importers.madden_fetch import LATEST
+
+        madden = load_madden(args.iteration or LATEST)
+        players, iteration = madden.players, madden.iteration
+    else:
+        data = load_ea(args.iteration or "1-base")
+        players, iteration = data.players, data.iteration
+    settings = load_fit_settings(league=league)
+    print(f"fitting our {league.upper()} overall to EA's: {len(players)} players ({iteration})")
+    fit = fit_overall(players, settings, iteration)
+    profiles = fit_profiles(OverallModel(fit.definition), players, iteration)
+    model_path, profiles_path = write_fit(fit, profiles, settings, league=league)
     print("\n".join(summary_lines(fit)))
     print(f"wrote {model_path} and {profiles_path}")
     return 0 if summary_lines(fit)[-1].startswith("PASS") else 1
@@ -64,7 +82,8 @@ def _build_world(args: argparse.Namespace) -> int:
 
     try:
         result = build_world(iteration=args.iteration, generated=args.generated,
-                             seed=args.seed, force=args.force)
+                             seed=args.seed, force=args.force, nfl=not args.no_nfl,
+                             nfl_iteration=args.nfl_iteration)
     except (BuildError, DefinitionError, EaDataError) as exc:
         print(f"error: {exc}")
         return 1
@@ -245,9 +264,14 @@ def main(argv: list[str] | None = None) -> int:
     info.set_defaults(func=_info)
 
     fetch = sub.add_parser("fetch-ratings", help="download EA SPORTS College Football 27's "
-                                                 "player ratings into data/raw (kept local)")
-    fetch.add_argument("--iteration", default="1-base",
-                       help="EA's roster: 1-base (launch, the default) or cfb-ratings-week-N")
+                                                 "or Madden NFL 27's player ratings into "
+                                                 "data/raw (kept local)")
+    fetch.add_argument("--game", choices=("cfb", "madden"), default="cfb",
+                       help="cfb (College Football 27, the default) or madden (Madden NFL 27)")
+    fetch.add_argument("--iteration", default=None,
+                       help="EA's roster: for cfb 1-base (launch, the default) or "
+                            "cfb-ratings-week-N; for madden madden-ratings-week-14 (the "
+                            "default) or 1-base (launch, with the free agents)")
     fetch.add_argument("--delay", type=float, default=1.0,
                        help="seconds between requests (default 1)")
     fetch.set_defaults(func=_fetch_ratings)
@@ -255,7 +279,12 @@ def main(argv: list[str] | None = None) -> int:
     fit = sub.add_parser("fit-overall", help="fit our overall formula to EA's overalls "
                                              "(writes data/config/ratings/overall.yaml and "
                                              "profiles.yaml)")
-    fit.add_argument("--iteration", default="1-base", help="the EA roster to fit to")
+    fit.add_argument("--league", choices=("ncaa", "nfl"), default="ncaa",
+                     help="ncaa (College Football 27, the default) or nfl (Madden NFL 27: writes "
+                          "data/config/leagues/nfl/overall.yaml and profiles.yaml)")
+    fit.add_argument("--iteration", default=None,
+                     help="the EA roster to fit to (default: 1-base for ncaa, "
+                          "madden-ratings-week-14 for nfl)")
     fit.set_defaults(func=_fit_overall)
 
     build = sub.add_parser("build-world", help="build the base world every career starts "
@@ -264,6 +293,11 @@ def main(argv: list[str] | None = None) -> int:
     build.add_argument("--generated", action="store_true",
                        help="make every player up (no EA data needed)")
     build.add_argument("--force", action="store_true", help="replace an existing world")
+    build.add_argument("--no-nfl", action="store_true",
+                       help="leave the NFL out (college football only)")
+    build.add_argument("--nfl-iteration", default="madden-ratings-week-14",
+                       help="the Madden roster the NFL is built from (when it is cached and the "
+                            "world isn't --generated; else the NFL is generated)")
     build.add_argument("--seed", type=int, default=2026,
                        help="the seed for everything generated (default 2026)")
     build.set_defaults(func=_build_world)

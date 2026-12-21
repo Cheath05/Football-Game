@@ -1,0 +1,115 @@
+# The NFL in 2026 (docs/NFL.md): 2 conferences, 8 divisions of 4, 32 teams. A team's `school` is
+# the place it is named for and `nickname` the club, so pages that show "school nickname" read
+# "Kansas City Chiefs". `ea_id` and `ea_label` are EA's for the team on Madden NFL 27's ratings site
+# (its filters' teamGroups; a division's `ea_group` is the group's id there). Stadiums and capacities
+# as of the 2026 season; colours are the clubs' primary and secondary.
+season: 2026
+conferences:
+  - {key: afc, name: American Football Conference, short_name: AFC}
+  - {key: nfc, name: National Football Conference, short_name: NFC}
+divisions:
+  - {key: afc-east, name: AFC East, conference: afc, ea_group: "3"}
+  - {key: afc-north, name: AFC North, conference: afc, ea_group: "2"}
+  - {key: afc-south, name: AFC South, conference: afc, ea_group: "7"}
+  - {key: afc-west, name: AFC West, conference: afc, ea_group: "4"}
+  - {key: nfc-east, name: NFC East, conference: nfc, ea_group: "8"}
+  - {key: nfc-north, name: NFC North, conference: nfc, ea_group: "1"}
+  - {key: nfc-south, name: NFC South, conference: nfc, ea_group: "5"}
+  - {key: nfc-west, name: NFC West, conference: nfc, ea_group: "6"}
+teams:
+  - {key: buffalo-bills, school: Buffalo, short_name: Buffalo, nickname: Bills, abbr: BUF, division: afc-east,
+     state: NY, city: Orchard Park, latitude: 42.774, longitude: -78.787, colors: ['#00338d', '#c60c30'],
+     stadium: Highmark Stadium, capacity: 62000, ea_id: 3, ea_label: Buffalo Bills}
+  - {key: miami-dolphins, school: Miami, short_name: Miami, nickname: Dolphins, abbr: MIA, division: afc-east,
+     state: FL, city: Miami Gardens, latitude: 25.958, longitude: -80.239, colors: ['#008e97', '#fc4c02'],
+     stadium: Hard Rock Stadium, capacity: 65326, ea_id: 12, ea_label: Miami Dolphins}
+  - {key: new-england-patriots, school: New England, short_name: New England, nickname: Patriots, abbr: NE, division: afc-east,
+     state: MA, city: Foxborough, latitude: 42.091, longitude: -71.264, colors: ['#002244', '#c60c30'],
+     stadium: Gillette Stadium, capacity: 65878, ea_id: 22, ea_label: New England Patriots}
+  - {key: new-york-jets, school: New York, short_name: NY Jets, nickname: Jets, abbr: NYJ, division: afc-east,
+     state: NJ, city: East Rutherford, latitude: 40.814, longitude: -74.074, colors: ['#125740', '#ffffff'],
+     stadium: MetLife Stadium, capacity: 82500, ea_id: 18, ea_label: NY Jets}
+  - {key: baltimore-ravens, school: Baltimore, short_name: Baltimore, nickname: Ravens, abbr: BAL, division: afc-north,
+     state: MD, city: Baltimore, latitude: 39.278, longitude: -76.623, colors: ['#241773', '#9e7c0c'],
+     stadium: "M&T Bank Stadium", capacity: 70745, ea_id: 25, ea_label: Baltimore Ravens}
+  - {key: cincinnati-bengals, school: Cincinnati, short_name: Cincinnati, nickname: Bengals, abbr: CIN, division: afc-north,
+     state: OH, city: Cincinnati, latitude: 39.095, longitude: -84.516, colors: ['#fb4f14', '#000000'],
+     stadium: Paycor Stadium, capacity: 65515, ea_id: 2, ea_label: Cincinnati Bengals}
+  - {key: cleveland-browns, school: Cleveland, short_name: Cleveland, nickname: Browns, abbr: CLE, division: afc-north,
+     state: OH, city: Cleveland, latitude: 41.506, longitude: -81.7, colors: ['#311d00', '#ff3c00'],
+     stadium: Huntington Bank Field, capacity: 67431, ea_id: 5, ea_label: Cleveland Browns}
+  - {key: pittsburgh-steelers, school: Pittsburgh, short_name: Pittsburgh, nickname: Steelers, abbr: PIT, division: afc-north,
+     state: PA, city: Pittsburgh, latitude: 40.447, longitude: -80.016, colors: ['#ffb612', '#101820'],
+     stadium: Acrisure Stadium, capacity: 68400, ea_id: 29, ea_label: Pittsburgh Steelers}
+  - {key: houston-texans, school: Houston, short_name: Houston, nickname: Texans, abbr: HOU, division: afc-south,
+     state: TX, city: Houston, latitude: 29.685, longitude: -95.411, colors: ['#03202f', '#a71930'],
+     stadium: NRG Stadium, capacity: 72220, ea_id: 32, ea_label: Houston Texans}
+  - {key: indianapolis-colts, school: Indianapolis, short_name: Indianapolis, nickname: Colts, abbr: IND, division: afc-south,
+     state: IN, city: Indianapolis, latitude: 39.76, longitude: -86.164, colors: ['#002c5f', '#a2aaad'],
+     stadium: Lucas Oil Stadium, capacity: 67000, ea_id: 10, ea_label: Indianapolis Colts}
+  - {key: jacksonville-jaguars, school: Jacksonville, short_name: Jacksonville, nickname: Jaguars, abbr: JAX, division: afc-south,
+     state: FL, city: Jacksonville, latitude: 30.324, longitude: -81.637, colors: ['#006778', '#d7a22a'],
+     stadium: EverBank Stadium, capacity: 67814, ea_id: 17, ea_label: Jacksonville Jaguars}
+  - {key: tennessee-titans, school: Tennessee, short_name: Tennessee, nickname: Titans, abbr: TEN, division: afc-south,
+     state: TN, city: Nashville, latitude: 36.166, longitude: -86.771, colors: ['#0c2340', '#4b92db'],
+     stadium: Nissan Stadium, capacity: 69143, ea_id: 30, ea_label: Tennessee Titans}
+  - {key: denver-broncos, school: Denver, short_name: Denver, nickname: Broncos, abbr: DEN, division: afc-west,
+     state: CO, city: Denver, latitude: 39.744, longitude: -105.02, colors: ['#fb4f14', '#002244'],
+     stadium: Empower Field at Mile High, capacity: 76125, ea_id: 4, ea_label: Denver Broncos}
+  - {key: kansas-city-chiefs, school: Kansas City, short_name: Kansas City, nickname: Chiefs, abbr: KC, division: afc-west,
+     state: MO, city: Kansas City, latitude: 39.049, longitude: -94.484, colors: ['#e31837', '#ffb81c'],
+     stadium: GEHA Field at Arrowhead Stadium, capacity: 76416, ea_id: 9, ea_label: Kansas City Chiefs}
+  - {key: las-vegas-raiders, school: Las Vegas, short_name: Las Vegas, nickname: Raiders, abbr: LV, division: afc-west,
+     state: NV, city: Las Vegas, latitude: 36.091, longitude: -115.184, colors: ['#000000', '#a5acaf'],
+     stadium: Allegiant Stadium, capacity: 65000, ea_id: 23, ea_label: Las Vegas Raiders}
+  - {key: los-angeles-chargers, school: Los Angeles, short_name: LA Chargers, nickname: Chargers, abbr: LAC, division: afc-west,
+     state: CA, city: Inglewood, latitude: 33.953, longitude: -118.339, colors: ['#0080c6', '#ffc20e'],
+     stadium: SoFi Stadium, capacity: 70240, ea_id: 8, ea_label: Los Angeles Chargers}
+  - {key: dallas-cowboys, school: Dallas, short_name: Dallas, nickname: Cowboys, abbr: DAL, division: nfc-east,
+     state: TX, city: Arlington, latitude: 32.748, longitude: -97.093, colors: ['#003594', '#869397'],
+     stadium: "AT&T Stadium", capacity: 80000, ea_id: 11, ea_label: Dallas Cowboys}
+  - {key: new-york-giants, school: New York, short_name: NY Giants, nickname: Giants, abbr: NYG, division: nfc-east,
+     state: NJ, city: East Rutherford, latitude: 40.814, longitude: -74.074, colors: ['#0b2265', '#a71930'],
+     stadium: MetLife Stadium, capacity: 82500, ea_id: 16, ea_label: NY Giants}
+  - {key: philadelphia-eagles, school: Philadelphia, short_name: Philadelphia, nickname: Eagles, abbr: PHI, division: nfc-east,
+     state: PA, city: Philadelphia, latitude: 39.901, longitude: -75.168, colors: ['#004c54', '#a5acaf'],
+     stadium: Lincoln Financial Field, capacity: 69796, ea_id: 13, ea_label: Philadelphia Eagles}
+  - {key: washington-commanders, school: Washington, short_name: Washington, nickname: Commanders, abbr: WAS, division: nfc-east,
+     state: MD, city: Landover, latitude: 38.908, longitude: -76.864, colors: ['#5a1414', '#ffb612'],
+     stadium: Northwest Stadium, capacity: 62000, ea_id: 26, ea_label: Washington Commanders}
+  - {key: chicago-bears, school: Chicago, short_name: Chicago, nickname: Bears, abbr: CHI, division: nfc-north,
+     state: IL, city: Chicago, latitude: 41.862, longitude: -87.617, colors: ['#0b162a', '#c83803'],
+     stadium: Soldier Field, capacity: 61500, ea_id: 1, ea_label: Chicago Bears}
+  - {key: detroit-lions, school: Detroit, short_name: Detroit, nickname: Lions, abbr: DET, division: nfc-north,
+     state: MI, city: Detroit, latitude: 42.34, longitude: -83.046, colors: ['#0076b6', '#b0b7bc'],
+     stadium: Ford Field, capacity: 65000, ea_id: 19, ea_label: Detroit Lions}
+  - {key: green-bay-packers, school: Green Bay, short_name: Green Bay, nickname: Packers, abbr: GB, division: nfc-north,
+     state: WI, city: Green Bay, latitude: 44.501, longitude: -88.062, colors: ['#203731', '#ffb612'],
+     stadium: Lambeau Field, capacity: 81441, ea_id: 20, ea_label: Green Bay Packers}
+  - {key: minnesota-vikings, school: Minnesota, short_name: Minnesota, nickname: Vikings, abbr: MIN, division: nfc-north,
+     state: MN, city: Minneapolis, latitude: 44.974, longitude: -93.258, colors: ['#4f2683', '#ffc62f'],
+     stadium: U.S. Bank Stadium, capacity: 66860, ea_id: 31, ea_label: Minnesota Vikings}
+  - {key: atlanta-falcons, school: Atlanta, short_name: Atlanta, nickname: Falcons, abbr: ATL, division: nfc-south,
+     state: GA, city: Atlanta, latitude: 33.755, longitude: -84.401, colors: ['#a71930', '#000000'],
+     stadium: Mercedes-Benz Stadium, capacity: 71000, ea_id: 14, ea_label: Atlanta Falcons}
+  - {key: carolina-panthers, school: Carolina, short_name: Carolina, nickname: Panthers, abbr: CAR, division: nfc-south,
+     state: NC, city: Charlotte, latitude: 35.226, longitude: -80.853, colors: ['#0085ca', '#101820'],
+     stadium: Bank of America Stadium, capacity: 74867, ea_id: 21, ea_label: Carolina Panthers}
+  - {key: new-orleans-saints, school: New Orleans, short_name: New Orleans, nickname: Saints, abbr: "NO", division: nfc-south,
+     state: LA, city: New Orleans, latitude: 29.951, longitude: -90.081, colors: ['#d3bc8d', '#101820'],
+     stadium: Caesars Superdome, capacity: 73208, ea_id: 27, ea_label: New Orleans Saints}
+  - {key: tampa-bay-buccaneers, school: Tampa Bay, short_name: Tampa Bay, nickname: Buccaneers, abbr: TB, division: nfc-south,
+     state: FL, city: Tampa, latitude: 27.976, longitude: -82.503, colors: ['#d50a0a', '#34302b'],
+     stadium: Raymond James Stadium, capacity: 69218, ea_id: 6, ea_label: Tampa Bay Buccaneers}
+  - {key: arizona-cardinals, school: Arizona, short_name: Arizona, nickname: Cardinals, abbr: ARI, division: nfc-west,
+     state: AZ, city: Glendale, latitude: 33.528, longitude: -112.263, colors: ['#97233f', '#000000'],
+     stadium: State Farm Stadium, capacity: 63400, ea_id: 7, ea_label: Arizona Cardinals}
+  - {key: los-angeles-rams, school: Los Angeles, short_name: LA Rams, nickname: Rams, abbr: LAR, division: nfc-west,
+     state: CA, city: Inglewood, latitude: 33.953, longitude: -118.339, colors: ['#003594', '#ffa300'],
+     stadium: SoFi Stadium, capacity: 70240, ea_id: 24, ea_label: Los Angeles Rams}
+  - {key: san-francisco-49ers, school: San Francisco, short_name: San Francisco, nickname: 49ers, abbr: SF, division: nfc-west,
+     state: CA, city: Santa Clara, latitude: 37.403, longitude: -121.97, colors: ['#aa0000', '#b3995d'],
+     stadium: "Levi's Stadium", capacity: 68500, ea_id: 15, ea_label: San Francisco 49ers}
+  - {key: seattle-seahawks, school: Seattle, short_name: Seattle, nickname: Seahawks, abbr: SEA, division: nfc-west,
+     state: WA, city: Seattle, latitude: 47.595, longitude: -122.332, colors: ['#002244', '#69be28'],
+     stadium: Lumen Field, capacity: 68740, ea_id: 28, ea_label: Seattle Seahawks}

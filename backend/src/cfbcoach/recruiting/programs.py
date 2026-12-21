@@ -30,6 +30,7 @@ from cfbcoach.persistence.schema import (
     team_season,
 )
 from cfbcoach.world.generate import load_generation
+from cfbcoach.world.leagues import college_player
 
 
 @dataclass
@@ -298,6 +299,6 @@ def roster_counts(conn: Connection) -> dict[int, int]:
     """Active players on each team now."""
     return {int(t): int(n) for t, n in conn.execute(
         select(player.c.team_id, func.count()).where(
-            player.c.status == "active", player.c.team_id.is_not(None))
+            player.c.status == "active", player.c.team_id.is_not(None), college_player())
         .group_by(player.c.team_id))}
 

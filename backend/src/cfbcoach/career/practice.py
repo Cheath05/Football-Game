@@ -34,6 +34,7 @@ from cfbcoach.defs.management import FocusDef, load_management
 from cfbcoach.domain.attributes import ATTRIBUTE_KEYS
 from cfbcoach.persistence.schema import player, player_attr, player_state, staff, team_state
 from cfbcoach.world.generate import shift_to
+from cfbcoach.world.leagues import college_player
 
 PRACTICE_INJURY = "practice injury"
 
@@ -236,7 +237,7 @@ def starters(conn: Connection) -> dict[int, set[int]]:
     by_spot: dict[tuple[int, str], list[tuple[int, int]]] = defaultdict(list)
     for pid, tid, position, overall in conn.execute(
             select(player.c.id, player.c.team_id, player.c.position, player.c.overall)
-            .where(player.c.status == "active", player.c.team_id.is_not(None))):
+            .where(player.c.status == "active", player.c.team_id.is_not(None), college_player())):
         by_spot[(int(tid), position)].append((-int(overall), int(pid)))
     out: dict[int, set[int]] = defaultdict(set)
     for (tid, position), group in by_spot.items():
@@ -248,7 +249,8 @@ def set_chemistry(conn: Connection, before: Mapping[int, set[int]]) -> None:
     """Each staffed team's chemistry: the share of ``before``'s starters still on it."""
     still: dict[int, int] = {int(r.id): int(r.team_id) for r in conn.execute(
         select(player.c.id, player.c.team_id).where(player.c.status == "active",
-                                                    player.c.team_id.is_not(None)))}
+                                                    player.c.team_id.is_not(None),
+                                                    college_player()))}
     rows = []
     for tid, ids in sorted(before.items()):
         if ids:

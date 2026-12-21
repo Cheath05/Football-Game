@@ -61,7 +61,8 @@ def season(generated_world: Path, tmp_path_factory: pytest.TempPathFactory
             select(player_season_start).where(player_season_start.c.season == 2026))}
         out["active"] = {int(r.id): int(r.overall) for r in conn.execute(
             select(player.c.id, player.c.overall).where(player.c.status == "active",
-                                                        player.c.team_id.is_not(None)))}
+                                                        player.c.team_id.is_not(None),
+                                                        player.c.years_pro.is_(None)))}
         out["watch"] = draft_watch(conn, meta, uid)
         out["board"] = [(int(r.id), int(r.team_id), int(r.enrolled_season), int(r.last_season))
                         for _, r in board(conn, load_teams_info(conn, 2026), 2026)]
@@ -88,11 +89,13 @@ def season(generated_world: Path, tmp_path_factory: pytest.TempPathFactory
             select(draft_entry).where(draft_entry.c.season == 2026))}
         out["before_rollover"] = {int(r.id): int(r.overall) for r in conn.execute(
             select(player.c.id, player.c.overall).where(player.c.status == "active",
-                                                        player.c.team_id.is_not(None)))}
+                                                        player.c.team_id.is_not(None),
+                                                        player.c.years_pro.is_(None)))}
         advance(conn, "next_season", sim=FakeSim())
         out["after"] = {int(r.id): int(r.overall) for r in conn.execute(
             select(player.c.id, player.c.overall).where(player.c.status == "active",
-                                                        player.c.team_id.is_not(None)))}
+                                                        player.c.team_id.is_not(None),
+                                                        player.c.years_pro.is_(None)))}
         out["start_2027"] = start_overalls(conn, 2027, list(out["after"]))
         out["seasons_after"] = {pid: player_seasons(conn, pid, 2027)
                                 for pid in out["seasons_mid"]}

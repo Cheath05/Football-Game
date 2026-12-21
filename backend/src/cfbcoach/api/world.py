@@ -2,13 +2,17 @@
 team with its roster, and a player with his ratings.
 
 Reads the loaded career's database, or with none loaded the base world (read only), so the world
-can be browsed before a career starts. A player's potential and development trait stay hidden;
-in a career the pages get the staff's view of them (career/potential.py).
+can be browsed before a career starts. Both leagues are here (docs/NFL.md): /api/conferences lists
+college football's by default and the NFL's with ``?league=nfl``; a team or player page answers
+for either, with a pro's age, years in the league and college instead of a class. A player's
+potential and development trait stay hidden; in a career the pages get the staff's view of them
+(career/potential.py).
 """
 
 import json
 from collections import defaultdict
-from typing import Any
+from datetime import date
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -45,13 +49,15 @@ from cfbcoach.persistence.schema import (
     team_scheme,
 )
 from cfbcoach.world.eligibility import class_year
+from cfbcoach.world.leagues import NCAA, NFL, League, college_player, pro_player
+from cfbcoach.world.nfl import age_on, season_day
 from cfbcoach.world.team_ratings import TeamRatings, team_ratings
 
 router = APIRouter(prefix="/api")
 
 # Conferences in the order the pages list them: the Power Four, the Group of Six, the FBS
 # independents, then FCS.
-TIER_ORDER = {"P4": 0, "G6": 1, "IND": 2, "FCS": 3}
+TIER_ORDER = {"P4": 0, "G6": 1, "IND": 2, "FCS": 3, "NFL": 4}
 # A player's class by his year in the program (5-in-5: five seasons in five years).
 CLASS_LABELS = ("Fr", "So", "Jr", "Sr", "5th")
 _POSITION_ORDER = {key: i for i, key in enumerate(POSITION_KEYS)}
@@ -69,8 +75,10 @@ class WorldOut(BaseModel):
     iteration: str | None  # which of the source's rosters ("1-base": EA's launch ratings)
     teams_fbs: int | None
     teams_fcs: int | None
-    players: int | None  # on the teams' rosters
+    players: int | None  # on the college teams' rosters
     built_at: str | None  # an instant
+    teams_nfl: int | None = None
+    players_nfl: int | None = None  # on the NFL's rosters (free agents not counted)
 
 
 class RatingOut(BaseModel):
@@ -92,14 +100,15 @@ class TeamSummaryOut(BaseModel):
     prestige: int  # 1-100: the program's standing
     players: int
     aliases: list[str] = []  # what fans call it ("osu", "bama"): data/config/world/aliases.yaml
+    division: str | None = None  # an NFL team's ("AFC East")
 
 
 class ConferenceOut(BaseModel):
     key: str
     name: str
     short_name: str
-    level: str  # FBS or FCS
-    tier: str  # P4, G6, IND or FCS
+    level: str  # FBS, FCS or NFL
+    tier: str  # P4, G6, IND, FCS or NFL
     teams: list[TeamSummaryOut]  # strongest first
     aliases: list[str] = []  # "b1g", "mwc"
 
@@ -153,6 +162,10 @@ class RosterPlayerOut(BaseModel):
     potential: PotentialOut | None = None
     overall_start: int | None = None  # his overall as the season began (career/season_start.py)
     draft_watch: str | None = None  # the user's players: likely, watch, staying or declared
+    # A pro's (null for college players):
+    age: int | None = None  # on July 1 of the season
+    years_pro: int | None = None  # NFL seasons before this one (0: a rookie)
+    college: str | None = None  # where he played in college
 
 
 class SchemeFitOut(BaseModel):
@@ -168,8 +181,10 @@ class TeamOut(BaseModel):
     short_name: str
     nickname: str
     abbr: str
-    level: str
+    level: str  # FBS, FCS or NFL
     conference: ConferenceRef | None
+    league: str = NCAA  # ncaa or nfl
+    division: str | None = None  # an NFL team's ("AFC East")
     city: str
     state: str
     stadium: str | None
@@ -266,6 +281,14 @@ class PlayerOut(BaseModel):
     career_stats: PlayerCareerOut | None = None  # every season's totals (null: no stats yet)
     draft_watch: DraftWatchOut | None = None  # the user's own players who may leave early
     stay: StayPitchOut | None = None  # asking him to stay: the user's likely leavers
+    # A pro's (null for college players):
+    league: str = NCAA  # ncaa, or nfl for a pro
+    free_agent: bool = False  # an NFL free agent (no team)
+    birth_date: str | None = None
+    age: int | None = None  # on July 1 of the season
+    years_pro: int | None = None
+    college: str | None = None  # where he played, as EA names it
+    college_team: TeamRef | None = None  # that school, when it is one of the world's teams
 
 
 # --- Endpoints ------------------------------------------------------------------------------
@@ -288,17 +311,18 @@ def world(session: Session) -> WorldOut:
 
 
 @router.get("/conferences")
-def conferences(session: Session) -> ConferencesOut:
-    """This season's conferences, each with its teams and their ratings."""
+def conferences(session: Session, league: Literal["ncaa", "nfl"] = NCAA) -> ConferencesOut:
+    """This season's conferences of a league (college football's by default; ``league=nfl``:
+    the AFC and NFC, their teams by division), each with its teams and their ratings."""
     with session.read_world() as conn:
         year = _season(conn)
-        ratings = team_ratings(conn, load_world().roster)
-        counts = _player_counts(conn)
+        ratings = _league_ratings(conn, league)
+        counts = _player_counts(conn, pros=league == NFL)
         aliases = load_aliases()
         members: dict[int, list[TeamSummaryOut]] = defaultdict(list)
-        query = (select(membership.c.conference_id, *_team_columns())
+        query = (select(membership.c.conference_id, membership.c.division, *_team_columns())
                  .join(team, team.c.id == membership.c.team_id)
-                 .where(membership.c.season == year))
+                 .where(membership.c.season == year, team.c.league == league))
         for row in conn.execute(query):
             members[row.conference_id].append(TeamSummaryOut(
                 key=row.key, school=row.school, short_name=row.short_name,
@@ -306,11 +330,12 @@ def conferences(session: Session) -> ConferencesOut:
                 colors=(row.color_primary, row.color_secondary),
                 rating=_rating(ratings.get(row.id)),
                 fcs_rating=row.fcs_rating, prestige=row.prestige,
-                players=counts.get(row.id, 0), aliases=aliases.team(row.key)))
-        confs = conn.execute(select(conference)).all()
+                players=counts.get(row.id, 0), aliases=aliases.team(row.key),
+                division=row.division if league == NFL else None))
+        confs = conn.execute(select(conference).where(conference.c.league == league)).all()
     listed = [
         ConferenceOut(key=c.key, name=c.name, short_name=c.short_name, level=c.level,
-                      tier=c.tier, teams=sorted(members[c.id], key=_strongest_first),
+                      tier=c.tier, teams=sorted(members[c.id], key=_division_then_strongest),
                       aliases=aliases.conference(c.key))
         for c in confs if members[c.id]
     ]
@@ -331,9 +356,13 @@ def team_detail(key: str, session: Session) -> TeamOut:
             select(conference.c.key, conference.c.short_name, conference.c.name)
             .join(membership, membership.c.conference_id == conference.c.id)
             .where(membership.c.team_id == row.id, membership.c.season == year)).first()
-        ratings = team_ratings(conn, load_world().roster, [row.id])
+        league: League = NFL if row.league == NFL else NCAA
+        division = conn.execute(select(membership.c.division).where(
+            membership.c.team_id == row.id, membership.c.season == year)).scalar()
+        ratings = team_ratings(conn, _rules(league), [row.id], league=league)
         players = conn.execute(
             select(player).where(player.c.team_id == row.id, player.c.status == "active")).all()
+        today = _today(conn, year)
         states = _states(conn, [p.id for p in players])
         schemes = _schemes(conn, row.id)
         attrs = _attributes(conn, [p.id for p in players]) if schemes else {}
@@ -347,7 +376,8 @@ def team_detail(key: str, session: Session) -> TeamOut:
         counts[p.position] = counts.get(p.position, 0) + 1
     return TeamOut(
         key=row.key, school=row.school, short_name=row.short_name, nickname=row.nickname,
-        abbr=row.abbr, level=row.level,
+        abbr=row.abbr, level=row.level, league=league,
+        division=division if league == NFL else None,
         conference=None if conf is None else ConferenceRef(
             key=conf.key, short_name=conf.short_name, name=conf.name),
         city=row.city, state=row.state, stadium=row.stadium, capacity=row.capacity,
@@ -359,10 +389,12 @@ def team_detail(key: str, session: Session) -> TeamOut:
             overall=p.overall, height_in=p.height_in, weight_lb=p.weight_lb,
             home_town=p.home_town, home_state=p.home_state, source=p.source,
             scheme_fit=_fit(p, attrs.get(p.id), schemes, brief=True),
-            seasons_left=max(0, p.last_season - year + 1), potential=seen.get(p.id),
-            overall_start=starts.get(p.id),
+            potential=seen.get(p.id), overall_start=starts.get(p.id),
             draft_watch=None if p.id not in watch else watch[p.id].status,
-            **states.get(p.id, {}), **_class(p.enrolled_season, year)) for p in roster],
+            **states.get(p.id, {}),
+            **{"seasons_left": max(0, p.last_season - year + 1),
+               **_class(p.enrolled_season, year), **_pro(p, today, brief=True)})
+            for p in roster],
         position_counts=counts,
     )
 
@@ -385,6 +417,15 @@ def player_detail(player_id: int, session: Session) -> PlayerOut:
         schemes = None if p.team_id is None else _schemes(conn, p.team_id)
         seen = _potentials(conn, [player_id]).get(player_id)
         extra = _player_career(conn, p, year)
+        pro = _pro(p, _today(conn, year), brief=False)
+        if p.college_key is not None:
+            school = conn.execute(
+                select(team.c.key, team.c.school, team.c.abbr, team.c.color_primary,
+                       team.c.color_secondary).where(team.c.key == p.college_key)).first()
+            if school is not None:
+                pro["college_team"] = TeamRef(key=school.key, school=school.school,
+                                              abbr=school.abbr, colors=(school.color_primary,
+                                                                        school.color_secondary))
     values: dict[str, Any] = {} if attrs is None else dict(attrs._mapping)
     fit = _fit(p, values, schemes, brief=False)
     groups = [
@@ -402,11 +443,13 @@ def player_detail(player_id: int, session: Session) -> PlayerOut:
             key=club.key, school=club.school, abbr=club.abbr,
             colors=(club.color_primary, club.color_secondary)),
         redshirted=bool(p.redshirted), enrolled_season=p.enrolled_season,
-        last_season=p.last_season, seasons_left=max(0, p.last_season - year + 1),
+        last_season=p.last_season,
         height_in=p.height_in, weight_lb=p.weight_lb, home_town=p.home_town,
         home_state=p.home_state, overall=p.overall, source=p.source, attributes=groups,
         scheme_fit=None if fit is None else SchemeFitOut.model_validate(fit),
-        potential=seen, **state, **extra, **_class(p.enrolled_season, year),
+        potential=seen, **state, **extra,
+        **{"seasons_left": max(0, p.last_season - year + 1), **_class(p.enrolled_season, year),
+           **pro},
     )
 
 
@@ -533,6 +576,42 @@ def _fit(p: Any, ratings: dict[str, Any] | None, schemes: tuple[str, str] | None
     return fit
 
 
+def _rules(league: League) -> Any:
+    """A league's roster rules (its team rating's lineup)."""
+    return load_world(NFL).roster if league == NFL else load_world().roster
+
+
+def _league_ratings(conn: Connection, league: League) -> dict[int, TeamRatings]:
+    return team_ratings(conn, _rules(league), league=league)
+
+
+def _today(conn: Connection, year: int) -> date:
+    """The day ages are counted on: the career's date, else the season's July 1."""
+    try:
+        if _in_career(conn):
+            return date.fromisoformat(read_career(conn).game_date)
+    except DBAPIError:
+        pass
+    return season_day(year)
+
+
+def _pro(p: Any, today: date, *, brief: bool) -> dict[str, Any]:
+    """A pro's age, years in the league and college; for the roster (``brief``) also no class
+    (a pro has none: "Pro")."""
+    if p.years_pro is None:
+        return {}
+    born = date.fromisoformat(p.birth_date) if p.birth_date else None
+    out: dict[str, Any] = {"age": None if born is None else age_on(born, today),
+                           "years_pro": int(p.years_pro), "college": p.college,
+                           "class_year": 0, "class_label": "Pro"}
+    if brief:
+        out["seasons_left"] = 0
+    else:
+        out |= {"league": NFL, "birth_date": p.birth_date, "free_agent": p.team_id is None,
+                "seasons_left": 0}
+    return out
+
+
 def _summary(conn: Connection) -> dict[str, Any]:
     """The built world's facts for /api/world: its build record and what it holds."""
     meta = conn.execute(select(game_meta.c.value).where(game_meta.c.key == "world")).scalar()
@@ -542,13 +621,15 @@ def _summary(conn: Connection) -> dict[str, Any]:
         str(level): int(count)
         for level, count in conn.execute(select(team.c.level, func.count()).group_by(team.c.level))}
     players = sum(_player_counts(conn).values())
+    pros = sum(_player_counts(conn, pros=True).values())
 
     def text(value: object) -> str | None:
         return None if value is None else str(value)
 
     return {"source": text(record.get("source")), "iteration": text(record.get("iteration")),
             "built_at": text(record.get("built_at")), "teams_fbs": levels.get("FBS", 0),
-            "teams_fcs": levels.get("FCS", 0), "players": players}
+            "teams_fcs": levels.get("FCS", 0), "players": players,
+            "teams_nfl": levels.get("NFL", 0), "players_nfl": pros}
 
 
 def _season(conn: Connection) -> int:
@@ -563,9 +644,11 @@ def _team_columns() -> tuple[Any, ...]:
             team.c.prestige)
 
 
-def _player_counts(conn: Connection) -> dict[int, int]:
+def _player_counts(conn: Connection, pros: bool = False) -> dict[int, int]:
+    """Rostered players by team: college football's (or the NFL's, ``pros``)."""
     query = (select(player.c.team_id, func.count())
-             .where(player.c.team_id.is_not(None), player.c.status == "active")
+             .where(player.c.team_id.is_not(None), player.c.status == "active",
+                    pro_player() if pros else college_player())
              .group_by(player.c.team_id))
     return {int(team_id): int(count) for team_id, count in conn.execute(query)}
 
@@ -580,6 +663,13 @@ def _rating(ratings: TeamRatings | None) -> RatingOut | None:
 def _strongest_first(t: TeamSummaryOut) -> tuple[int, str]:
     strength = t.rating.overall if t.rating is not None else t.fcs_rating
     return (-(strength if strength is not None else -1), t.school)
+
+
+def _division_then_strongest(t: TeamSummaryOut) -> tuple[str, int, str]:
+    """NFL teams by division (East, North, South, West), then strongest first; college teams
+    (no division) strongest first."""
+    strength, school = _strongest_first(t)
+    return (t.division or "", strength, school)
 
 
 def _class(enrolled_season: int, year: int) -> dict[str, Any]:

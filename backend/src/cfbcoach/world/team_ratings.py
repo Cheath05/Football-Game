@@ -13,6 +13,7 @@ from sqlalchemy import Connection, select
 
 from cfbcoach.defs.world import RosterRules, Unit
 from cfbcoach.persistence.schema import player
+from cfbcoach.world.leagues import NCAA, League, college_player, pro_player
 
 EMPTY_SLOT = 30
 
@@ -40,11 +41,14 @@ def rate_lineup(by_position: dict[str, list[int]], rules: RosterRules) -> TeamRa
 
 
 def team_ratings(conn: Connection, rules: RosterRules,
-                 team_ids: Iterable[int] | None = None) -> dict[int, TeamRatings]:
-    """Ratings for every team with players on its roster (or just ``team_ids``). FCS teams have
-    no stored roster, so they aren't here: their rating is ``team.fcs_rating``."""
+                 team_ids: Iterable[int] | None = None,
+                 league: League = NCAA) -> dict[int, TeamRatings]:
+    """Ratings for every ``league`` team with players on its roster (or just ``team_ids``), by
+    that league's ``rules``. FCS teams have no stored roster, so they aren't here: their rating
+    is ``team.fcs_rating``."""
     query = select(player.c.team_id, player.c.position, player.c.overall).where(
-        player.c.team_id.is_not(None), player.c.status == "active")
+        player.c.team_id.is_not(None), player.c.status == "active",
+        college_player() if league == NCAA else pro_player())
     if team_ids is not None:
         query = query.where(player.c.team_id.in_(list(team_ids)))
     rosters: dict[int, dict[str, list[int]]] = defaultdict(lambda: defaultdict(list))

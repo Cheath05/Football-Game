@@ -13,6 +13,11 @@ the FCS teams (a strength rating, no roster); who plays where this season; and e
   spread over class years (``world/generate.py``, ``world/generation.yaml``).
 Every player gets a hidden potential and a development trait.
 
+Then the NFL (world/nfl.py, docs/NFL.md): 32 clubs in 8 divisions with Madden NFL 27's rosters
+(``fetch-ratings --game madden``) and the launch file's free agents, or, with ``--generated`` or
+no Madden data cached, a generated league. Its rows come after college football's, so every
+college id is the same with or without it (``nfl=False`` leaves it out).
+
 Everything random comes from ``core.rng`` streams keyed by content (team and player keys) under
 the build's seed, and rows are written in a fixed order, so the same inputs and seed give the
 same database (only ``game_meta``'s build time differs). The build checks itself against M1's
@@ -41,6 +46,7 @@ from cfbcoach.domain.attributes import ATTRIBUTE_KEYS
 from cfbcoach.domain.positions import POSITION_KEYS
 from cfbcoach.importers.ea_cfb import EaImport, EaPlayer, TeamMatch, load_ea, match_teams
 from cfbcoach.importers.ea_fetch import LAUNCH
+from cfbcoach.importers.madden_fetch import LATEST as MADDEN_LATEST
 from cfbcoach.persistence.database import create_database, write_meta
 from cfbcoach.persistence.schema import (
     conference,
@@ -53,6 +59,7 @@ from cfbcoach.persistence.schema import (
 from cfbcoach.ratings.fit import ACCEPT_SHARE, ACCEPT_WITHIN, Agreement, agreement
 from cfbcoach.ratings.overall import OverallModel, load_overall
 from cfbcoach.ratings.profiles import load_profiles
+from cfbcoach.world.checks import Check
 from cfbcoach.world.eligibility import Eligibility, eligibility
 from cfbcoach.world.generate import (
     DEV_TRAITS,
@@ -67,6 +74,9 @@ from cfbcoach.world.generate import (
     load_places,
     potential_and_trait,
 )
+from cfbcoach.world.leagues import NFL_PLAYER_BASE
+from cfbcoach.world.nfl import NflBuild, StartIds, build_nfl, madden_cached, nfl_configured
+from cfbcoach.world.nfl_checks import nfl_checks, nfl_report, nfl_summary
 from cfbcoach.world.team_ratings import TeamRatings, team_ratings
 
 DEFAULT_SEED = 2026
@@ -108,17 +118,6 @@ class _Player:
     ea_id: int | None = None
     potential: int = 0
     dev_trait: str = "normal"
-
-
-@dataclass(frozen=True)
-class Check:
-    name: str
-    passed: bool | None  # None: doesn't apply to this world
-    detail: str
-
-    @property
-    def verdict(self) -> str:
-        return {True: "PASS", False: "FAIL", None: "n/a "}[self.passed]
 
 
 @dataclass
@@ -272,7 +271,7 @@ def _rows(world: WorldDefs, rosters: Sequence[_Roster], gen: GenerationDef
             "state": t.state, "city": t.city, "latitude": t.latitude, "longitude": t.longitude,
             "color_primary": t.colors[0], "color_secondary": t.colors[1], "stadium": t.stadium,
             "capacity": t.capacity, "prestige": prestige, "fcs_rating": rating,
-            "ea_team_id": ea_id, "ea_label": ea_label})
+            "ea_team_id": ea_id, "ea_label": ea_label, "league": "ncaa"})
         members.append({"season": world.season, "team_id": team_ids[t.key],
                         "conference_id": conference_ids[t.conference], "division": None})
     everyone = sorted((p for r in rosters for p in r.players),
@@ -288,13 +287,14 @@ def _rows(world: WorldDefs, rosters: Sequence[_Roster], gen: GenerationDef
             "enrolled_season": e.enrolled_season, "last_season": e.last_season,
             "redshirted": e.redshirted, "overall": p.overall, "ea_overall": p.ea_overall,
             "potential": p.potential, "dev_trait": p.dev_trait, "source": p.source,
-            "ea_id": p.ea_id, "status": "active"})
+            "ea_id": p.ea_id, "status": "active", "birth_date": None, "years_pro": None,
+            "college": None, "college_key": None})
         attrs.append({"player_id": pid, **dict(zip(ATTRIBUTE_KEYS, p.ratings, strict=True))})
     return {
         "season": [{"year": world.season, "label": str(world.season)}],
         "conference": [{"id": conference_ids[c.key], "key": c.key, "name": c.name,
-                        "short_name": c.short_name, "level": c.level, "tier": c.tier}
-                       for c in world.conferences],
+                        "short_name": c.short_name, "level": c.level, "tier": c.tier,
+                        "league": "ncaa"} for c in world.conferences],
         "team": teams, "membership": members, "player": players, "player_attr": attrs,
     }, team_ids
 
@@ -501,9 +501,11 @@ def _report(world: WorldDefs, rosters: Sequence[_Roster], lines: Sequence[str],
 
 def build_world(*, iteration: str = LAUNCH, generated: bool = False, seed: int = DEFAULT_SEED,
                 force: bool = False, path: Path | None = None,
-                log: Callable[[str], None] = print) -> BuildResult:
+                log: Callable[[str], None] = print, nfl: bool = True,
+                nfl_iteration: str = MADDEN_LATEST) -> BuildResult:
     """Build the base world (see the module's docstring). Refuses to replace an existing world
-    unless ``force``."""
+    unless ``force``. ``nfl``: add the NFL (from Madden's ``nfl_iteration`` when it is cached
+    and the world isn't ``generated``, else a generated NFL)."""
     world = load_world()
     path = path or world_path(world.season)
     if path.exists() and not force:
@@ -546,15 +548,40 @@ def build_world(*, iteration: str = LAUNCH, generated: bool = False, seed: int =
     ordered = [rosters[t.key] for t in world.fbs]
     rows, team_ids = _rows(world, ordered, gen)
     ea_players = [p for r in ordered for p in r.players if p.ea_overall is not None]
+    college_players = len(rows["player"])
+    pro_league: NflBuild | None = None
+    if nfl and not nfl_configured():
+        log("no NFL in this config (data/config/leagues/nfl/teams.yaml): college football only")
+    elif nfl:
+        madden = not generated and madden_cached(nfl_iteration)
+        if not generated and not madden:
+            log(f"no Madden ratings cached ({nfl_iteration}): the NFL is generated (run "
+                "`cfbcoach fetch-ratings --game madden` for the real rosters)")
+        strongest = [(t.school, t.key) for t in sorted(world.fbs,
+                                                       key=lambda t: (-t.prestige, t.key))]
+        pro_league = build_nfl(world.season, StartIds(conference=len(rows["conference"]) + 1,
+                                                  team=len(rows["team"]) + 1,
+                                                  player=NFL_PLAYER_BASE + 1),
+                           seed=seed, generated=not madden, iteration=nfl_iteration,
+                           strongest=strongest, log=log)
+        for name, extra in pro_league.rows.items():
+            rows[name] = [*rows[name], *extra]
     meta: dict[str, Any] = {
         "source": "generated" if generated else "ea",
         "iteration": None if generated else iteration,
-        "season": world.season, "seed": seed, "players": len(rows["player"]),
+        "season": world.season, "seed": seed, "players": college_players,
         "teams": len(rows["team"]), "fbs_teams": len(world.fbs), "fcs_teams": len(world.fcs),
-        "ea_players": len(ea_players), "generated_players": len(rows["player"]) - len(ea_players),
+        "ea_players": len(ea_players), "generated_players": college_players - len(ea_players),
         "overall_model": model.definition.iteration,
         "built_at": datetime.now(UTC).isoformat(timespec="seconds"),
     }
+    if pro_league is not None:
+        meta["nfl"] = {
+            "source": pro_league.source, "iteration": pro_league.iteration,
+            "launch": pro_league.launch,
+            "teams": len(pro_league.clubs), "players": len(pro_league.rows["player"]),
+            "free_agents": len(pro_league.free_agents),
+            "overall_model": pro_league.model.definition.iteration}
     path.parent.mkdir(parents=True, exist_ok=True)
     _write(path, rows, meta)
 
@@ -570,6 +597,8 @@ def build_world(*, iteration: str = LAUNCH, generated: bool = False, seed: int =
         engine.dispose()
     if len(stored) != len(rows["player"]):
         raise BuildError(f"{len(stored)} players stored, {len(rows['player'])} built")
+    if pro_league is not None and set(by_id) & set(pro_league.team_ids.values()):
+        raise BuildError("college team ratings counted NFL players")
 
     fit = agreement([p.overall for p in ea_players], [p.ea_overall or 0 for p in ea_players]) \
         if ea_players else None
@@ -579,10 +608,15 @@ def build_world(*, iteration: str = LAUNCH, generated: bool = False, seed: int =
     megabytes = path.stat().st_size / 1_000_000
     checks = [*_checks(world, ordered, match, fit, megabytes),
               _roster_checks(ordered, rules, world.season)]
+    if pro_league is not None:
+        checks += nfl_checks(pro_league, {t.key for t in [*world.fbs, *world.fcs]})
     lines = _summary(world, ordered, checks, ratings, meta)
+    if pro_league is not None:
+        lines += nfl_summary(pro_league)
     report = report_path(meta["source"], meta["iteration"])
     report.parent.mkdir(parents=True, exist_ok=True)
-    report.write_text(_report(world, ordered, lines, data, match, by_position, ratings),
+    report.write_text(_report(world, ordered, lines, data, match, by_position, ratings)
+                      + (nfl_report(pro_league) if pro_league is not None else ""),
                       encoding="utf-8")
     lines.append(f"wrote {path} and {report}")
     return BuildResult(path=path, report=report, meta=meta, checks=checks, lines=lines,

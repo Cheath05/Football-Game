@@ -51,7 +51,8 @@ def test_the_schedule_is_stored(career: Engine) -> None:
 def test_every_team_gets_playbooks_and_the_preseason_polls(career: Engine) -> None:
     with career.connect() as conn:
         schemes = conn.execute(select(func.count()).select_from(team_scheme)).scalar()
-        teams = conn.execute(select(func.count()).select_from(team)).scalar()
+        teams = conn.execute(select(func.count()).select_from(team)
+                             .where(team.c.league == "ncaa")).scalar()  # not the NFL's
         rows = conn.execute(select(poll)).all()
         stories = conn.execute(select(news.c.kind, news.c.headline)).all()
     assert schemes == teams == 266

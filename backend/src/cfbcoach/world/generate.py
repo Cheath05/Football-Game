@@ -35,8 +35,8 @@ from cfbcoach.defs.common import DefModel, Label, Unit
 from cfbcoach.defs.loader import load_yaml
 from cfbcoach.defs.world import StateCode
 from cfbcoach.domain.positions import POSITION_KEYS
-from cfbcoach.importers.ea_cfb import STATE_CODES, EaPlayer
-from cfbcoach.ratings.overall import OverallModel
+from cfbcoach.importers.ea_cfb import STATE_CODES
+from cfbcoach.ratings.overall import OverallModel, Rated
 from cfbcoach.ratings.profiles import PositionProfile, ProfilesDef
 
 DevTrait = Literal["normal", "impact", "star", "elite"]
@@ -314,9 +314,10 @@ class _Template:
 
 
 class Templates:
-    """EA's players by position, to copy ratings from (an EA world's generated players)."""
+    """EA's players by position, to copy ratings from (an EA world's generated players; the
+    NFL's from Madden's)."""
 
-    def __init__(self, players: Sequence[EaPlayer], model: OverallModel,
+    def __init__(self, players: Sequence[Rated], model: OverallModel,
                  settings: GenerationDef) -> None:
         self.settings = settings
         self._by_position: dict[str, list[_Template]] = {}
@@ -341,6 +342,10 @@ class Templates:
         jitter = self.settings.physique_noise
         return Shape(ratings, _half_up(t.height_in + normal(rng, 0.0, jitter.height)),
                      _half_up(t.weight_lb + normal(rng, 0.0, jitter.weight)))
+
+    def positions(self) -> set[str]:
+        """The positions it has players to copy from."""
+        return set(self._by_position)
 
     def overall_point(self, position: str, point: str) -> float:
         values = self._spread[position]

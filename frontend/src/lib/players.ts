@@ -57,7 +57,7 @@ export function ratingsSource(world: Pick<WorldInfo, 'source' | 'iteration'>): s
   return [from, which].filter(Boolean).join(' · ')
 }
 
-const TIERS: Record<Tier, string> = { P4: 'Power Four', G6: 'Group of Six', IND: 'FBS independents', FCS: 'FCS' }
+const TIERS: Record<Tier, string> = { P4: 'Power Four', G6: 'Group of Six', IND: 'FBS independents', FCS: 'FCS', NFL: 'NFL' }
 
 /** A conference's tier in words: "P4" → "Power Four". */
 export function tierName(tier: string): string {

@@ -1,0 +1,49 @@
+# How the NFL's generated players are made (world/nfl.py): a --generated NFL (also the fallback when no
+# Madden data is cached), the depth players that fill Madden's rosters to the roster minimum, and every
+# pro's hidden potential and development trait. Ratings come from Madden's players (their templates, or
+# leagues/nfl/profiles.yaml without them) and names from world/names.yaml, as for college players.
+
+# A generated pro's age (weights), and his years in the league: about his age less rookie_age, give or
+# take years_pro_sd (never below 0 nor more than his age less 20). Madden 27's rosters peak at 23-27.
+ages: {21: 2, 22: 8, 23: 13, 24: 13, 25: 12, 26: 12, 27: 11, 28: 8, 29: 7, 30: 5, 31: 4, 32: 3, 33: 1.5,
+       34: 0.8, 35: 0.5, 36: 0.3}
+rookie_age: 23
+years_pro_sd: 0.8
+colleges: 80          # a generated pro played at one of the strongest this many FBS programs (by prestige)
+
+# Potential: a pro's overall plus room to grow, mostly for the young (the mean room by age; none after
+# the last age listed), give or take room_sd.
+potential:
+  room_by_age: {21: 9, 22: 8, 23: 6.5, 24: 5, 25: 3.5, 26: 2.5, 27: 1.5, 28: 0.5}
+  room_sd: 2.5
+
+# Development traits across all pros, tilted towards the rarer ones by a player's standing: his room to
+# grow and (overall_weight of it) how good he already is. Shares hold across all pros.
+dev_traits:
+  shares: {normal: 0.66, impact: 0.23, star: 0.09, elite: 0.02}
+  tilt: {normal: -0.5, impact: 0.2, star: 0.8, elite: 1.4}
+  overall_weight: 0.6
+
+# A --generated NFL: each club's players by position before the depth fill (a 53-man roster's shape plus
+# a few), a club's level about the league's (sd), a player's about his club's at his position, and
+# overall points by age (rookies are rawer, veterans past their peak).
+generated:
+  roster_shape: {QB: 3, RB: 4, FB: 1, WR: 7, TE: 4, OT: 6, OG: 6, C: 3, EDGE: 7, DT: 6, LB: 7, CB: 7, S: 5,
+                 K: 1, P: 1, LS: 1}
+  team_sd: 2.5
+  player_sd: 6.0
+  age_offset: {21: -6, 22: -5, 23: -3, 24: -1, 25: 0, 26: 1, 27: 1, 28: 1, 29: 0, 30: 0, 31: -1, 32: -2,
+               33: -3, 34: -4, 35: -5, 36: -6}
+  min_overall: 45
+  free_agents: 150     # the generated free-agent pool
+  free_agent_drop: 4   # free agents sit this far below a position's middle
+
+# Depth players (practice squad): from a low point of the position's overalls, a little better on a
+# stronger roster, young.
+depth:
+  base: p10
+  drop: 2
+  team_factor: 0.3
+  sd: 3.0
+  min_overall: 40
+  ages: {22: 4, 23: 4, 24: 2, 25: 1}

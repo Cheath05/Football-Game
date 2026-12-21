@@ -10,6 +10,7 @@ from cfbcoach.defs.recruiting import load_recruiting
 from cfbcoach.persistence.schema import player, team
 from cfbcoach.recruiting.queries import class_points
 from cfbcoach.recruiting.tables import ENROLLED, recruit
+from cfbcoach.world.leagues import college_player
 
 
 def recruiting_checks(conn: Connection, year: int) -> list[tuple[str, bool, str]]:
@@ -18,7 +19,8 @@ def recruiting_checks(conn: Connection, year: int) -> list[tuple[str, bool, str]
     enrolled = int(conn.execute(select(func.count()).select_from(recruit).where(
         recruit.c.class_year == year, recruit.c.status == ENROLLED)).scalar() or 0)
     walk_ons = int(conn.execute(select(func.count()).select_from(player).where(
-        player.c.enrolled_season == year, player.c.source == "generated")).scalar() or 0)
+        player.c.enrolled_season == year, player.c.source == "generated",
+        college_player())).scalar() or 0)
     prestige = {int(r.id): int(r.prestige) for r in conn.execute(
         select(team.c.id, team.c.prestige).where(team.c.level == "FBS"))}
     ratings: dict[int, list[float | None]] = {t: [] for t in prestige}
