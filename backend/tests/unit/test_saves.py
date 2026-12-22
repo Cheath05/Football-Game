@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from cfbcoach.persistence.database import open_database, read_meta, write_meta
+from cfbcoach.persistence.database import compact, open_database, read_meta, write_meta
 from cfbcoach.persistence.saves import NoSave, SaveError, SaveManager
 from cfbcoach.persistence.schema import SCHEMA_VERSION
 
@@ -125,3 +125,27 @@ def test_delete_clears_the_slot(tmp_path: Path, base_world: Path) -> None:
     saves.delete(2)  # an empty slot: nothing to do
     with pytest.raises(SaveError):
         saves.delete(4)
+
+
+def test_a_save_gives_the_free_pages_of_a_rollover_back(tmp_path: Path, base_world: Path) -> None:
+    saves = SaveManager(tmp_path / "saves")
+    working = saves.new_career(1, base_world)
+    engine = open_database(working)  # open as the game has it
+    with engine.connect() as conn:
+        conn.exec_driver_sql("CREATE TABLE lines (id INTEGER PRIMARY KEY, body TEXT)")
+        conn.exec_driver_sql("INSERT INTO lines (body) WITH RECURSIVE n(i) AS (SELECT 1 UNION "
+                             "ALL SELECT i + 1 FROM n WHERE i < 9000) "
+                             "SELECT hex(zeroblob(1500)) FROM n")
+        conn.commit()
+        saves.autosave(1)
+        full = working.stat().st_size
+        conn.exec_driver_sql("DELETE FROM lines WHERE id > 1")
+        conn.commit()
+        saves.autosave(1)
+        assert working.stat().st_size < full / 2
+        assert (working.parent / "autosave.sqlite").stat().st_size < full / 2
+        assert conn.exec_driver_sql("SELECT count(*) FROM lines").scalar() == 1
+        conn.exec_driver_sql("DELETE FROM lines")
+        conn.commit()
+    assert not compact(working)  # not worth it
+    engine.dispose()

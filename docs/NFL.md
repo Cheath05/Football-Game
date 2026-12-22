@@ -364,6 +364,10 @@ Agents do the work in parallel where the pieces don't overlap. Only one heavy jo
   loads (`nfl/upgrade.py`: conferences, teams, players and free agents, renumbered after the save's
   own rows), once; its season is scheduled if the date allows, else it starts next season and the
   scoreboard and news say so.
+  The pros are the base world's as they are: a career met in 2029 gets them at the same ages, so birth
+  dates and college years move with the career. Versions 1.37 to 1.39 left the birth dates behind;
+  `right_years` puts such a career right when it opens (once: it compares each pro with the base world's
+  by key, and never touches a rookie of the career's own).
   EA ids the save already uses are left blank on the NFL's rows: a save from before v11 still has its
   UNIQUE on the id alone, and Madden's ids overlap College Football's.
 - **The rollover:** the NFL season is always finished first; NFL rosters carry over as they are
@@ -430,6 +434,8 @@ the dead money, the room after), `office.apply(action)` does it or raises `Refus
   is from it; decline by position (running backs early, quarterbacks and kickers late); each club develops
   its players better or worse, for some years at a time; every position's starters are held at the level the
   career began with, so ratings neither inflate nor collapse. Stars' retirements are in the news.
+  Free agents nobody signs leave the game quietly, once the clubs have filled their camps on 1 July; only a
+  club's player, or a star, is listed as retired.
 - **One draft, two leagues** (`nfl/draft.py`, `history/draft.py`): the college game still decides who is
   drafted (its board's first 257); the NFL decides where and by whom: the reverse of the standings, playoff
   teams after by how far they went, traded picks, up to 32 compensatory picks, each pick by value and need,
@@ -444,7 +450,8 @@ the dead money, the room after), `office.apply(action)` does it or raises `Refus
 - **Save schema v13:** `nfl_contract`, `nfl_dead_money`, `nfl_cap`, `nfl_pick`, `nfl_transaction`,
   `nfl_slot` (practice squad and injured reserve), `nfl_season_stat`; the front office's progress in
   `game_meta` (`nfl-front`). A finished season's stats are summed and older game lines dropped, so a long
-  career's save stays small.
+  career's save stays small. SQLite keeps the deleted rows' room, so a save or autosave first compacts the
+  working database when a fifth of it is free (`persistence/database.py`'s `compact`; 0.4 s for 54 MB).
 - **API** (`nfl/front_queries.py`, `api/nfl.py`): `GET /api/nfl/teams/{key}/books`,
   `/players/{id}/contract`, `/transactions`, `/free-agents`, `/draft`, `/former`.
 - **Pages:** Moves, Free agents, Draft and Your players under NFL; the cap, contracts and picks on a club's

@@ -164,7 +164,8 @@ def _retirements(conn: Connection, meta: CareerMeta, office: FrontOffice, step: 
         office.retire(p)
         # A peak nobody stored: a man's best is about his potential now, or his honours.
         star = p.potential >= r.star or p.overall >= r.star - 3 or honoured.get(p.id, 0) > 0
-        office.log("retired", team=team, player=p.id, years=years, minor=team is None and not star)
+        if team is not None or star:  # an unsigned man nobody remembers just leaves
+            office.log("retired", team=team, player=p.id, years=years)
         if star:
             club = office.name(team) if team is not None else ""
             last = f" He played last for the {club}." if club else ""
@@ -291,13 +292,13 @@ def new_season(conn: Connection, meta: CareerMeta) -> None:
     rookies_report(conn, office, meta, USER_TEAM)
     new = {i for i, p in office.pros.items() if p.years_pro == 0}
     careers.progress(conn, office)
-    _thin_pool(office)
     market.comply(office, USER_TEAM)
     for t in market.clubs(office, USER_TEAM):
         spare = sorted(office.active(t), key=lambda p: (squads.keep_score(office, p), p.id))
         for p in spare[: max(0, len(spare) - office.defs.roster.offseason)]:
             office.detach(p)
     squads.fill(office, office.defs.roster.camp_size, USER_TEAM)
+    _thin_pool(office)  # after the camps are full: the veterans on hand get their chance
     office.meta["steps"] = []
     office.meta.pop("last_team", None)
     office.save(conn)

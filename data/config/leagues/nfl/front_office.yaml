@@ -54,7 +54,7 @@ rookies:
   guaranteed_picks: 32       # fully guaranteed to here
   udfa_years: 3
   udfa_bonus: 20000
-  option_rate: 0.55          # a first-rounder's fifth-year option: this share of the position's top share
+  option_rate: 0.42          # a first-rounder's fifth-year option: this share of the position's top share
 
 # Contracts for a league that has none (a new world, a career from before N3).
 generation:
@@ -81,7 +81,7 @@ roster:
   # In season: the healthy players a club must have at a position (else it signs one).
   thin: {QB: 2, RB: 2, FB: 0, WR: 4, TE: 2, OT: 3, OG: 3, C: 1, EDGE: 3, DT: 3, LB: 4, CB: 4, S: 3, K: 1, P: 1, LS: 1}
   ir_weeks: 4                # hurt for this many games: injured reserve
-  youth: 0.45                # a point of room to grow is worth this much of an overall point when cutting
+  youth: 0.25                # a point of room to grow is worth this much of an overall point when cutting
   help: 1_300_000            # the room a club short of players makes for each one, by restructuring
   claims: 2                  # waiver claims a club makes at the final cutdown, at most
 
@@ -94,7 +94,7 @@ careers:
   change: {21: 2.6, 22: 2.5, 23: 2.2, 24: 1.6, 25: 1.1, 26: 0.7, 27: 0.4, 28: 0.0, 29: -0.5, 30: -1.1, 31: -1.8,
            32: -2.5, 33: -3.2, 34: -3.8, 35: -4.4, 36: -5.0}
   shift: {QB: -5, RB: 2, FB: 0, WR: 0, TE: -1, OT: -2, OG: -2, C: -2, EDGE: 0, DT: -1, LB: 0, CB: 1, S: 0, K: -9, P: -9, LS: -9}
-  trait: {normal: 0.85, impact: 1.15, star: 1.4, elite: 1.7}   # scales growth, not decline
+  trait: {normal: 0.85, impact: 1.15, star: 1.6, elite: 2.1}   # scales growth, not decline
   sd: 2.0
   # Clubs develop their players better or worse, for some years at a time: a club's part in each
   # player's change (sd), and how much of it lasts from a year to the next.
@@ -103,8 +103,8 @@ careers:
   great: 88                  # players this good decline slower: this share of the usual
   great_decline: 0.5
   late_bloom: 0.35           # the chance a young player (under 28) at his potential grows past it
-  pull: [0.6, 0.06]          # growth's share: a base, more for each point his potential is above him...
-  pull_range: [0.6, 1.7]     # ...within these
+  pull: [0.5, 0.09]          # growth's share: a base, more for each point his potential is above him...
+  pull_range: [0.5, 2.2]     # ...within these
   # Every position's starters are kept at the level they had when the career met the front office.
   balance_max: 3
   retire:
@@ -137,7 +137,9 @@ rookie_scale:
   carry: 0.6
   physical: [speed, acceleration, agility, change_of_direction, strength, jumping]
   physical_carry: 0.9
-  room: {21: 7, 22: 6, 23: 4.5, 24: 3, 25: 2}   # potential over his overall, by age, on average
+  # Potential over his overall, by age, on average: the room the base world's own young pros have
+  # (generation.yaml), so the classes to come are as promising as the ones the career began with.
+  room: {21: 9, 22: 8, 23: 6.5, 24: 5, 25: 3.5}
   room_sd: 6.5
   college_room: 0.35         # ...and this much of the room his college staff saw
 

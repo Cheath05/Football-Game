@@ -334,8 +334,12 @@ def test_the_year_had_every_kind_of_move(year: dict[str, Any]) -> None:
 def test_ratings_hold_their_level(year: dict[str, Any]) -> None:
     from cfbcoach.nfl.careers import levels
 
-    now = levels(year["office"])
-    assert all(abs(now[k] - v) < 2.5 for k, v in year["levels"].items())
+    office = year["office"]
+    now = levels(office)
+    # Not fullbacks: nobody starts one, and how many clubs carry one moves the average.
+    started = {k: v for k, v in year["levels"].items() if office.defs.starters[k]}
+    assert len(started) >= 15
+    assert all(abs(now[k] - v) < 2.5 for k, v in started.items())
 
 
 def test_the_pages_answer(year: dict[str, Any]) -> None:

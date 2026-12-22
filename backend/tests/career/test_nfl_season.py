@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 from conftest import SEED, USER, FakeSim, open_copy
-from sqlalchemy import Connection, Engine, func, select, text
+from sqlalchemy import Connection, Engine, bindparam, func, select, text, update
 
 from cfbcoach.career.loop import advance
 from cfbcoach.career.meta import read_career, write_career
@@ -18,8 +18,8 @@ from cfbcoach.nfl import queries
 from cfbcoach.nfl.season import FOLLOW_KEY, ensure
 from cfbcoach.nfl.state import read_state
 from cfbcoach.nfl.tables import nfl_award, nfl_game, nfl_player_game_stat
-from cfbcoach.nfl.upgrade import add_nfl
-from cfbcoach.persistence.schema import champion, news, team
+from cfbcoach.nfl.upgrade import add_nfl, right_years, years_later
+from cfbcoach.persistence.schema import champion, news, player, team
 
 
 def _start(world: Path, folder: Path, sim: FakeSim | None = None) -> Engine:
@@ -245,5 +245,80 @@ def test_an_old_save_met_mid_season_starts_the_nfl_next_season(
         later = read_state(conn, 2027)
         assert later is not None and later.scheduled
         assert not conn.execute(select(func.count()).select_from(nfl_award)).scalar()
+    engine.dispose()
+    base.dispose()
+
+
+def test_a_birth_date_moves_whole_years_and_stays_a_date() -> None:
+    assert years_later("2000-02-29", 2) == "2002-02-28"
+    assert years_later("2000-02-29", 4) == "2004-02-29"
+    assert years_later("1999-09-25", 3) == "2002-09-25"
+    assert years_later("1999-09-25", 0) == "1999-09-25"
+    assert years_later(None, 3) is None
+
+
+def _pros(engine: Engine) -> dict[str, tuple[str, int, int]]:
+    with engine.connect() as conn:
+        return {r.key: (r.birth_date, r.enrolled_season, r.last_season) for r in conn.execute(
+            select(player.c.key, player.c.birth_date, player.c.enrolled_season,
+                   player.c.last_season).where(player.c.years_pro.is_not(None)))}
+
+
+def _in_2029(engine: Engine) -> None:
+    with engine.connect() as conn:
+        conn.execute(text("INSERT INTO season (year, label) VALUES (2029, '2029')"))
+        meta = read_career(conn)
+        write_career(conn, meta.model_copy(update={"season": 2029}))
+        conn.commit()
+
+
+def test_pros_met_in_a_later_season_are_as_old_as_they_are_in_the_base_world(
+        generated_world: Path, college_world: Path, tmp_path: Path) -> None:
+    engine = _start(college_world, tmp_path / "old")
+    base = open_copy(generated_world, tmp_path / "base")
+    _in_2029(engine)
+    with base.connect() as conn:
+        conn.execute(update(player).where(player.c.key == min(_pros(base))).values(
+            birth_date="2000-02-29"))
+        conn.commit()
+    assert add_nfl(engine, base)
+    right = {k: (years_later(b, 3), e + 3, la + 3) for k, (b, e, la) in _pros(base).items()}
+    assert _pros(engine) == right
+    assert right[min(right)][0] == "2003-02-28"
+    assert not add_nfl(engine, base)  # nothing to put right
+
+    # As versions 1.37 to 1.39 left it: born when they were in 2026. A rookie of the career's own
+    # and a man who has retired are in it too.
+    born = {k: v[0] for k, v in _pros(base).items()}
+    with engine.connect() as conn:
+        conn.execute(update(player).where(player.c.key == bindparam("k")).values(
+            birth_date=bindparam("b")), [{"k": k, "b": b} for k, b in born.items()])
+        rookie = conn.execute(select(player.c.id, player.c.key).where(
+            player.c.years_pro.is_(None)).order_by(player.c.id)).first()
+        assert rookie is not None
+        conn.execute(update(player).where(player.c.id == rookie.id).values(
+            years_pro=0, status="active", birth_date="2006-02-28"))
+        conn.commit()
+    kept = _pros(engine)[rookie.key]
+    assert add_nfl(engine, base)
+    assert _pros(engine) == right | {rookie.key: kept}
+    assert not add_nfl(engine, base)
+
+    # Two seasons on with a front office (each a year older and a year more in the league), the
+    # career's dates still belong three years later than the base world's.
+    with engine.connect() as conn, base.connect() as src:
+        meta = read_career(conn)
+        write_career(conn, meta.model_copy(update={"season": 2031}))
+        conn.execute(update(player).where(player.c.years_pro.is_not(None)).values(
+            years_pro=player.c.years_pro + 2))
+        assert right_years(conn, src) == 0
+        # Carried two seasons without one, they are what they were: the dates move on.
+        conn.execute(update(player).where(player.c.years_pro.is_not(None)).values(
+            years_pro=player.c.years_pro - 2))
+        assert right_years(conn, src) == len(right)
+        assert right_years(conn, src) == 0
+        conn.commit()
+    assert _pros(engine) == {k: (years_later(b, 2), e + 2, la + 2) for k, (b, e, la)
+                             in right.items()} | {rookie.key: kept}
     engine.dispose()
     base.dispose()

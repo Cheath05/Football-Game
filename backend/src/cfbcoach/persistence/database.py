@@ -2,6 +2,8 @@
 """SQLite engine creation with the pragmas every connection needs, and the game's metadata."""
 
 import json
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -10,6 +12,10 @@ from sqlalchemy.engine.interfaces import DBAPIConnection
 from sqlalchemy.pool import ConnectionPoolEntry
 
 from cfbcoach.persistence.schema import BULK, SCHEMA_VERSION, game_meta, metadata
+
+# A database is compacted when its free pages are at least this share of it, and this many.
+FREE_SHARE = 0.20
+FREE_PAGES = 1000  # 4 MB
 
 
 def _set_pragmas(dbapi_conn: DBAPIConnection, _record: ConnectionPoolEntry) -> None:
@@ -28,6 +34,25 @@ def open_database(path: Path) -> Engine:
     engine = create_engine(f"sqlite:///{path}", connect_args={"check_same_thread": False})
     event.listen(engine, "connect", _set_pragmas)
     return engine
+
+
+def compact(path: Path) -> bool:
+    """Give a database's free pages back (``VACUUM``) when they are worth it: a rollover deletes
+    a season's game lines, and SQLite keeps their room in the file, which every save, autosave and
+    undo backup then copies. The game may have the database open (it is in WAL mode, so readers
+    carry on); if it can't be done now it is left for the next save. True when it was."""
+    with closing(sqlite3.connect(path, isolation_level=None, timeout=1.0)) as db:
+        try:
+            pages = int(db.execute("PRAGMA page_count").fetchone()[0])
+            free = int(db.execute("PRAGMA freelist_count").fetchone()[0])
+            if free < FREE_PAGES or free < FREE_SHARE * pages:
+                return False
+            db.execute("PRAGMA temp_store = MEMORY")  # no temporary file: a phone may refuse one
+            db.execute("VACUUM")
+            db.execute("PRAGMA wal_checkpoint(TRUNCATE)")  # the file itself shrinks now
+        except sqlite3.Error:
+            return False
+    return True
 
 
 def create_database(path: Path) -> Engine:

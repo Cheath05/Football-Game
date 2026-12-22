@@ -11,7 +11,8 @@ Each slot directory holds:
 
 Saves copy with SQLite's online backup API into a temp file, verify it with
 ``PRAGMA integrity_check``, fsync it, then atomically swap it in with ``os.replace``.
-A crash mid-save therefore leaves the previous save intact.
+A crash mid-save therefore leaves the previous save intact. The working database is compacted
+first when enough of it is free pages (``database.compact``), as it is after a rollover.
 """
 
 import hashlib
@@ -24,6 +25,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from cfbcoach.persistence.database import compact
 from cfbcoach.persistence.schema import BULK
 
 WORKING = "working.sqlite"
@@ -152,6 +154,7 @@ class SaveManager:
             raise SaveError(f"slot {slot} has no game in progress")
         target = directory / name
         tmp = directory / f"{name}.tmp"
+        compact(working)
         _copy_database(working, tmp)
         if not _is_intact(tmp):
             tmp.unlink(missing_ok=True)

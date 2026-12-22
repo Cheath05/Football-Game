@@ -30,6 +30,15 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.41"
+  date: "2026-12-22"
+  title: "Older careers put right, and smaller saves"
+  changes:
+    - "NFL players are the right age in careers that were past 2026 when the NFL arrived, or that played seasons before NFL players aged. Yours is put right when you open it."
+    - "Saves are much smaller after a few seasons: about 30 MB instead of 50 MB after three."
+    - "NFL teams give veterans a chance in training camp, young talents grow into stars more often, and more fifth-year options are picked up."
+    - "Free agents nobody signed no longer fill the list of retirements: only team players and stars are named."
+
 - version: "1.40"
   date: "2026-12-22"
   title: "NFL front offices: contracts, free agency, trades and the draft"
