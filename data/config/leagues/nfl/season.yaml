@@ -71,3 +71,9 @@ news:
   upset_power: 10           # a team this many places lower in the power rankings winning is news
   shootout: 70              # combined points
   big_games: {pass_yds: 400, rush_yds: 180, rec_yds: 180, sacks: 4}   # a game line this big is news
+
+# The NFL's leaders (the Leaders page's NFL switch): the passer rating counts passers with at
+# least 14 attempts per team game (the NFL's own bar), and each stat shows its top 10.
+leaders:
+  rating_attempts: 14
+  shown: 10

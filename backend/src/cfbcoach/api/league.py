@@ -14,6 +14,8 @@ from cfbcoach.career.meta import read_career, write_career
 from cfbcoach.career.teams import load_teams_info
 from cfbcoach.career.trophies import trophies_view
 from cfbcoach.history import leaders as leaders_mod
+from cfbcoach.nfl.season import FOLLOW_KEY as NFL_FOLLOW
+from cfbcoach.nfl.teams import has_nfl
 
 router = APIRouter(prefix="/api")
 
@@ -154,11 +156,14 @@ def _quick_out(conn: Connection) -> QuickResultsOut:
     for t in teams.by_key.values():
         if t.level == "FBS":
             short[t.conference] = t.conference_name
+    conferences = [ConferenceRef(key=k, short_name=s, name=teams.conference_names.get(k, s))
+                   for k, s in sorted(short.items(), key=lambda kv: kv[1])]
+    if has_nfl(conn):  # the NFL's regular season: quick unless followed (nfl/season.py)
+        conferences.append(ConferenceRef(key=NFL_FOLLOW, short_name="NFL",
+                                         name="The NFL's regular season"))
     return QuickResultsOut(
         on=meta.settings.quick_results, own=own,
-        followed=[c for c in meta.settings.followed if c != own],
-        conferences=[ConferenceRef(key=k, short_name=s, name=teams.conference_names.get(k, s))
-                     for k, s in sorted(short.items(), key=lambda kv: kv[1])])
+        followed=[c for c in meta.settings.followed if c != own], conferences=conferences)
 
 
 @router.get("/settings/quick-results")
@@ -174,6 +179,8 @@ def put_quick_results(body: QuickResultsIn, session: Session) -> QuickResultsOut
         meta = read_career(conn)
         teams = load_teams_info(conn, meta.season)
         fbs = {t.conference for t in teams.by_key.values() if t.level == "FBS"}
+        if has_nfl(conn):
+            fbs.add(NFL_FOLLOW)
         unknown = sorted(set(body.followed) - fbs)
         if unknown:
             raise HTTPException(422, f"not FBS conferences: {', '.join(unknown)}")

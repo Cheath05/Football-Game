@@ -24,6 +24,7 @@ from cfbcoach.api.league import router as league_router
 from cfbcoach.api.live import router as live_router
 from cfbcoach.api.manage import router as manage_router
 from cfbcoach.api.money import router as money_router
+from cfbcoach.api.nfl import router as nfl_router
 from cfbcoach.api.player_routes import router as player_router
 from cfbcoach.api.recruiting import router as recruiting_router
 from cfbcoach.api.roster_tools import router as roster_tools_router
@@ -118,6 +119,7 @@ def create_app(session: CareerSession | None = None,
     app.include_router(league_router)  # national leaders, rivalry trophies, quick results
     app.include_router(weekly_router)  # to-do, scouting, game summary, undo last sim
     app.include_router(roster_tools_router)  # compare two players, thin positions next season
+    app.include_router(nfl_router)  # N2b: the NFL season's pages
 
     if frontend is not None and (frontend / "index.html").exists():
         if (frontend / "assets").is_dir():  # a missing asset is a 404, never the page

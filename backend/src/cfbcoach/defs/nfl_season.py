@@ -174,7 +174,13 @@ class NewsDef(DefModel):
     big_games: dict[str, float]
 
 
+class NflLeadersDef(DefModel):
+    rating_attempts: float = Field(gt=0)  # passer rating: attempts per team game, at least
+    shown: int = Field(ge=1)
+
+
 class NflSeasonDef(DefModel):
+    leaders: NflLeadersDef
     schedule: ScheduleDef
     nflverse: NflverseDef
     quick: QuickDef

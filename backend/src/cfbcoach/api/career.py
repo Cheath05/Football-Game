@@ -64,7 +64,7 @@ class TeamBrief(BaseModel):
     nickname: str
     color_primary: str
     color_secondary: str
-    level: Literal["FBS", "FCS"]
+    level: Literal["FBS", "FCS", "NFL"]
     conference: str  # the conference's key
     overall: int | None
     prestige: int
