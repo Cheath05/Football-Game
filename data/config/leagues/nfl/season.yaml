@@ -1,0 +1,73 @@
+# The NFL season's rules beyond the calendar (docs/NFL.md, "The NFL season"): the schedule formula,
+# the real schedule's import, quick results, standings, power rankings, awards and the news.
+
+# The schedule formula (checked against nflverse's 2023-2026 schedules). Divisions are numbered in
+# each conference's teams.yaml order: 0 East, 1 North, 2 South, 3 West.
+schedule:
+  base_season: 2026
+  # Same-conference division pairings, a 3-year cycle from base_season (2026: East-West and
+  # North-South; 2027: East-South and North-West; 2028: East-North and South-West).
+  intra:
+    - [[0, 3], [1, 2]]
+    - [[0, 2], [1, 3]]
+    - [[0, 1], [2, 3]]
+  # The other-conference division each AFC division plays, a 4-year cycle from base_season
+  # (2026: AFC East-NFC North, North-South, South-East, West-West). The 17th game is against the
+  # same-place team of the division this cycle gives two seasons later.
+  inter:
+    - [1, 2, 0, 3]
+    - [0, 3, 2, 1]
+    - [3, 0, 1, 2]
+    - [2, 1, 3, 0]
+  seventeenth_nfc_home_even: true   # the NFC hosts the 17th game in even-numbered seasons
+  week18_division: true              # Week 18 is all division games
+  attempts: 400                      # tries at finding the bye weeks before giving up
+
+# The real schedule (data/raw/nflverse/games.csv, never committed): used for the seasons it has.
+# Its results are ignored. nflverse's abbreviations that differ from teams.yaml's:
+nflverse:
+  file: nflverse/games.csv
+  abbr: {LA: LAR}
+
+# Quick results (Settings): an NFL regular-season game on the score model goes to overtime as the
+# score model has it; this share of those ends tied instead (2025: 14 overtime games, 1 tie).
+quick:
+  tie_share_of_overtime: 0.07
+
+# Standings: the common-games tiebreaker needs this many games against common opponents (the wild
+# card's rule; division ties always use it).
+tiebreak:
+  common_games_min: 4
+
+# Weekly power rankings: a simple rating system (each team's average margin, capped per game, plus
+# its opponents' average rating) blended with the roster's rating while few games are played.
+power:
+  margin_cap: 24            # points: a blowout counts as this much
+  points_per_overall: 0.9   # the roster's rating, as points a game per point of team overall
+  prior_games: 4            # the roster counts as this many games
+  win_bonus: 6.0            # points for a perfect win percentage (half for .750...), around .500
+  iterations: 12
+
+# NFL awards (MVP, OPOY, DPOY, the rookie awards, All-Pro, Super Bowl MVP): a player's score mixes
+# his production (in yards, history.yaml's weights) and his overall, each as standard deviations of
+# his position's pool, with his team's winning percentage.
+awards:
+  min_games: 10             # a season needs this many games with a line to count in full
+  team_win: 1.2             # score units for a perfect season (around .500)
+  noise: 0.2                # a season's story, sd in score units (stream per player-season)
+  mvp: {QB: 1.0, RB: 0.72, WR: 0.62, TE: 0.5}          # the MVP's weight by position
+  mvp_team: 2.0             # the MVP leans harder on winning
+  opoy: {QB: 0.85, RB: 1.0, WR: 1.0, TE: 0.85}
+  dpoy: {EDGE: 1.0, DT: 0.95, LB: 0.9, CB: 0.9, S: 0.85}
+  finalists: 3
+  all_pro: {QB: 1, RB: 1, WR: 3, TE: 1, OT: 2, OG: 2, C: 1, EDGE: 2, DT: 2, LB: 3, CB: 2, S: 2, K: 1, P: 1}
+  all_pro_teams: 2
+  super_bowl_mvp_qb: 1.15   # a winning quarterback's game counts this much more
+
+# Weekly headlines in the NFL news section.
+news:
+  per_week: 4               # the biggest results of a week
+  blowout: 28               # a margin this big is news
+  upset_power: 10           # a team this many places lower in the power rankings winning is news
+  shootout: 70              # combined points
+  big_games: {pass_yds: 400, rush_yds: 180, rec_yds: 180, sacks: 4}   # a game line this big is news

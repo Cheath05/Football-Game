@@ -18,6 +18,7 @@ from collections.abc import Callable
 from sqlalchemy import Connection, Engine, inspect, text
 
 from cfbcoach.history.tables import HISTORY_M9_TABLES
+from cfbcoach.nfl.tables import NFL_TABLES
 from cfbcoach.persistence.database import SchemaMismatch, read_meta
 from cfbcoach.persistence.schema import (
     CAREER_TABLES,
@@ -128,6 +129,14 @@ def _v11_leagues(conn: Connection) -> None:
     conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ux_team_ea ON team (league, ea_team_id)"))
 
 
+def _v12_nfl_season(conn: Connection) -> None:
+    """v12 (N2b, docs/NFL.md): the NFL season's games, box scores, players' lines, injuries and
+    awards, empty to start. (A career gains its NFL season, and a save from before the NFL its
+    league, when it is next opened: nfl/upgrade.py.)"""
+    for table in NFL_TABLES:
+        table.create(conn, checkfirst=True)
+
+
 # Target version -> the step that upgrades from the version before it.
 MIGRATIONS: dict[int, Callable[[Connection], None]] = {
     2: _v2_world_tables,
@@ -140,6 +149,7 @@ MIGRATIONS: dict[int, Callable[[Connection], None]] = {
     9: _v9_saved_plans,
     10: _v10_season_start,
     11: _v11_leagues,
+    12: _v12_nfl_season,
 }
 
 

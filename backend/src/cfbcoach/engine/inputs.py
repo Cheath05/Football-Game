@@ -113,6 +113,10 @@ class GameSetup:
     seed: int
     neutral: bool = False
     season: int = 0
+    # Whether the game may end in a tie (an NFL regular-season game, docs/NFL.md). College games
+    # and playoff games play on until there is a winner (the default). The engine reads it once
+    # the league rules (N2a) handle regular-season overtime.
+    allow_tie: bool = False
 
     def __post_init__(self) -> None:
         if self.home.key == self.away.key:
