@@ -353,8 +353,15 @@ class GameReport:
         self.injuries = injuries
 
     @property
-    def winner(self) -> str:
+    def winner(self) -> str | None:
+        """"home" or "away"; None for a tie (only an NFL regular-season game can end level)."""
+        if self.score[0] == self.score[1]:
+            return None
         return "home" if self.score[0] > self.score[1] else "away"
+
+    @property
+    def tied(self) -> bool:
+        return self.score[0] == self.score[1]
 
     def team_stats(self, side: int) -> dict[str, Any]:
         return team_stats(self.men[side], self.tallies[side])

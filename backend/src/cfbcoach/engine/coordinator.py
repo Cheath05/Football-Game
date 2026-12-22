@@ -680,6 +680,22 @@ def onside(fb: Football, st: GameState, u: float) -> tuple[bool, bool]:
     return surprise, surprise
 
 
+def kick_aim(fb: Football, st: GameState, u: float, returner_edge: float) -> bool:
+    """A dynamic kickoff's aim (coordinators.yaml ``kickoff``): True for the landing zone (a
+    return), False deep into the end zone (a touchback at the 35). Aims for the zone more when
+    its coverage beats the returner (``returner_edge``, his edge over it), and less leading late.
+    Uses the snap's choice uniform, decorrelated (``_noise``): no extra draws."""
+    k = fb.coord.kickoff
+    assert k is not None
+    rules = fb.rules
+    side = st.offense
+    share = k.zone - k.per_10 * returner_edge / 10.0
+    if st.period >= rules.quarters and st.lead(side) > 0 \
+            and st.game_seconds_left(rules.quarters, rules.quarter_seconds) <= k.late:
+        share = k.late_zone
+    return _noise(u) + 0.5 < share
+
+
 def wants_timeout(fb: Football, st: GameState, side: int, timeouts: int) -> bool:
     """Whether ``side`` stops a running clock before the snap (``st.offense`` has the ball)."""
     if timeouts <= 0 or st.clock_mode != RUNNING or st.ot:

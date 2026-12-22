@@ -1,0 +1,22 @@
+# The NFL's coordinators and head coaches, merged over college football's
+# football/coordinators.yaml (only what differs): NFL norms for the 4th-down and 2-point charts,
+# the clock and the dynamic kickoff's choice. Calibrated to the 2025 season
+# (data/config/leagues/nfl/game_targets.yaml): 1.63 4th-down tries a team-game (55% converted).
+
+# The dynamic kickoff: aim for the landing zone (a return) or deep into the end zone (a
+# touchback at the 35). In 2025 about three kickoffs in four were returned.
+kickoff:
+  zone: 0.82
+  per_10: 0.08
+  late: 300
+  late_zone: 0.5
+
+# Onside kicks are declared: never a surprise.
+onside:
+  surprise: 0.0
+
+# The 2-point chart NFL teams follow (the margin after the touchdown, before the try).
+two_point:
+  chart: [-15, -10, -9, -5, -2, 1, 5, 12]
+  from_quarter: 4
+  anyway: 0.015

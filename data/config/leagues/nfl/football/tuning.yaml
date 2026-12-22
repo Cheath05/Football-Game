@@ -1,0 +1,11 @@
+# The NFL's calibration knobs, merged over college football's football/tuning.yaml (only what
+# differs; `cfbcoach calibrate --league nfl`, targets in data/config/leagues/nfl/game_targets.yaml).
+
+pass:
+  catch:
+    two_feet: 0.12            # a sideline catch (the out zones) needs both feet in bounds: logit off
+
+run:
+  # A runner who stumbles untouched isn't down: this often a run that would have ended there
+  # goes on for up to `yards` more.
+  get_up: {rate: 0.015, yards: 4.0}

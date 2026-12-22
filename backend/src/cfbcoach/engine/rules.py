@@ -1,5 +1,5 @@
-"""NCAA rules (rules.yaml): the clock, downs, scoring, possession, tries, kickoffs, the
-two-minute timeout and overtime. Functions that move a ``Game`` on; ``game.py`` decides what is
+"""The rules (rules.yaml: college football's, or a league's override, ``engine/leagues.py``): the
+clock, downs, scoring, possession, tries, kickoffs, the two-minute timeout and overtime. Functions that move a ``Game`` on; ``game.py`` decides what is
 called and resolves the snaps.
 
 - **The clock.** Between plays it runs off the play clock unless it stopped; it stops at 2:00
@@ -12,6 +12,16 @@ called and resolves the snaps.
   period; from the 2nd overtime a touchdown must be followed by a 2-point try; from the 3rd the
   teams alternate single 2-point plays from the 3. A team that scores second and leads has won;
   no ties.
+
+The NFL's switches (``leagues/nfl/football/rules.yaml``): a first down never stops the clock;
+out of bounds stops it until the snap only in the last 2:00 of the 1st half and the last 5:00
+of the 2nd (``oob_until_snap``); the two-minute warning; the 10-second runoff (game.py); tries
+from the 15 (a kick) and the 2. **NFL overtime** (``overtime.style: nfl``, ``GameState.xt``) is
+a timed period that starts with a kickoff: each side gets the ball once (``xt_had``) unless the
+kicking team scores a safety on the first possession; once both have had it, any score, or a
+possession that ends with the score unequal, decides it. When the period runs out, a game that
+allows ties (``Game.allow_tie``: the regular season) is over, tied or not; a playoff game goes
+on into another period with the same possession.
 """
 
 from typing import TYPE_CHECKING
@@ -24,10 +34,27 @@ if TYPE_CHECKING:  # game.py imports this module
 
 
 def in_last_two(g: "Game") -> bool:
-    """Whether the clock is in the last 2:00 of a half."""
+    """Whether the clock is in the last 2:00 of a half (or of a timed overtime period)."""
     st = g.state
     q = g.fb.rules.quarters
-    return not st.ot and st.period in (q // 2, q) and st.clock <= g.fb.rules.two_minute
+    return not st.ot and (st.period in (q // 2, q) or st.period > q) \
+        and st.clock <= g.fb.rules.two_minute
+
+
+def oob_until_snap(g: "Game") -> bool:
+    """Whether a play out of bounds stops the clock until the snap (else until the
+    ready-for-play): late in a half, ``oob_until_snap`` seconds of the 1st half's end or the
+    2nd's (or a timed overtime period's)."""
+    st = g.state
+    r = g.fb.rules
+    q = r.quarters
+    if st.ot:
+        return False
+    if st.period == q // 2:
+        return st.clock <= r.oob_until_snap[0]
+    if st.period == q or st.period > q:
+        return st.clock <= r.oob_until_snap[1]
+    return False
 
 
 def tick(g: "Game", seconds: float, side: int) -> None:
@@ -47,13 +74,13 @@ def run_clock(g: "Game", seconds: float, side: int, between: bool) -> bool:
     rules = g.fb.rules
     before = st.clock
     after = before - seconds
-    half_quarter = st.period in (rules.quarters // 2, rules.quarters)
+    half_quarter = st.period in (rules.quarters // 2, rules.quarters) or st.period > rules.quarters
     if half_quarter and not st.two_minute and before > rules.two_minute >= after:
         st.two_minute = True
         if between:
             tick(g, before - rules.two_minute, side)
             st.clock = float(rules.two_minute)
-            g.log_event("timeout", "Two-minute timeout")
+            g.log_event("timeout", rules.two_minute_name)
             st.clock_mode = ON_SNAP
             return False
         g.two_minute_due = True  # the play runs on; the clock stops when it ends
@@ -72,8 +99,8 @@ def after_play_clock(g: "Game", res: Result, first_down: bool) -> None:
     if res.kind in ("spike",) or (res.kind == "pass" and not res.complete):
         st.clock_mode = ON_SNAP
     elif res.oob:
-        st.clock_mode = ON_SNAP if in_last_two(g) else READY
-    elif first_down and in_last_two(g):
+        st.clock_mode = ON_SNAP if oob_until_snap(g) else READY
+    elif first_down and g.fb.rules.first_down_stops_late and in_last_two(g):
         st.clock_mode = READY
     else:
         st.clock_mode = RUNNING
@@ -81,7 +108,7 @@ def after_play_clock(g: "Game", res: Result, first_down: bool) -> None:
         g.two_minute_due = False
         st.clock_mode = ON_SNAP
         if st.clock > 0:
-            g.log_event("timeout", "Two-minute timeout")
+            g.log_event("timeout", g.fb.rules.two_minute_name)
 
 
 def score(g: "Game", side: int, points: int) -> None:
@@ -126,6 +153,9 @@ def new_series(g: "Game", side: int, yardline: int, result: str | None) -> None:
     if st.ot:
         ot_next(g)
         return
+    if st.xt and xt_change(g, side):
+        finish(g)
+        return
     st.offense = side
     st.phase = SCRIMMAGE
     st.yardline = max(1, min(99, yardline))
@@ -158,6 +188,11 @@ def touchdown(g: "Game", side: int, text: str, by_defense: bool = False) -> None
     g.try_two_only = st.ot >= rules.overtime.two_point_required_from
     if st.ot and st.ot_turn == 1 and st.score[side] > st.score[1 - side]:
         finish(g)  # the side with the ball second has won: no try
+    if st.xt:
+        if by_defense:
+            st.xt_had[side] = True  # a return: it had the ball
+        if all(st.xt_had) and st.score[side] > st.score[1 - side]:
+            finish(g)  # both have had the ball, and this wins it: no try
 
 
 def field_goal_made(g: "Game", side: int, text: str) -> None:
@@ -179,6 +214,9 @@ def safety(g: "Game", scored_on: int, text: str) -> None:
     if st.ot:
         ot_next(g)
         return
+    if st.xt and st.score[0] != st.score[1]:
+        finish(g)  # a safety decides it, even on the first possession
+        return
     st.offense = scored_on
     st.phase = KICKOFF
     st.free_kick = True
@@ -190,6 +228,9 @@ def kickoff_after_score(g: "Game", scorer: int) -> None:
     st = g.state
     if st.ot:
         ot_next(g)
+        return
+    if st.xt and all(st.xt_had) and st.score[0] != st.score[1]:
+        finish(g)
         return
     st.offense = scorer
     st.phase = KICKOFF
@@ -221,13 +262,19 @@ def end_period(g: "Game") -> None:
     st = g.state
     rules = g.fb.rules
     q = rules.quarters
+    if st.xt:
+        xt_period_end(g)
+        return
     if st.period >= q:
         if st.score[0] != st.score[1]:
             finish(g)
             return
         close_drive(g, "HALF")
         g.log_event("period_end", f"End of {period_name(st.period, q)}")
-        start_overtime(g)
+        if rules.overtime.style == "nfl":
+            start_xt(g)
+        else:
+            start_overtime(g)
         return
     g.log_event("period_end", f"End of {period_name(st.period, q)}")
     st.period += 1
@@ -300,3 +347,59 @@ def ot_next(g: "Game") -> None:
     st.period += 1
     st.ot_order = (st.ot_order[1], st.ot_order[0])
     ot_period_start(g)
+
+
+# --- The NFL's overtime -----------------------------------------------------------------------
+
+
+def start_xt(g: "Game") -> None:
+    """Regulation ended level under the NFL's rules: a timed overtime period, with a new toss
+    (the winner receives) and the kickoff."""
+    st = g.state
+    rules = g.fb.rules
+    ot = rules.overtime
+    st.xt = 1
+    st.xt_had = [False, False]
+    st.period += 1
+    st.clock = float(ot.playoff_seconds if g.setup.playoff else ot.period_seconds)
+    st.periods[0].append(0)
+    st.periods[1].append(0)
+    st.timeouts = [ot.playoff_timeouts if g.setup.playoff else ot.timeouts] * 2
+    st.two_minute = False
+    winner = 0 if g.rng.random() < 0.5 else 1  # the toss: the winner receives
+    g.drive = None
+    st.offense = 1 - winner
+    st.phase = KICKOFF
+    st.free_kick = False
+    st.yardline = rules.kickoff_spot
+    st.clock_mode = ON_SNAP
+
+
+def xt_change(g: "Game", side: int) -> bool:
+    """``side`` gets the ball in the NFL's overtime: whether that ends the game (both have had
+    the ball and the score is unequal). It has had the ball from now on."""
+    st = g.state
+    over = st.xt_had[side] and st.score[0] != st.score[1]
+    st.xt_had[side] = True
+    return over
+
+
+def xt_period_end(g: "Game") -> None:
+    """A timed overtime period has run out: over when the game allows a tie (tied, or won on
+    the clock); in a playoff game another period, the possession going on."""
+    st = g.state
+    rules = g.fb.rules
+    ot = rules.overtime
+    if g.allow_tie:
+        finish(g)
+        return
+    g.log_event("period_end", f"End of {period_name(st.period, rules.quarters)}")
+    st.xt += 1
+    st.period += 1
+    st.clock = float(ot.playoff_seconds)
+    st.periods[0].append(0)
+    st.periods[1].append(0)
+    st.two_minute = False
+    st.clock_mode = ON_SNAP
+    if st.xt % 2 == 1:  # every two periods are a half: timeouts again
+        st.timeouts = [ot.playoff_timeouts, ot.playoff_timeouts]

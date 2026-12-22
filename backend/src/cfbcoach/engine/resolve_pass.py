@@ -376,6 +376,8 @@ def _throw(g: "Game", s: Snap, res: PassResult, i: int, sep: float, defender: Ma
               + catch.hands_per_10 * edge(receiver.hands, 75.0))
         if defender is not None and sep < 0.5:
             xc += catch.traffic_per_10 * edge(receiver.traffic, defender.ball)
+        if r.zone % 2 == 0 and fb.rules.feet_in_bounds == 2:
+            xc -= catch.two_feet  # a sideline catch needs both feet down (the NFL)
     p_catch = _sigmoid(xc)
     p_int = 0.0
     if defender is not None and not screen:

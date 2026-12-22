@@ -87,10 +87,20 @@ Three = Annotated[tuple[float, ...], Field(min_length=3, max_length=3)]
 
 
 class OvertimeDef(DefModel):
+    """College overtime (``style: ncaa``: possessions from the 25, untimed, no ties) or the NFL's
+    (``style: nfl``: a timed period started by a kickoff; both teams possess unless the first
+    possession ends in a safety; then the next score wins; ``ties`` when its clock runs out in
+    a game that allows them; playoff games play ``playoff_seconds`` periods until a winner)."""
+
+    style: Literal["ncaa", "nfl"] = "ncaa"
     start: int = Field(ge=50, le=99)
     two_point_required_from: int = Field(ge=1)
     alternating_from: int = Field(ge=2)
     timeouts: int = Field(ge=0)
+    period_seconds: int = Field(default=600, ge=60)  # nfl: a regular-season overtime period
+    playoff_seconds: int = Field(default=900, ge=60)  # nfl: each playoff overtime period
+    playoff_timeouts: int = Field(default=3, ge=0)  # nfl: per two playoff periods (as a half)
+    ties: bool = False  # nfl: a regular-season game can end tied
 
 
 class PointsDef(DefModel):
@@ -118,6 +128,21 @@ class RulesDef(DefModel):
     try_spot: int = Field(ge=50, le=99)
     overtime: OvertimeDef
     points: PointsDef
+    # --- Switches between the leagues (the defaults are college football's) -------------------
+    # A kicked try is snapped from here (None: ``try_spot``, as a 2-point try).
+    kick_try_spot: int | None = Field(default=None, ge=50, le=99)
+    # In the last ``two_minute`` of a half a first down stops the clock until the ready-for-play.
+    first_down_stops_late: bool = True
+    # Out of bounds stops the clock until the snap inside this many seconds of the end of the 1st
+    # half and of the 2nd (and of a timed overtime period); otherwise until the ready-for-play.
+    oob_until_snap: tuple[int, int] = (120, 120)
+    two_minute_name: str = "Two-minute timeout"
+    # The runoff: an offensive foul before the snap, with the clock running inside the last
+    # ``runoff_inside`` seconds of a half, runs this many seconds off (0: none).
+    runoff: int = Field(default=0, ge=0)
+    runoff_inside: int = Field(default=60, ge=0)
+    feet_in_bounds: int = Field(default=1, ge=1, le=2)  # for a catch on the sideline
+    down_untouched: bool = True  # a runner who goes down untouched is down
 
 
 # --- Composites ------------------------------------------------------------------------------
@@ -327,9 +352,40 @@ class Safety(DefModel):
     share: Share  # ...and the kicker (or punter), the last man back, makes the tackle this often
 
 
+class Landing(DefModel):
+    """Where an aimed dynamic kickoff comes down: yards from the receiving goal line (below 0 in
+    the end zone), ``mean`` less ``per_10_leg`` per 10 points of leg over 75, give or take
+    ``sd``."""
+
+    mean: float
+    per_10_leg: float
+    sd: Weight
+
+
+class DynamicKickoffDef(DefModel):
+    """The NFL's dynamic kickoff (the 2025 rule): the landing zone runs from the receiving goal
+    line to its ``zone``; short of it, or out of bounds, the ball goes to the receiving
+    ``short_spot``; landing in the zone and rolling into the end zone is a touchback at
+    ``zone_touchback``; landing in the end zone in the air, at ``end_zone_touchback``. No fair
+    catch. The kicker aims ``deep`` (into the end zone) or ``zone`` (for a return:
+    coordinators.yaml ``kickoff``)."""
+
+    zone: int = Field(ge=1, le=50)
+    short_spot: int = Field(ge=1, le=99)
+    zone_touchback: int = Field(ge=1, le=99)
+    end_zone_touchback: int = Field(ge=1, le=99)
+    deep: Landing
+    aim_zone: Landing
+    end_zone_return: Share  # a kick landing in the end zone is returned this often (else downed)
+    roll_in: Share  # a kick landing inside ``roll_inside`` is let roll into the end zone this often
+    roll_inside: float = Field(ge=0)
+
+
 class KickoffDef(DefModel):
     model_config = ConfigDict(extra="forbid", frozen=True, populate_by_name=True)
 
+    style: Literal["ncaa", "dynamic"] = "ncaa"
+    dynamic: DynamicKickoffDef | None = None
     distance: Dist
     touchback: Share
     fair_catch: Share
@@ -338,6 +394,12 @@ class KickoffDef(DefModel):
     breakaway: Breakaway
     safety: Safety
     duration: float
+
+    @model_validator(mode="after")
+    def _dynamic(self) -> Self:
+        if self.style == "dynamic" and self.dynamic is None:
+            raise ValueError("a dynamic kickoff needs its `dynamic` section")
+        return self
 
 
 class OnsideDef(DefModel):
@@ -545,6 +607,16 @@ class OnsideCallDef(DefModel):
     surprise: Share
 
 
+class KickoffCallDef(DefModel):
+    """The dynamic kickoff's choice (special_teams.yaml ``kickoff.dynamic``): aim for the landing
+    zone (a return) or kick deep into the end zone (a touchback at the 35)."""
+
+    zone: Share  # aims for the zone this often...
+    per_10: float  # ...more (as a share) per 10 points the coverage unit beats the returner
+    late: int  # leading in the 4th quarter inside this many seconds of the end...
+    late_zone: Share  # ...it aims for the zone this often (deep denies a return)
+
+
 class ExpectedPointsDef(DefModel):
     first_down: tuple[tuple[float, float], ...]
     down: Four
@@ -565,6 +637,7 @@ class CoordinatorsDef(DefModel):
     clock: ClockDef
     onside: OnsideCallDef
     expected_points: ExpectedPointsDef
+    kickoff: KickoffCallDef | None = None  # for a dynamic kickoff (the NFL's)
 
     @model_validator(mode="after")
     def _check(self) -> Self:
@@ -691,9 +764,19 @@ REQUIRED_TUNING: tuple[str, ...] = (
 )
 
 
-def _check_tuning(raw: dict[str, Any]) -> None:
+def _league_tuning(rules: RulesDef) -> tuple[str, ...]:
+    """The knobs a league's rule switches read, beyond ``REQUIRED_TUNING``."""
+    extra: list[str] = []
+    if rules.feet_in_bounds == 2:
+        extra.append("pass.catch.two_feet")
+    if not rules.down_untouched:
+        extra += ["run.get_up.rate", "run.get_up.yards"]
+    return tuple(extra)
+
+
+def _check_tuning(raw: dict[str, Any], extra: tuple[str, ...] = ()) -> None:
     missing = []
-    for path in REQUIRED_TUNING:
+    for path in REQUIRED_TUNING + extra:
         node: Any = raw
         for part in path.split("."):
             if not isinstance(node, dict) or part not in node:
@@ -975,9 +1058,20 @@ def _interpolate(points: tuple[tuple[float, float], ...], x: float) -> float:
 # --- Loading -------------------------------------------------------------------------------------
 
 
-def load_football() -> Football:
-    """data/config/football/, validated and compiled; read once per config folder."""
-    return _football(config_dir())
+LEAGUES: tuple[str, ...] = ("ncaa", "nfl")
+# A league's own football files (docs/ENGINE.md, "League rules"): each is merged over college
+# football's file of the same name in football/ (mappings key by key, anything else replaced),
+# so a league file says only what differs. College football has none: its rules are football/.
+LEAGUE_FOOTBALL: dict[str, Path] = {"nfl": Path("leagues") / "nfl" / "football"}
+OVERRIDABLE = ("rules", "special_teams", "coordinators", "tuning", "penalties", "injuries")
+
+
+def load_football(league: str = "ncaa") -> Football:
+    """data/config/football/ (with ``league``'s override files merged over it), validated and
+    compiled; read once per config folder and league."""
+    if league not in LEAGUES:
+        raise ValueError(f"unknown league {league!r}: one of {LEAGUES}")
+    return _football(config_dir(), league)
 
 
 def _read_raw(path: Path) -> Any:
@@ -988,26 +1082,70 @@ def _read_raw(path: Path) -> Any:
         raise DefinitionError(f"{path}: {exc}") from exc
 
 
+def merge(base: Any, over: Any) -> Any:
+    """``over`` merged into ``base``: mappings key by key (recursively), anything else replaced."""
+    if isinstance(base, dict) and isinstance(over, dict):
+        out = dict(base)
+        for k, v in over.items():
+            out[k] = merge(base[k], v) if k in base else v
+        return out
+    return over
+
+
+def _league_raw(root: Path, league: str, name: str) -> tuple[Any, Path]:
+    """football/<name>.yaml as raw data, with the league's override merged over it."""
+    path = root / FOOTBALL / f"{name}.yaml"
+    raw = _read_raw(path)
+    over_folder = LEAGUE_FOOTBALL.get(league)
+    if over_folder is not None:
+        over_path = root / over_folder / f"{name}.yaml"
+        if over_path.exists():
+            over = _read_raw(over_path)
+            if not isinstance(over, dict):
+                raise DefinitionError(f"{over_path}: an override must be a mapping")
+            raw = merge(raw, over)
+            path = over_path
+    return raw, path
+
+
+def _league_yaml[M: BaseModel](root: Path, league: str, name: str, model: type[M]) -> M:
+    if league not in LEAGUE_FOOTBALL:
+        return load_yaml(root / FOOTBALL / f"{name}.yaml", model)
+    raw, path = _league_raw(root, league, name)
+    try:
+        return model.model_validate(raw)
+    except ValidationError as exc:
+        raise DefinitionError(f"{path}: {exc}") from exc
+
+
 @cache
-def _football(root: Path) -> Football:
+def _football(root: Path, league: str = "ncaa") -> Football:
     folder = root / FOOTBALL
-    rules = load_yaml(folder / "rules.yaml", RulesDef)
+    over_folder = LEAGUE_FOOTBALL.get(league)
+    if over_folder is not None and (root / over_folder).is_dir():
+        stray = sorted(p.stem for p in (root / over_folder).glob("*.yaml")
+                       if p.stem not in OVERRIDABLE)
+        if stray:
+            raise DefinitionError(f"{root / over_folder}: no football file to override for "
+                                  f"{stray} (one of {OVERRIDABLE})")
+    rules = _league_yaml(root, league, "rules", RulesDef)
     composites = load_yaml(folder / "composites.yaml", CompositesDef)
     formations = load_yaml(folder / "formations.yaml", FormationsFile)
     plays = load_yaml(folder / "plays.yaml", PlaysFile)
     defense = load_yaml(folder / "defense.yaml", DefenseFile)
     modifiers = load_yaml(folder / "modifiers.yaml", ModifiersFile)
-    special = load_yaml(folder / "special_teams.yaml", SpecialDef)
-    penalties = load_yaml(folder / "penalties.yaml", PenaltiesFile)
-    injuries = load_yaml(folder / "injuries.yaml", InjuriesDef)
-    coordinators = load_yaml(folder / "coordinators.yaml", CoordinatorsDef)
-    tuning_path = folder / "tuning.yaml"
-    raw_tuning = _read_raw(tuning_path)
+    special = _league_yaml(root, league, "special_teams", SpecialDef)
+    penalties = _league_yaml(root, league, "penalties", PenaltiesFile)
+    injuries = _league_yaml(root, league, "injuries", InjuriesDef)
+    coordinators = _league_yaml(root, league, "coordinators", CoordinatorsDef)
+    raw_tuning, tuning_path = _league_raw(root, league, "tuning")
     try:
         TuningDef.model_validate(raw_tuning)
-        _check_tuning(raw_tuning)
+        _check_tuning(raw_tuning, _league_tuning(rules))
     except (ValidationError, ValueError) as exc:
         raise DefinitionError(f"{tuning_path}: {exc}") from exc
+    if special.kickoff.style == "dynamic" and coordinators.kickoff is None:
+        raise DefinitionError(f"{folder}: a dynamic kickoff needs coordinators.yaml `kickoff`")
     offense_books = [load_yaml(p, OffenseBookDef)
                      for p in sorted((folder / "playbooks" / "offense").glob("*.yaml"))]
     defense_books = [load_yaml(p, DefenseBookDef)
