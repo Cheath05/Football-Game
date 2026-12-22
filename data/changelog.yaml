@@ -30,6 +30,15 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.39"
+  date: "2026-12-22"
+  title: "NFL games spread out like real ones"
+  changes:
+    - "The better NFL team wins by more, and more often: games no longer bunch up so close, home teams gain about 2 points, and fewer games go to overtime."
+    - "NFL teams down a field goal late keep playing for the touchdown, and settle for the tying kick only in the last 40 seconds."
+    - "NFL 2-point tries are called like normal downs instead of hurry-up plays."
+    - "NFL games played before this update keep their results but can't be watched again, because the engine now plays them differently. College games are unchanged."
+
 - version: "1.38"
   date: "2026-12-22"
   title: "Watch NFL games, and pick a favorite NFL team"

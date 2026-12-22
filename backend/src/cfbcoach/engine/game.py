@@ -177,7 +177,14 @@ def composite_spec(fb: Football) -> CompositeSpec:
     composites lasts across games)."""
     got = _SPECS.get(id(fb))
     if got is None or got[0] is not fb:
-        got = _SPECS[id(fb)] = (fb, CompositeSpec(fb.composites))
+        r = getattr(fb.tuning, "ratings", None)
+        if r is None:
+            spec = CompositeSpec(fb.composites)
+        else:
+            centre = getattr(r, "centre", None)
+            spec = CompositeSpec(fb.composites, vars(r.offset), float(getattr(r, "stretch", 1.0)),
+                                 vars(centre) if centre is not None else None)
+        got = _SPECS[id(fb)] = (fb, spec)
     return got[1]
 
 
@@ -1456,7 +1463,9 @@ class Game:
         # a 2-point play from the 3
         tally = self.tallies[side]
         tally.two_att += 1
-        mode = clock_mode(st, side, fb)
+        # a try is untimed: with two_point.untimed both sides call it as an ordinary down (no
+        # hurry-up calls, no prevent defense); else by the game clock (college football's)
+        mode = CLOCK_NORMAL if fb.coord.two_point.untimed else clock_mode(st, side, fb)
         play, formation = self._offense_call(u, None, 4, 3, mode)
         if play.kind in ("kneel", "spike"):
             play = fb.play["quick-hitch"]

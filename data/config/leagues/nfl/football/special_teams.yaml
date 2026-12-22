@@ -32,4 +32,4 @@ extra_point:
   logit: 2.95
 
 field_goal:
-  logit_at_20: 4.25
+  logit_at_20: 4.6

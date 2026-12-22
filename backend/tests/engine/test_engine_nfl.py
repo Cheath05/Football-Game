@@ -14,8 +14,10 @@ from sqlalchemy import Engine
 
 from cfbcoach.engine import GameSetup, TeamInput, load_teams, rules
 from cfbcoach.engine.config import load_football
-from cfbcoach.engine.game import Game
+from cfbcoach.engine.coordinator import kick_for_it
+from cfbcoach.engine.game import Game, composite_spec
 from cfbcoach.engine.leagues import football_for, league_of_levels
+from cfbcoach.engine.lineup import COMPOSITES
 from cfbcoach.engine.load import season_of
 from cfbcoach.engine.resolve_special import kickoff
 from cfbcoach.engine.state import END, KICKOFF, READY, RUNNING, SCRIMMAGE, TRY, Result
@@ -104,6 +106,44 @@ def test_the_league_comes_from_the_teams_levels(make_nfl: MakeNfl,
     assert Game(forced).fb is football_for("ncaa")
     with pytest.raises(ValueError):
         GameSetup(s.home, s.away, s.key, s.seed, league="cfl")
+
+
+def test_nfl_ratings_are_moved_onto_the_college_scale(nfl_teams: dict[str, TeamInput]) -> None:
+    """Each NFL composite: its distance from the NFL centre stretched, plus the offset (tuning.yaml
+    ``ratings``); college football's composites are as they were."""
+    ncaa, nfl = composite_spec(football_for("ncaa")), composite_spec(football_for("nfl"))
+    assert ncaa.offset is None and nfl.offset is not None
+    r = football_for("nfl").tuning.ratings
+    k = r.stretch
+    player = nfl_teams[NFL[0]].players[0]
+    for i, (raw, moved) in enumerate(zip(ncaa.values(player), nfl.values(player), strict=True)):
+        name = COMPOSITES[i]
+        want = raw + getattr(r.offset, name) + (k - 1.0) * (raw - getattr(r.centre, name))
+        assert moved == pytest.approx(want)
+
+
+def test_the_tying_kick_is_played_for_only_at_the_very_end(make_nfl: MakeNfl,
+                                                            teams: dict[str, TeamInput]) -> None:
+    """Trailing by 3 in field-goal range: the NFL plays for the tying kick only inside
+    ``clock.kick_tie``; college football for its whole kick window. A kick that wins is played
+    for in both."""
+    nfl = Game(make_nfl())
+    college = Game(GameSetup(teams["ohio-state"], teams["michigan"], "c", 1, season=2026))
+    window = football_for("nfl").coord.clock.kick_tie
+    for g in (nfl, college):
+        _scrimmage(g, 4, 90.0, yardline=80)
+        g.state.kick_from = [60, 60]
+        g.state.score = [17, 20]
+    assert not kick_for_it(nfl.fb, nfl.state, 0, 90.0)
+    assert kick_for_it(college.fb, college.state, 0, 90.0)
+    assert kick_for_it(nfl.fb, nfl.state, 0, float(window))
+    nfl.state.score = [19, 20]  # the kick wins
+    assert kick_for_it(nfl.fb, nfl.state, 0, 90.0)
+
+
+def test_an_nfl_try_is_untimed() -> None:
+    assert football_for("nfl").coord.two_point.untimed
+    assert not football_for("ncaa").coord.two_point.untimed
 
 
 # --- The clock ---------------------------------------------------------------------------------

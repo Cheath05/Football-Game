@@ -111,6 +111,8 @@ def kick_for_it(fb: Football, st: GameState, side: int, half_left: float) -> boo
     if st.period <= rules.quarters // 2:
         return bool(half_left <= c.kick_window_half)
     lead = st.score[side] - st.score[1 - side]
+    if c.kick_tie is not None and lead == -rules.points.fg and half_left > c.kick_tie:
+        return False  # a kick that only ties: still playing for the touchdown
     return bool(st.period >= rules.quarters and -rules.points.fg <= lead <= 0)
 
 

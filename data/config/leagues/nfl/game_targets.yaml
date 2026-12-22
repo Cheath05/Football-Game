@@ -27,13 +27,15 @@ bands:
   xp_pct: {label: Kicked try % (from the 15), low: 94.5, high: 97.0, real: 95.9}
   kick_return_pct: {label: Kickoffs returned %, low: 70.0, high: 78.0, real: 74.0}
 
-# Reported, not tuned to (a 2-point try is too rare a play for a 200-game band).
+# Reported beside the bands: the game's shape. Accepting the NFL engine needs these in band too at
+# 1,000 games, but a 1,000-game batch has only about 170 2-point tries (a standard error near 4
+# points), so the 2-point rate is accepted on a dedicated sample of tries.
 extras:
-  margin_sd: {label: Margin's standard deviation, low: 13.5, high: 15.0, real: 14.2}
-  home_edge: {label: Home edge (points), low: 1.5, high: 3.0, real: 2.2}
-  overtime_pct: {label: Overtime %, low: 3.5, high: 6.5, real: 5.1}
+  margin_sd: {label: Margin's standard deviation, low: 13.4, high: 15.0, real: 14.2}
+  home_edge: {label: Home edge (points), low: 1.6, high: 2.8, real: 2.2}
+  overtime_pct: {label: Overtime %, low: 4.0, high: 6.5, real: 5.1}
   tie_pct: {label: Ties %, low: 0.0, high: 1.0, real: 0.4}
-  two_pct: {label: 2-point try %, low: 38.0, high: 54.0, real: 46.0}
+  two_pct: {label: 2-point try %, low: 42.0, high: 50.0, real: 46.0}
 
 # The better-rated team's win rate by the gap in team rating (world/team_ratings).
 gap_buckets: [[0, 2], [2, 4], [4, 7], [7, 100]]

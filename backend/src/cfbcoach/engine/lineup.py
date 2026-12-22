@@ -14,7 +14,7 @@ third and fourth receivers...). Each pair has a share, and an accumulator decide
 over a game the backup plays exactly his share, spread evenly, with no random draws.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 
 from cfbcoach.defs.loader import DefinitionError
 from cfbcoach.domain.attributes import ATTRIBUTE_KEYS
@@ -45,7 +45,8 @@ class CompositeSpec:
     """composites.yaml compiled: each composite's (rating index, weight) terms with the weights
     normalised, the position composites for the depth chart, and the chart rules."""
 
-    def __init__(self, d: CompositesDef) -> None:
+    def __init__(self, d: CompositesDef, offset: Mapping[str, float] | None = None,
+                 stretch: float = 1.0, centre: Mapping[str, float] | None = None) -> None:
         missing = sorted(set(COMPOSITES) - set(d.composites))
         extra = sorted(set(d.composites) - set(COMPOSITES))
         if missing or extra:
@@ -68,6 +69,21 @@ class CompositeSpec:
         self.rotation: tuple[tuple[str, int, int, float], ...] = tuple(
             (pos, a, b, share) for pos, a, b, share in d.rotation)
         self._cache: dict[tuple[int, tuple[int, ...]], tuple[float, ...]] = {}
+        # A league's rating scale moved onto College Football's (tuning.yaml ``ratings``): each
+        # composite's distance from the league's ``centre`` times ``stretch``, plus ``offset``
+        # rating points. None (college football) leaves the composites as they are.
+        self.offset: tuple[float, ...] | None = None
+        self.stretch = stretch
+        self.centre: tuple[float, ...] = ()
+        for name, table in (("offset", offset), ("centre", centre)):
+            unknown = sorted(set(table or {}) - set(COMPOSITES))
+            if unknown:
+                raise DefinitionError(f"ratings.{name}: unknown composites {unknown}")
+        if offset or stretch != 1.0:
+            if stretch != 1.0 and (centre is None or set(centre) != set(COMPOSITES)):
+                raise DefinitionError("ratings.stretch needs a centre for every composite")
+            self.offset = tuple(float((offset or {}).get(k, 0.0)) for k in COMPOSITES)
+            self.centre = tuple(float((centre or {}).get(k, 0.0)) for k in COMPOSITES)
 
     def values(self, p: PlayerInput) -> tuple[float, ...]:
         """``p``'s composites in COMPOSITES order (sums in a fixed order: the same on every
@@ -77,6 +93,10 @@ class CompositeSpec:
         if got is None:
             r = p.ratings
             got = tuple(sum(w * r[i] for i, w in terms) for terms in self.terms)
+            if self.offset is not None:
+                k = self.stretch - 1.0
+                got = tuple(v + o + k * (v - c)
+                            for v, o, c in zip(got, self.offset, self.centre, strict=True))
             if len(self._cache) >= _CACHE_LIMIT:
                 self._cache.clear()
             self._cache[key] = got

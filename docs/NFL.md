@@ -249,41 +249,65 @@ Agents do the work in parallel where the pieces don't overlap. Only one heavy jo
 
 | Stat | Sim | Band | Real 2025 |
 |---|---|---|---|
-| Points | 23.26 | 22–24 | 23.0 |
-| Plays | 60.17 | 59.5–62 | 60.6 |
-| Yards per play | 5.30 | 5.25–5.6 | 5.41 |
-| Pass attempts | 31.51 | 31–33.5 | 32.1 |
-| Completion % | 65.10 | 63–65.5 | 64.3 |
-| Yards per attempt | 6.80 | 6.75–7.25 | 7.0 |
-| Rushes (sacks apart) | 26.35 | 25–27.5 | 26.1 |
-| Yards per rush | 4.58 | 4.3–4.7 | 4.51 |
-| Sacks | 2.31 | 2.15–2.6 | 2.37 |
-| Interceptions | 0.68 | 0.6–0.8 | 0.70 |
-| Fumbles lost | 0.47 | 0.38–0.54 | 0.46 |
-| Penalties | 6.38 | 5.9–6.9 | about 6.4 |
-| 3rd-down conversion % | 39.10 | 38–41 | 39.5 |
-| 4th-down attempts | 1.75 | 1.4–1.85 | 1.63 |
-| 4th-down conversion % | 55.39 | 50–60 | 55 |
-| Field goal attempts | 2.09 | 1.8–2.2 | 2.0 |
-| Field goal % | 85.06 | 83.5–87.5 | 85.6 |
-| Punts | 3.79 | 3.25–3.85 | 3.55 |
-| Drives | 10.81 | 10.1–10.9 | 10.5 |
-| Seconds per play | 29.91 | 29–30.4 | about 29.7 |
-| Kicked try % (from the 15) | 95.72 | 94.5–97 | 95.9 |
-| Kickoffs returned % | 72.31 | 70–78 | 74 |
+| Points | 22.93 | 22–24 | 23.0 |
+| Plays | 59.84 | 59.5–62 | 60.6 |
+| Yards per play | 5.29 | 5.25–5.6 | 5.41 |
+| Pass attempts | 32.32 | 31–33.5 | 32.1 |
+| Completion % | 64.92 | 63–65.5 | 64.3 |
+| Yards per attempt | 6.86 | 6.75–7.25 | 7.0 |
+| Rushes (sacks apart) | 25.32 | 25–27.5 | 26.1 |
+| Yards per rush | 4.32 | 4.3–4.7 | 4.51 |
+| Sacks | 2.21 | 2.15–2.6 | 2.37 |
+| Interceptions | 0.72 | 0.6–0.8 | 0.70 |
+| Fumbles lost | 0.49 | 0.38–0.54 | 0.46 |
+| Penalties | 6.37 | 5.9–6.9 | about 6.4 |
+| 3rd-down conversion % | 38.51 | 38–41 | 39.5 |
+| 4th-down attempts | 1.74 | 1.4–1.85 | 1.63 |
+| 4th-down conversion % | 55.15 | 50–60 | 55 |
+| Field goal attempts | 2.17 | 1.8–2.2 | 2.0 |
+| Field goal % | 86.15 | 83.5–87.5 | 85.6 |
+| Punts | 3.84 | 3.25–3.85 | 3.55 |
+| Drives | 10.90 | 10.1–10.9 | 10.5 |
+| Seconds per play | 30.08 | 29–30.4 | about 29.7 |
+| Kicked try % (from the 15) | 94.69 | 94.5–97 | 95.9 |
+| Kickoffs returned % | 74.61 | 70–78 | 74 |
 
-  Reported but not tuned to:
+  Game-level results, with bands in `game_targets.yaml` (`extras`). The sim columns are from 1,000
+  games (seed 1) and 3,000 games (seed 2). The 2-point rate is also measured on 4,000 tries from the
+  2, set up directly:
 
-  | Stat | Sim | Real 2025 |
-  |---|---|---|
-  | Margin standard deviation | 12.9 | 14.2 |
-  | Home edge (points) | 1.4 | 2.2 |
-  | Overtime | 8.2% of games | 5.1% |
-  | Ties | 0.8% of games | |
-  | 2-point conversion | 54.7% | 46% |
+  | Stat | First pass | Now (1,000) | Now (3,000) | Band | Real 2025 |
+  |---|---|---|---|---|---|
+  | Margin standard deviation | 12.9 | 13.29 | 13.42 | 13.4–15 | 14.2 |
+  | Home edge (points) | 1.4 | 2.17 | 2.07 | 1.6–2.8 | 2.2 |
+  | Overtime | 8.2% | 6.2% | 5.6% | 4–6.5% | 5.1% |
+  | Ties | 0.8% | 0.4% | 0.33% | 0–1% | |
+  | 2-point conversion, in games | 54.7% | 53.0% | 52.5% | 42–50% | 46% |
+  | 2-point conversion, 4,000 tries | | 49.9% | | 42–50% | 46% |
 
-  The sim's games are a little closer than real ones: margins are tighter, so more games go to
-  overtime. That is the same spread as college football's, left for a later pass.
+  Why the first pass's games were too close, and what changed:
+  - **Rating gaps turned into too few points.**
+    - The spread of team strength (each team's margin against an average opponent) was 3.4 points;
+      the real NFL's is about 5. Each point of team rating was worth 1.2 points of margin, against
+      2.3 in the college sim.
+    - Madden's scale sits several points off College Football's (above), so every offense-against-
+      defense comparison started off centre, where the engine's soft cap flattens differences.
+    - Now NFL composites are moved onto the college scale and their spread widened (tuning.yaml
+      `ratings`; docs/ENGINE.md). Team strength's spread is now 5.2 points, at 2.1 points a rating
+      point.
+  - **Trailing teams caught up in the 4th quarter.**
+    - A 4th quarter's margin ran against the first three's (correlation -0.28).
+    - Teams down 3 played for the tying field goal through the whole last two minutes, and leaders
+      rested starters at college football's thresholds.
+    - Now the NFL plays for a tying kick only in the last 40 seconds (`clock.kick_tie`), and rests
+      starters only at a 28-point 4th-quarter lead. The correlation is -0.17.
+  - **What is left:** each game's scoring is a little too steady. The margin left after team strength
+    varies by 11.6 points (real about 12.3). The tuning that keeps drives and punts in band works
+    against it, so the margin's spread is at the bottom of its band.
+  - **The 2-point try:** an NFL try is now called as an ordinary down (`two_point.untimed`), not as a
+    hurry-up play against prevent coverage. On 4,000 tries set up directly it converts 49.9%. In
+    games it still converts about 53%, which is above its band. Why game tries do better than the
+    set-up ones (about 0.16 tries a team-game, so 330 a 1,000-game batch) is not yet known.
 - **Tests:** `tests/engine/test_engine_nfl.py` covers:
   - every rule above;
   - overtime possession, sudden death, the safety, the tie and playoff overtime;

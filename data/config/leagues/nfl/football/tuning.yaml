@@ -1,45 +1,69 @@
 # The NFL's calibration knobs, merged over college football's football/tuning.yaml (only what
 # differs; `cfbcoach calibrate --league nfl`, targets in data/config/leagues/nfl/game_targets.yaml).
+
 # Madden's ratings sit on another scale from College Football's: against the college world's
-# starters an NFL receiver's route running is about 10 points higher, his hands 6, a running
-# back's vision 6, a kicker's leg 7, while the defenders' coverage and rush are only 1-3 higher.
-# These knobs take that back, so NFL games come out at the NFL's real rates.
+# starters an NFL receiver's route running is 10-12 points higher, a running back's vision and
+# ball security 6-8, a kicker's leg 7, a quarterback's decisions 13 lower, while the defenders'
+# coverage, rush and tackling are only 1-2 higher. Left like that, every offense-against-defense
+# comparison starts several points off centre, where the soft cap (matchup_cap) flattens it: the
+# better team's edge counts for less, so NFL games came out too close. These are the rating points
+# added to each composite of an NFL player, so that an average NFL starter sits where an average
+# FBS starter does (from the generated-from-Madden world, starters at the positions that use each
+# composite). Differences between NFL players are left as Madden has them.
+ratings:
+  offset: {acc_s: -4.5, acc_m: -3.0, acc_d: -4.0, poise: -6.5, on_run: -5.1, arm: -4.3,
+           decide: 12.9, fake: -7.4, escape: -2.1, vision: -6.5, elusive: -1.7, power: 1.0,
+           speed: -1.5, security: -8.5, route_s: -12.5, route_m: -1.5, route_d: -10.2,
+           hands: -6.7, traffic: -4.7, pass_block: -1.7, run_block: -2.2, lead_block: -14.3,
+           pass_rush: -1.9, run_stop: -2.1, tackling: -1.3, pursuit: -2.1, man: -0.9, zone: -0.4,
+           press: -2.2, ball: -2.5, hit: -2.2, leg: -6.6, aim: -5.6, returns: 0.9, snap: -0.4}
+  stretch: 1.45
+  centre: {acc_s: 88.9, acc_m: 86.2, acc_d: 86.0, poise: 83.8, on_run: 85.9, arm: 91.4,
+           decide: 54.4, fake: 86.4, escape: 81.1, vision: 88.1, elusive: 87.2, power: 73.0,
+           speed: 91.6, security: 91.9, route_s: 82.4, route_m: 82.2, route_d: 85.2, hands: 84.5,
+           traffic: 85.1, pass_block: 78.7, run_block: 76.8, lead_block: 71.6, pass_rush: 80.4,
+           run_stop: 80.9, tackling: 80.6, pursuit: 86.8, man: 81.7, zone: 78.9, press: 73.5,
+           ball: 79.9, hit: 83.1, leg: 94.7, aim: 84.3, returns: 77.0, snap: 85.0}
+
+# NFL starters stay in longer: only a big lead late rests them.
+garbage: {third: 45, fourth: 28}
 
 pass:
   separation:
-    base: {short: 1.72, mid: 0.27, deep: 0.12}
-    end_zone: -0.5
+    base: {short: 1.9, mid: 0.52, deep: 0.45}
+    end_zone: -1.2
   rush:
-    rate: 0.195
+    rate: 0.19
   interception:
-    base: -3.35
+    base: -3.25
   yac:
-    base: {short: -0.1, mid: -0.3, deep: 0.3}
-    breakaway: {logit: -3.6}
+    base: {short: -0.55, mid: -0.7, deep: 0.0}
+    spread: 1.0
+    breakaway: {logit: -3.95}
   read:
-    sticks: 1.0
-    perceive: 0.6
-    value: {scan: 3.0}
+    sticks: 1.1
+    perceive: 0.65
+    value: {scan: 2.6}
   catch:
-    base: {short: -0.5, mid: -0.95, deep: -2.7}
+    base: {short: -0.2, mid: -0.62, deep: -2.2}
     two_feet: 0.12            # a sideline catch (the out zones) needs both feet in bounds: logit off
 
 run:
-  stuff: {base: -2.4}
-  numbers: 1.0          # NFL boxes: a stacked box stops short-yardage runs (3rd and 1: about 70%)
-  gain: {base: 1.8, sd: 1.2}
+  stuff: {base: -2.45}
+  numbers: 1.0            # NFL boxes: a stacked box stops short-yardage runs (3rd and 1: about 70%)
+  gain: {base: 1.55, sd: 0.7}
   # A runner who stumbles untouched isn't down: this often a run that would have ended there
   # goes on for up to `yards` more.
   get_up: {rate: 0.015, yards: 4.0}
 
 clock:
   duration:               # seconds a play takes: [base, per yard gained]
-    run: [4.6, 0.12]
+    run: [4.8, 0.12]
     catch: [5.0, 0.09]
 
 tackle:
   break: {base: -2.6}
-  fumble: {rate: 0.0135}
+  fumble: {rate: 0.0115}
 
 penalties:
   scale: 1.07

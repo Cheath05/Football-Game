@@ -188,6 +188,26 @@ in YAML, never in code paths of its own.
 - **Hash marks:** the engine resolves nothing by the hash. Only the choreographer's pictures place the
   ball between the hashes, at the NFL's 23.58 and 29.75 yards across (`choreo/scene.py HASHES`), for both
   leagues. College keeps them as they are, so its results and pictures don't change.
+- **The NFL's rating scale** (`tuning.yaml ratings`, NFL only; `CompositeSpec` in lineup.py). Each
+  composite of an NFL player becomes `value + offset + (stretch - 1) * (value - centre)`:
+  - The **offset** moves an average NFL starter to where an average FBS starter sits.
+    - Madden's scale is not College Football's: receivers' route running is 10–12 points higher,
+      backs' vision and ball security 6–8, a kicker's leg 7, quarterbacks' decisions 13 lower,
+      while the defenders are only 1–2 higher.
+    - Left alone, every offense-against-defense comparison starts several points off centre, where
+      `matchup_cap`'s soft cap flattens it. The better team's edge then counts for less.
+  - The **stretch** (1.45 about the NFL starters' means, `centre`) is applied because NFL games
+    turned rating gaps into points too weakly. The spread of team strength (each team's margin
+    against an average opponent, fitted over a round robin) was 3.4 points against about 5 in the
+    real NFL.
+  - College football has no `ratings` section, and its composites are untouched.
+- **NFL coordinator choices** (coordinators.yaml):
+  - `clock.kick_tie: 40`: trailing by a field goal late, NFL offenses keep playing for the
+    touchdown, and play for the tying kick only inside the last 40 seconds. College football plays
+    for it across its whole `kick_window`.
+  - `two_point.untimed: true`: a try is called as an ordinary down. College football calls it by
+    the game clock, so a hurrying offense draws prevent coverage.
+  - Garbage time (tuning `garbage`): NFL starters rest only at a 28-point lead in the 4th quarter.
 - **Cached call tables** (coordinator.py) are keyed by the definitions as well, so one process can play
   both leagues: a college game is the same game before and after an NFL one.
 - **NFL stat conventions** (in calibration only; the box score keeps the NCAA's): a sack is a pass play,

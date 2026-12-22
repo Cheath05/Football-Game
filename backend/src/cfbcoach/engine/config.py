@@ -551,6 +551,7 @@ class TwoPointDef(DefModel):
     from_quarter: int
     early_at: int
     anyway: Share
+    untimed: bool = False  # called as an ordinary down, whatever the game clock (the NFL's)
 
 
 class TempoDef(DefModel):
@@ -584,6 +585,8 @@ class ClockDef(DefModel):
     kick_p: Share
     kick_window: int
     kick_window_half: int
+    # In the 4th quarter, playing for a kick that only ties starts inside this (None: kick_window)
+    kick_tie: int | None = None
     kick_leave: float
     kick_now: int
     reach_to: int
@@ -1142,6 +1145,16 @@ def _football(root: Path, league: str = "ncaa") -> Football:
     try:
         TuningDef.model_validate(raw_tuning)
         _check_tuning(raw_tuning, _league_tuning(rules))
+        ratings = raw_tuning.get("ratings", {})
+        for name in ("offset", "centre"):
+            unknown = sorted(set(ratings.get(name, {})) - set(composites.composites))
+            if unknown:
+                raise ValueError(f"ratings.{name}: unknown composites {unknown}")
+        if ratings and "offset" not in ratings:
+            raise ValueError("ratings needs an offset")
+        if ratings.get("stretch", 1.0) != 1.0 \
+                and set(ratings.get("centre", {})) != set(composites.composites):
+            raise ValueError("ratings.stretch needs a centre for every composite")
     except (ValidationError, ValueError) as exc:
         raise DefinitionError(f"{tuning_path}: {exc}") from exc
     if special.kickoff.style == "dynamic" and coordinators.kickoff is None:
