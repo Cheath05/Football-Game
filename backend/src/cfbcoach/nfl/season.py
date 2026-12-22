@@ -383,7 +383,7 @@ def play_day(conn: Connection, meta: CareerMeta, sim: Simulator, day: date,
         else:
             played = play_league(sim, loaded[home.key], loaded[away.key], key=r.key,
                                  seed=meta.seed, season=season, neutral=bool(r.neutral),
-                                 league=NFL, allow_tie=regular)
+                                 league=NFL, playoff=not regular)
             if not regular and played.home == played.away:  # a playoff game never ends tied
                 played = replace(played, home=played.home + 3, overtimes=max(1, played.overtimes))
         store_result(conn, r, played)

@@ -241,6 +241,7 @@ def def_call(front: Front, coverage: Coverage, blitz: Blitz) -> DefCall:
 
 
 # --- Call tables (cached by playbook, plan and situation) ----------------------------------------
+# Keyed by the definitions too: each league's coordinators weigh situations their own way.
 
 _OFF_TABLES: dict[tuple[object, ...], tuple[tuple[Play, ...], tuple[float, ...]]] = {}
 _COV_TABLES: dict[tuple[object, ...], tuple[tuple[Coverage, ...], tuple[float, ...]]] = {}
@@ -249,7 +250,7 @@ _BLITZ_TABLES: dict[tuple[object, ...], tuple[tuple[Blitz, ...], tuple[float, ..
 
 def _off_table(fb: Football, book: OffenseBook, plan: GamePlan, dd: int, field: int,
                clock: int) -> tuple[tuple[Play, ...], tuple[float, ...]]:
-    key = (book.key, plan.run_pass, plan.deep_shots, dd, field, clock)
+    key = (fb, book.key, plan.run_pass, plan.deep_shots, dd, field, clock)
     table = _OFF_TABLES.get(key)
     if table is not None:
         return table
@@ -286,7 +287,7 @@ def _off_table(fb: Football, book: OffenseBook, plan: GamePlan, dd: int, field: 
 
 def _coverage_table(fb: Football, book: DefenseBook, plan: GamePlan, dd: int,
                     clock: int) -> tuple[tuple[Coverage, ...], tuple[float, ...]]:
-    key = (book.key, plan.shell, plan.man_zone, dd, clock)
+    key = (fb, book.key, plan.shell, plan.man_zone, dd, clock)
     table = _COV_TABLES.get(key)
     if table is not None:
         return table
@@ -311,7 +312,7 @@ def _coverage_table(fb: Football, book: DefenseBook, plan: GamePlan, dd: int,
 
 def _blitz_table(fb: Football, book: DefenseBook, plan: GamePlan, dd: int, clock: int,
                  coverage: Coverage) -> tuple[tuple[Blitz, ...], tuple[float, ...]]:
-    key = (book.key, plan.blitz_rate, dd, clock, coverage.index)
+    key = (fb, book.key, plan.blitz_rate, dd, clock, coverage.index)
     table = _BLITZ_TABLES.get(key)
     if table is not None:
         return table
@@ -678,6 +679,22 @@ def onside(fb: Football, st: GameState, u: float) -> tuple[bool, bool]:
                 return True, False
     surprise = u < o.surprise
     return surprise, surprise
+
+
+def kick_aim(fb: Football, st: GameState, u: float, returner_edge: float) -> bool:
+    """A dynamic kickoff's aim (coordinators.yaml ``kickoff``): True for the landing zone (a
+    return), False deep into the end zone (a touchback at the 35). Aims for the zone more when
+    its coverage beats the returner (``returner_edge``, his edge over it), and less leading late.
+    Uses the snap's choice uniform, decorrelated (``_noise``): no extra draws."""
+    k = fb.coord.kickoff
+    assert k is not None
+    rules = fb.rules
+    side = st.offense
+    share = k.zone - k.per_10 * returner_edge / 10.0
+    if st.period >= rules.quarters and st.lead(side) > 0 \
+            and st.game_seconds_left(rules.quarters, rules.quarter_seconds) <= k.late:
+        share = k.late_zone
+    return bool(_noise(u) + 0.5 < share)
 
 
 def wants_timeout(fb: Football, st: GameState, side: int, timeouts: int) -> bool:

@@ -105,7 +105,12 @@ class TeamInput:
 class GameSetup:
     """A game to play: ``GameSetup(home, away, key, seed, neutral)``. The key is the game's
     content key, which names its random streams ("2026-W05-michigan@ohio-state"); the seed is
-    the career's (or an exhibition's own). ``season`` is reported with the result."""
+    the career's (or an exhibition's own). ``season`` is reported with the result.
+
+    ``league`` is the rules it is played under ("ncaa" or "nfl"; None: from the teams' levels,
+    the NFL when both are NFL teams). ``playoff``: a game that must have a winner. Only the NFL's
+    rules allow a tie (a regular-season overtime that ends level), and only when it isn't a
+    playoff game (``allow_tie``)."""
 
     home: TeamInput
     away: TeamInput
@@ -113,12 +118,17 @@ class GameSetup:
     seed: int
     neutral: bool = False
     season: int = 0
-    # Whether the game may end in a tie (an NFL regular-season game, docs/NFL.md). College games
-    # and playoff games play on until there is a winner (the default). The engine reads it once
-    # the league rules (N2a) handle regular-season overtime.
-    allow_tie: bool = False
+    league: str | None = None
+    playoff: bool = False
+
+    @property
+    def allow_tie(self) -> bool:
+        """Whether the game may end level, if its league's rules have ties."""
+        return not self.playoff
 
     def __post_init__(self) -> None:
+        if self.league not in (None, "ncaa", "nfl"):
+            raise ValueError(f"{self.key}: unknown league {self.league!r}")
         if self.home.key == self.away.key:
             raise ValueError(f"{self.key}: a team can't play itself")
         ids = {p.id for p in self.home.players}

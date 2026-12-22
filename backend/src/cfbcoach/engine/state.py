@@ -2,8 +2,8 @@
 player keeps (``Man.st``, a list of ints).
 
 Sides are 0 (home) and 1 (away). A yard line is 0-100 from the offense's own goal line (for a
-kickoff, from the kicking team's). The clock is the seconds left in the period; overtime is
-untimed.
+kickoff, from the kicking team's). The clock is the seconds left in the period; college
+overtime (``ot``) is untimed, the NFL's (``xt``) has a clock.
 """
 
 from typing import TYPE_CHECKING
@@ -60,6 +60,8 @@ class GameState:
         "timeouts",  # [home, away], left in the half (or overtime period)
         "two_minute",  # whether this half's two-minute timeout has happened
         "untimed",  # an untimed down is owed (a defensive foul as time ran out)
+        "xt",  # the NFL's timed overtime period (1, 2, ...); 0 otherwise (``ot`` stays 0)
+        "xt_had",  # [home, away]: whether each side has had the ball in the NFL's overtime
         "yardline",  # 0-100 from the offense's own goal line
     )
 
@@ -84,6 +86,8 @@ class GameState:
         self.ot_order = (0, 1)
         self.ot_turn = 0
         self.ot_start = (0, 0)
+        self.xt = 0
+        self.xt_had = [False, False]
 
     @property
     def defense(self) -> int:
@@ -94,15 +98,15 @@ class GameState:
         return self.score[side] - self.score[1 - side]
 
     def game_seconds_left(self, quarters: int, quarter_seconds: int) -> float:
-        """Seconds left in regulation (0 once it's over)."""
+        """Seconds left in regulation (0 once it's over), or in a timed overtime period."""
         if self.period > quarters:
-            return 0.0
+            return self.clock if self.xt else 0.0
         return (quarters - self.period) * quarter_seconds + self.clock
 
     def half_seconds_left(self, quarters: int, quarter_seconds: int) -> float:
-        """Seconds left in the current half (0 in overtime)."""
+        """Seconds left in the current half (0 in college overtime; the period's in the NFL's)."""
         if self.period > quarters:
-            return 0.0
+            return self.clock if self.xt else 0.0
         half_end = quarters // 2 if self.period <= quarters // 2 else quarters
         return (half_end - self.period) * quarter_seconds + self.clock
 

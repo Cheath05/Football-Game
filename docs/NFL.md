@@ -48,7 +48,7 @@ go on. Each can be changed later.
   - The real 2026 schedule is used instead when a free machine-readable source exists.
 - **Coaches:** generated names *(default)*, as for college staff.
 
-## Rules (`data/config/leagues/nfl/rules.yaml`)
+## Rules (`data/config/leagues/nfl/football/`, built in N2a: docs/ENGINE.md, "League rules")
 
 The snap engine is shared: one engine, with rules switched per league in YAML.
 
@@ -59,13 +59,13 @@ The snap engine is shared: one engine, with rules switched per league in YAML.
 - **Kickoffs:** the dynamic kickoff, with its landing zone and the touchback at the 35 (the 2025 rule).
   Onside kicks must be declared.
 - **Overtime:** a 10-minute period in the regular season, with ties allowed. Both teams get the ball
-  unless the first possession scores a touchdown, under the current rule as researched. Playoff games
+  unless the first possession's kicking team scores a safety (the 2025 rule). Playoff games
   continue until there is a winner.
 - **Other:**
-  - The NFL's hash width becomes a rules parameter. The engine already uses NFL hashes everywhere, so
-    college gets its own width (20 and 33⅓ yards from the sideline).
-  - One foot in bounds.
-  - A runner is down only when touched.
+  - Hash marks: the engine resolves nothing by the hash, and only the pictures use the NFL's hashes, for
+    both leagues. College keeps them as they are, so nothing in college changes.
+  - Two feet in bounds on a catch (college: one).
+  - A runner is down only when touched (college: when he goes down).
 - **Calibration:** NFL per-team-game targets, from the real 2025 season, go in
   `data/config/leagues/nfl/game_targets.yaml`, with their own tuning. Accepting the work takes 1,000 games
   (CLAUDE.md).
@@ -209,6 +209,89 @@ Agents do the work in parallel where the pieces don't overlap. Only one heavy jo
   - API: `/api/conferences?league=nfl`; NFL counts in `/api/world`; pro fields on rosters and players.
 - **Not yet** (N2 onwards): NFL games, schedules, standings, contracts, aging of pros, the draft into NFL
   teams, free agency and trades. Pros are frozen as built.
+
+### N2a, NFL game rules in the one snap engine (21 Dec 2026)
+
+- **Per-league football:** `load_football(league)` and `engine/leagues.py football_for(league)`. The
+  NFL's override files are in `data/config/leagues/nfl/football/` (`rules`, `special_teams`,
+  `coordinators`, `tuning`), merged over college football's. College's files, and every college game,
+  are unchanged.
+- **Choosing the league:** a game between two NFL teams plays by the NFL's rules (`GameSetup.league`,
+  or the teams' levels). `GameSetup.playoff` marks a game that must have a winner.
+- **The rules:**
+  - The clock runs on first downs. There is a two-minute warning in each half.
+  - Out of bounds stops the clock only in the last 2:00 of the 1st half and the last 5:00 of the 2nd.
+  - The 10-second runoff.
+  - The PAT is from the 15 and the 2-point try from the 2.
+  - The dynamic kickoff: short or out of bounds gives the ball at the 40. A ball that lands in the zone
+    and rolls in is a touchback at the 20; one that lands in the end zone in the air is a touchback at
+    the 35. There is no fair catch.
+  - Onside kicks are declared.
+  - Two feet in bounds, and a runner who falls untouched isn't down.
+  - NFL overtime: a 10-minute period in the regular season, with a tie possible; 15-minute periods
+    until a winner in the playoffs.
+  - Hash marks are unchanged (docs/ENGINE.md, "League rules").
+- **Ties:** `GameReport.winner` is None and the JSON `"winner"` is `null`.
+  `GameResult(tie_allowed=True)` has `tied` and `outcome(team)`.
+- **NFL coordinators:**
+  - The clock: more of the play clock used.
+  - The 4th-down chart and a field-goal threshold.
+  - The NFL's 2-point chart.
+  - Dynamic-kickoff aims: for the landing zone (a return) or deep (a touchback at the 35), by the
+    coverage against the returner and the score late.
+- **NFL tuning** makes up for Madden's rating scale. Against FBS starters, NFL starters rate
+  10–13 points higher at route running and coverage, 6–7 at hands, RB vision and K leg, and about
+  13 lower at QB decisions. Defensive composites are only 1–3 points higher.
+- **Calibration:** `cfbcoach calibrate --league nfl --games N` (NFL-against-NFL games, 76% within a
+  conference). The targets are `data/config/leagues/nfl/game_targets.yaml`, from the 2025 table below.
+  The 1,000-game acceptance batch (seed 1, the generated-from-Madden world) is in band on every tuned
+  stat:
+
+| Stat | Sim | Band | Real 2025 |
+|---|---|---|---|
+| Points | 23.26 | 22–24 | 23.0 |
+| Plays | 60.17 | 59.5–62 | 60.6 |
+| Yards per play | 5.30 | 5.25–5.6 | 5.41 |
+| Pass attempts | 31.51 | 31–33.5 | 32.1 |
+| Completion % | 65.10 | 63–65.5 | 64.3 |
+| Yards per attempt | 6.80 | 6.75–7.25 | 7.0 |
+| Rushes (sacks apart) | 26.35 | 25–27.5 | 26.1 |
+| Yards per rush | 4.58 | 4.3–4.7 | 4.51 |
+| Sacks | 2.31 | 2.15–2.6 | 2.37 |
+| Interceptions | 0.68 | 0.6–0.8 | 0.70 |
+| Fumbles lost | 0.47 | 0.38–0.54 | 0.46 |
+| Penalties | 6.38 | 5.9–6.9 | about 6.4 |
+| 3rd-down conversion % | 39.10 | 38–41 | 39.5 |
+| 4th-down attempts | 1.75 | 1.4–1.85 | 1.63 |
+| 4th-down conversion % | 55.39 | 50–60 | 55 |
+| Field goal attempts | 2.09 | 1.8–2.2 | 2.0 |
+| Field goal % | 85.06 | 83.5–87.5 | 85.6 |
+| Punts | 3.79 | 3.25–3.85 | 3.55 |
+| Drives | 10.81 | 10.1–10.9 | 10.5 |
+| Seconds per play | 29.91 | 29–30.4 | about 29.7 |
+| Kicked try % (from the 15) | 95.72 | 94.5–97 | 95.9 |
+| Kickoffs returned % | 72.31 | 70–78 | 74 |
+
+  Reported but not tuned to:
+
+  | Stat | Sim | Real 2025 |
+  |---|---|---|
+  | Margin standard deviation | 12.9 | 14.2 |
+  | Home edge (points) | 1.4 | 2.2 |
+  | Overtime | 8.2% of games | 5.1% |
+  | Ties | 0.8% of games | |
+  | 2-point conversion | 54.7% | 46% |
+
+  The sim's games are a little closer than real ones: margins are tighter, so more games go to
+  overtime. That is the same spread as college football's, left for a later pass.
+- **Tests:** `tests/engine/test_engine_nfl.py` covers:
+  - every rule above;
+  - overtime possession, sudden death, the safety, the tie and playoff overtime;
+  - NFL determinism: watched, instant, traced and replayed games are the same;
+  - that the leagues don't share cached call tables;
+  - an NFL golden game, `engine_golden_nfl.json`.
+
+  The college golden game is unchanged.
 
 ## Research (21 Dec 2026; sources in the research notes, summarised)
 

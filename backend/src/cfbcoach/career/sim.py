@@ -121,13 +121,15 @@ class EngineSim:
         return self._played(setup, play_game(setup), keep_report)
 
     def play_league(self, home: object, away: object, *, key: str, seed: int, season: int,
-                    neutral: bool, league: str, allow_tie: bool) -> Played:
-        """A game under ``league``'s rules (the NFL's: engine.leagues), a tie allowed or not."""
+                    neutral: bool, league: str, playoff: bool) -> Played:
+        """A game under ``league``'s rules (the NFL's: engine.leagues); a playoff game can't end
+        in a tie."""
         from cfbcoach.engine import Game, GameSetup, TeamInput
         from cfbcoach.engine.leagues import football_for
 
         setup = GameSetup(key=key, seed=seed, season=season, home=cast(TeamInput, home),
-                          away=cast(TeamInput, away), neutral=neutral, allow_tie=allow_tie)
+                          away=cast(TeamInput, away), neutral=neutral, league=league,
+                          playoff=playoff)
         return self._played(setup, Game(setup, football_for(league)).run(), False)
 
     def _played(self, setup: Any, report: Any, keep_report: bool) -> Played:
@@ -170,7 +172,7 @@ class EngineSim:
 
 
 def play_league(sim: Simulator, home: object, away: object, *, key: str, seed: int,
-                season: int, neutral: bool, league: str, allow_tie: bool) -> Played:
+                season: int, neutral: bool, league: str, playoff: bool) -> Played:
     """A game in another league than college football's (the NFL), on ``sim``'s
     ``play_league`` when it has one (the real engine), else its ``play`` (test fakes)."""
     league_play = getattr(sim, "play_league", None)
@@ -178,7 +180,7 @@ def play_league(sim: Simulator, home: object, away: object, *, key: str, seed: i
         return sim.play(home, away, key=key, seed=seed, season=season, neutral=neutral,
                         keep_report=False)
     played: Played = league_play(home, away, key=key, seed=seed, season=season,
-                                 neutral=neutral, league=league, allow_tie=allow_tie)
+                                 neutral=neutral, league=league, playoff=playoff)
     return played
 
 

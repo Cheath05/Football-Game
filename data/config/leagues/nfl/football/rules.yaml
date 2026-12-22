@@ -1,0 +1,35 @@
+# The NFL's game rules for 2026 (docs/NFL.md, "Rules"; docs/ENGINE.md, "League rules"), merged
+# over college football's football/rules.yaml: only what differs is here. Times are in seconds;
+# spots are yards from a team's own goal line (the kicking team's for kicks).
+
+kickoff_touchback: 20         # a free kick after a safety (the old kind of kick) into the end zone
+kickoff_out_of_bounds: 40     # likewise out of bounds (the dynamic kickoff: special_teams.yaml)
+try_spot: 98                  # a 2-point try is snapped from the 2...
+kick_try_spot: 85             # ...and a kicked try from the 15 (a 33-yard kick)
+
+# The clock: a first down never stops it; out of bounds stops it until the snap only in the
+# last 2:00 of the 1st half and the last 5:00 of the 2nd (otherwise it starts again when the
+# ball is ready); the two-minute warning in each half (and in an overtime period).
+first_down_stops_late: false
+oob_until_snap: [120, 300]
+two_minute_name: Two-minute warning
+# The 10-second runoff: an offensive foul before the snap with the clock running in the last
+# minute of a half takes 10 seconds off (the half can end on it), and the clock starts again on
+# the ready-for-play.
+runoff: 10
+runoff_inside: 60
+
+feet_in_bounds: 2             # a catch needs both feet in bounds (tuning.yaml pass.catch.two_feet)
+down_untouched: false         # a runner who falls untouched isn't down (tuning.yaml run.get_up)
+
+# Overtime: one 10-minute period started by a kickoff (a new toss; the winner receives), both
+# teams get the ball unless the kicking team scores a safety on the first possession, then the
+# next score wins; 2 timeouts each; a regular-season game can end tied. Playoff games play
+# 15-minute periods until there is a winner (3 timeouts per two periods).
+overtime:
+  style: nfl
+  timeouts: 2
+  period_seconds: 600
+  playoff_seconds: 900
+  playoff_timeouts: 3
+  ties: true

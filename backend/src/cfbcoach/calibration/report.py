@@ -78,6 +78,18 @@ def stats(games: list[GameRecord]) -> dict[str, float]:
         "fumbles_lost": total("fumbles_lost") / n,
         "kick_return_avg": _ratio(total("kick_return_yds"), total("kick_returns")),
         "punt_avg": _ratio(total("punt_yds"), total("punts")),
+        # the NFL's conventions (a sack is a pass play, not a rush) and the NFL's targets
+        "rushes": (total("rush_att") - total("sacked")) / n,
+        "yards_per_rush_nfl": _ratio(total("rush_yds") + total("sacked_yds"),
+                                     total("rush_att") - total("sacked")),
+        "yards_per_attempt": _ratio(total("pass_yds"), total("pass_att")),
+        "dropback_pct": 100 * _ratio(total("pass_att") + total("sacked"), plays),
+        "fourth_down_pct": 100 * _ratio(total("fourth_conv"), total("fourth_att")),
+        "drives": sum(d for g in games for d in g.drives) / n,
+        "xp_pct": 100 * _ratio(total("xp_made"), total("xp_att")),
+        "two_pct": 100 * _ratio(total("two_made"), total("two_att")),
+        "kick_return_pct": 100 * _ratio(total("kick_returns"),
+                                        sum(k for g in games for k in g.kickoffs)),
     }
 
 
@@ -90,6 +102,7 @@ def extras(batch: Batch) -> dict[str, float]:
         "home_edge": statistics.mean(margins) if margins else 0.0,
         "fbs_beat_fcs": 100 * _ratio(fcs_wins, len(batch.fcs)),
         "overtime_pct": 100 * _ratio(sum(1 for g in games if g.overtimes), len(games)),
+        "tie_pct": 100 * _ratio(sum(1 for g in games if g.score[0] == g.score[1]), len(games)),
     }
 
 
@@ -109,7 +122,7 @@ def gap_rates(games: list[GameRecord],
 
 def rows(batch: Batch, targets: TargetsDef) -> tuple[list[Row], list[Row]]:
     values = stats(batch.games)
-    more = extras(batch)
+    more = {**values, **extras(batch)}  # an extra can be any stat
     bands = [Row(k, b.label, values[k], b.low, b.high, b.real) for k, b in targets.bands.items()]
     extra = [Row(k, b.label, more[k], b.low, b.high, b.real) for k, b in targets.extras.items()
              if k != "fbs_beat_fcs" or batch.fcs]
@@ -121,7 +134,9 @@ def lines(batch: Batch, targets: TargetsDef) -> list[str]:
     n = len(batch.games)
     snaps = sum(g.snaps for g in batch.games + batch.fcs)
     played = len(batch.games) + len(batch.fcs)
-    out = [f"{n} FBS games ({len(batch.fcs)} against FCS), seed {batch.seed}: "
+    what = f"{n} NFL games" if batch.league == "nfl" else \
+        f"{n} FBS games ({len(batch.fcs)} against FCS)"
+    out = [f"{what}, seed {batch.seed}: "
            f"{1000 * batch.wall / max(1, played):.2f} ms a game, "
            f"{1e6 * batch.wall / max(1, snaps):.1f} µs a snap",
            "", f"{'stat':<26}{'value':>8}  {'band':<13}",]
@@ -135,6 +150,13 @@ def lines(batch: Batch, targets: TargetsDef) -> list[str]:
     for label, count, pct in gap_rates(batch.games, targets.gap_buckets):
         out.append(f"  gap {label:<6} {count:>5} games  {pct:5.1f}%")
     context = stats(batch.games)
+    if batch.league == "nfl":
+        out += ["", "context: " + ", ".join(
+            f"{k} {context[k]:.2f}" for k in ("dropback_pct", "rush_att", "pass_yds", "plays_20",
+                                              "first_downs", "third_att", "red_zone_td_pct",
+                                              "punt_avg", "kick_return_avg", "two_att",
+                                              "penalty_yds"))]
+        return out
     out += ["", "context: " + ", ".join(
         f"{k} {context[k]:.2f}" for k in ("plays_20", "pass_yds", "rush_att", "rush_yds",
                                           "first_downs",
@@ -147,7 +169,8 @@ def lines(batch: Batch, targets: TargetsDef) -> list[str]:
 def write(batch: Batch, targets: TargetsDef) -> Path:
     """The report as markdown in data/reports/calibration-<games>.md."""
     bands, extra = rows(batch, targets)
-    md = [f"# Engine calibration: {len(batch.games)} games", "",
+    nfl = batch.league == "nfl"
+    md = [f"# Engine calibration: {len(batch.games)} {'NFL ' if nfl else ''}games", "",
           f"World `{batch.world.name}`, seed {batch.seed}, "
           f"{1000 * batch.wall / max(1, len(batch.games) + len(batch.fcs)):.2f} ms a game.", "",
           "| Stat | Value | Band | Real | In band |", "|---|---|---|---|---|"]
@@ -164,7 +187,7 @@ def write(batch: Batch, targets: TargetsDef) -> Path:
     context = stats(batch.games)
     md += ["", "## Context", "", "| Stat | Per team-game |", "|---|---|"]
     md += [f"| {k} | {v:.2f} |" for k, v in context.items()]
-    path = data_dir() / "reports" / f"calibration-{len(batch.games)}.md"
+    path = data_dir() / "reports" / f"calibration-{'nfl-' if nfl else ''}{len(batch.games)}.md"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(md) + "\n", encoding="utf-8")
     return path
@@ -263,7 +286,8 @@ def write_playbooks(batch: Batch) -> Path:
                "|" + "---|" * len(cols)]
         md += ["| " + " | ".join(r) + " |" for r in rows_]
         md.append("")
-    path = data_dir() / "reports" / f"playbooks-{len(batch.games)}.md"
+    league = "nfl-" if batch.league == "nfl" else ""
+    path = data_dir() / "reports" / f"playbooks-{league}{len(batch.games)}.md"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(md), encoding="utf-8")
     return path

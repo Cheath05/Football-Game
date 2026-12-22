@@ -1,0 +1,35 @@
+# The NFL's kicks, merged over college football's football/special_teams.yaml (only what
+# differs). Calibrated to the 2025 season (data/config/leagues/nfl/game_targets.yaml).
+
+# The dynamic kickoff (the 2025 rule): kicked from the 35 with the coverage team lined up at the
+# receiving 40, so nobody moves until the ball lands. The landing zone runs from the goal line to
+# the receiving 20. Short of it, or out of bounds: the ball at the receiving 40. Landing in the
+# zone and rolling into the end zone: a touchback at the 20. Landing in the end zone in the air:
+# a touchback at the 35. No fair catch. In 2025, 74% of kickoffs were returned.
+kickoff:
+  style: dynamic
+  out_of_bounds: 0.008
+  return: {mean: 21.5, per_10: 2.0, sd: 7.0}          # from where it was caught
+  breakaway: {chance: 0.03, per_10: 0.01, extra: 22, sd: 14, td: 0.25}
+  dynamic:
+    zone: 20
+    short_spot: 40
+    zone_touchback: 20
+    end_zone_touchback: 35
+    # where an aimed kick lands: yards from the receiving goal line (below 0 in the end zone)
+    deep: {mean: -6.0, per_10_leg: 1.5, sd: 4.0}       # into the end zone: a touchback at the 35
+    aim_zone: {mean: 9.0, per_10_leg: 1.0, sd: 4.5}    # into the zone, for a return
+    end_zone_return: 0.15     # a kick landing in the end zone is returned this often
+    roll_in: 0.3              # a kick landing inside the 4 is let roll into the end zone this often
+    roll_inside: 4
+
+# Onside kicks are declared (2026): everyone knows it's coming.
+onside:
+  expected: 0.12
+
+# The kicked try is from the 15 (a 33-yard kick): 95.9% in 2025.
+extra_point:
+  logit: 2.95
+
+field_goal:
+  logit_at_20: 4.25
