@@ -11,6 +11,13 @@ kickoff:
   late: 300
   late_zone: 0.5
 
+# NFL offenses throw more: dropbacks are 57% of snaps (2025).
+situations:
+  RUN:
+    dd: [0.58, 0.95, 0.54, 0.35, 1.25, 0.24, 0.07, 1.35, 0.14]
+  RPO:
+    dd: [0.5, 0.55, 0.5, 0.4, 0.5, 0.35, 0.1, 0.45, 0.15]
+
 # Onside kicks are declared: never a surprise.
 onside:
   surprise: 0.0
@@ -20,3 +27,11 @@ two_point:
   chart: [-15, -10, -9, -5, -2, 1, 5, 12]
   from_quarter: 4
   anyway: 0.015
+
+# NFL offenses use more of the play clock, and the clock runs on first downs.
+tempo:
+  used: [39.0, 37.0, 30.0]
+
+fourth_down:
+  go: [[0, -1.5], [25, -0.6], [35, 0.4], [45, 2.4], [55, 3.6], [62, 4.0], [68, 3.7], [75, 2.6], [85, 2.0], [94, 1.85], [99, 1.5]]
+  fg_min: 0.70          # a field goal is tried when the kicker makes it at least this often

@@ -9,7 +9,7 @@
 kickoff:
   style: dynamic
   out_of_bounds: 0.008
-  return: {mean: 24.0, per_10: 2.0, sd: 7.0}          # from where it was caught
+  return: {mean: 21.5, per_10: 2.0, sd: 7.0}          # from where it was caught
   breakaway: {chance: 0.03, per_10: 0.01, extra: 22, sd: 14, td: 0.25}
   dynamic:
     zone: 20
@@ -18,7 +18,7 @@ kickoff:
     end_zone_touchback: 35
     # where an aimed kick lands: yards from the receiving goal line (below 0 in the end zone)
     deep: {mean: -6.0, per_10_leg: 1.5, sd: 4.0}       # into the end zone: a touchback at the 35
-    aim_zone: {mean: 5.0, per_10_leg: 1.0, sd: 4.5}    # into the zone, for a return
+    aim_zone: {mean: 9.0, per_10_leg: 1.0, sd: 4.5}    # into the zone, for a return
     end_zone_return: 0.15     # a kick landing in the end zone is returned this often
     roll_in: 0.3              # a kick landing inside the 4 is let roll into the end zone this often
     roll_inside: 4
@@ -29,4 +29,7 @@ onside:
 
 # The kicked try is from the 15 (a 33-yard kick): 95.9% in 2025.
 extra_point:
-  logit: 2.75
+  logit: 2.95
+
+field_goal:
+  logit_at_20: 4.25

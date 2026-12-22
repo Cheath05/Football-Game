@@ -1,5 +1,10 @@
-"""Batches of engine games, for calibration (``cfbcoach calibrate``) and speed (``cfbcoach
-bench``).
+"""Batches of engine games, for calibration (``cfbcoach calibrate [--league nfl]``) and speed
+(``cfbcoach bench``).
+
+College batches play FBS teams (targets: ``data/config/calibration/game_targets.yaml``); NFL
+batches play NFL teams under the NFL's rules (``engine.leagues.football_for("nfl")``; targets:
+``data/config/leagues/nfl/game_targets.yaml``), the same way, conference pairs (AFC, NFC) with
+the targets' share.
 
 A batch plays seeded games between a world's teams, read only, one after another (no process
 pools: the Mac this runs on is shared). Matchups are mostly conference pairs, the rest random FBS
@@ -47,8 +52,14 @@ class TargetsDef(DefModel):
     fcs_games: int = Field(ge=0)
 
 
-def load_targets() -> TargetsDef:
-    return load_yaml(config_dir() / "calibration" / "game_targets.yaml", TargetsDef)
+TARGETS = {"ncaa": Path("calibration") / "game_targets.yaml",
+           "nfl": Path("leagues") / "nfl" / "game_targets.yaml"}
+
+
+def load_targets(league: str = "ncaa") -> TargetsDef:
+    if league not in TARGETS:
+        raise ValueError(f"unknown league {league!r}: one of {sorted(TARGETS)}")
+    return load_yaml(config_dir() / TARGETS[league], TargetsDef)
 
 
 @dataclass
@@ -71,16 +82,30 @@ class GameRecord:
     # PASS, PA, SCREEN, SHOT), the defense's blitzes, man coverages and all its calls
     books: tuple[tuple[str, str], tuple[str, str]] = (("", ""), ("", ""))
     calls: tuple[dict[str, int], dict[str, int]] = field(default_factory=lambda: ({}, {}))
+    drives: tuple[int, int] = (0, 0)  # each team's drives
+    kickoffs: tuple[int, int] = (0, 0)  # each team's kickoffs (onside kicks apart)
 
 
 @dataclass
 class Batch:
     seed: int
     world: Path
-    games: list[GameRecord] = field(default_factory=list)  # FBS against FBS
+    games: list[GameRecord] = field(default_factory=list)  # FBS against FBS (or NFL games)
     fcs: list[GameRecord] = field(default_factory=list)  # FBS (home) against FCS
     wall: float = 0.0
     rotated: bool = False  # the FBS games rotated the playbooks (not the AI's)
+    league: str = "ncaa"
+
+
+def _nfl_teams(conn: Any, season_year: int) -> tuple[list[str], dict[str, str]]:
+    """The NFL's teams and their conferences (AFC, NFC)."""
+    rows = conn.execute(
+        select(team.c.key, conference.c.key)
+        .join(membership, membership.c.team_id == team.c.id)
+        .join(conference, conference.c.id == membership.c.conference_id)
+        .where(membership.c.season == season_year, team.c.league == "nfl")
+        .order_by(team.c.key)).all()
+    return [k for k, _ in rows], {k: c for k, c in rows}
 
 
 def _fbs_and_fcs(conn: Any, season_year: int) -> tuple[list[str], dict[str, str], list[str]]:
@@ -141,21 +166,26 @@ def _calls(game: Game) -> tuple[dict[str, int], dict[str, int]]:
 
 
 def _play(teams: dict[str, TeamInput], home: str, away: str, key: str, seed: int,
-          books: tuple[tuple[str, str], tuple[str, str]] | None = None) -> GameRecord:
+          books: tuple[tuple[str, str], tuple[str, str]] | None = None,
+          league: str | None = None) -> GameRecord:
     h, a = teams[home], teams[away]
     if books is not None:
         h = replace(h, offense=books[0][0], defense=books[0][1])
         a = replace(a, offense=books[1][0], defense=books[1][1])
     start = time.perf_counter()
-    game = Game(GameSetup(h, a, key, seed))
+    game = Game(GameSetup(h, a, key, seed, league=league))
     report = game.run()
     seconds = time.perf_counter() - start
     snaps = sum(1 for p in game.log if p.kind in SNAP_KINDS)
     big20 = sum(1 for p in game.log if p.kind in ("run", "pass", "scramble") and p.yards >= 20)
+    drives = (sum(1 for d in game.drives if d.team == 0), sum(1 for d in game.drives if d.team == 1))
+    kicks = (sum(1 for p in game.log if p.kind == "kickoff" and p.offense == 0),
+             sum(1 for p in game.log if p.kind == "kickoff" and p.offense == 1))
     return GameRecord(home, away, float(h.rating or 0), float(a.rating or 0), h.level, a.level,
                       report.score, report.overtimes,
                       (report.team_stats(0), report.team_stats(1)), snaps, seconds, big20,
-                      ((h.offense, h.defense), (a.offense, a.defense)), _calls(game))
+                      ((h.offense, h.defense), (a.offense, a.defense)), _calls(game), drives,
+                      kicks)
 
 
 def rotation(i: int) -> tuple[tuple[str, str], tuple[str, str]]:
@@ -171,11 +201,14 @@ def rotation(i: int) -> tuple[tuple[str, str], tuple[str, str]]:
 
 def run_batch(world: Path, games: int, seed: int, fcs_games: int = 0,
               progress: Callable[[int, int], None] | None = None,
-              rotate: bool = False) -> Batch:
+              rotate: bool = False, league: str = "ncaa") -> Batch:
     """Play ``games`` FBS-against-FBS games (and ``fcs_games`` FBS-against-FCS games) in the
-    world at ``world``, read only; with ``rotate``, the FBS games rotate the playbooks."""
+    world at ``world``, read only; with ``rotate``, the FBS games rotate the playbooks. With
+    ``league="nfl"``, NFL games under the NFL's rules instead (no FCS games)."""
     from cfbcoach.api.session import open_read_only
 
+    if league == "nfl":
+        return _nfl_batch(world, games, seed, progress, rotate)
     targets = load_targets()
     batch = Batch(seed=seed, world=world, rotated=rotate)
     engine = open_read_only(world)
@@ -202,6 +235,35 @@ def run_batch(world: Path, games: int, seed: int, fcs_games: int = 0,
         batch.fcs.append(_play(teams, home, away, f"cal-fcs-{i}-{away}@{home}", seed))
         if progress is not None:
             progress(len(pairs) + i + 1, total)
+    batch.wall = time.perf_counter() - start
+    return batch
+
+
+def _nfl_batch(world: Path, games: int, seed: int,
+               progress: Callable[[int, int], None] | None, rotate: bool) -> Batch:
+    """``games`` NFL games between the world's NFL teams, under the NFL's rules."""
+    from cfbcoach.api.session import open_read_only
+
+    targets = load_targets("nfl")
+    batch = Batch(seed=seed, world=world, rotated=rotate, league="nfl")
+    engine = open_read_only(world)
+    try:
+        with engine.connect() as conn:
+            season_year = season_of(conn)
+            nfl, conf = _nfl_teams(conn, season_year)
+            if len(nfl) < 2:
+                raise ValueError(f"{world.name} has no NFL (build the world without --no-nfl)")
+            pairs = matchups(nfl, conf, games, seed, targets.conference_share)
+            teams = load_teams(conn, sorted({k for pair in pairs for k in pair}),
+                               season=season_year)
+    finally:
+        engine.dispose()
+    start = time.perf_counter()
+    for i, (home, away) in enumerate(pairs):
+        batch.games.append(_play(teams, home, away, f"cal-nfl-{i}-{away}@{home}", seed,
+                                 rotation(i) if rotate else None, league="nfl"))
+        if progress is not None:
+            progress(i + 1, len(pairs))
     batch.wall = time.perf_counter() - start
     return batch
 
