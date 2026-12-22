@@ -2740,3 +2740,4 @@ a.cc-honour:focus-visible { outline: 2px solid var(--cc-accent); outline-offset:
 .cc-kv dt { color: var(--cc-dim); }
 .cc-kv dd { margin: 0; font-weight: 600; }
 .cc-nfl-link { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
+.cc-nfl-round .cc-game-grid { grid-template-columns: minmax(0, 1fr); }

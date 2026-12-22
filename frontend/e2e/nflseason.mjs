@@ -39,7 +39,7 @@ if (!world.built || !world.teams_nfl) {
 const free = (await api('/saves')).slots.find((s) => !s.has_save) ?? { slot: 3 }
 await post('/career/new', { slot: free.slot, mode: 'classic', team: 'ohio-state', coach: 'Riley Shaw' })
 let started = Date.now()
-while ((await api('/career')).meta.game_date < '2026-10-06') await post('/career/advance', { to: 'week' })
+while ((await api('/career')).meta.career.game_date < '2026-10-06') await post('/career/advance', { to: 'week' })
 console.log(`simmed into October in ${((Date.now() - started) / 1000).toFixed(1)} s`)
 
 const errors = []
@@ -100,6 +100,7 @@ async function midSeason(page, size, phone) {
   stage = 'standings'
   await page.goto(new URL('/nfl/standings', base).href)
   await page.getByRole('heading', { name: 'NFL standings' }).waitFor()
+  await page.getByRole('heading', { name: 'AFC East' }).waitFor()
   for (const d of ['AFC East', 'AFC North', 'AFC South', 'AFC West']) {
     check(await page.getByRole('heading', { name: d }).isVisible(), `${size}: no ${d} table`)
   }
