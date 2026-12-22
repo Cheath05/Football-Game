@@ -31,9 +31,13 @@ def _team_in(d: dict[str, Any]) -> TeamInput:
 
 def setup_json(s: GameSetup) -> dict[str, Any]:
     return {"home": _team(s.home), "away": _team(s.away), "key": s.key, "seed": s.seed,
-            "neutral": s.neutral, "season": s.season}
+            "neutral": s.neutral, "season": s.season,
+            # The league's rules and whether it is a playoff game (no tie): an NFL game replays
+            # under the NFL's rules (older setups have neither: from the teams' levels).
+            "league": s.league, "playoff": s.playoff}
 
 
 def setup_from_json(d: dict[str, Any]) -> GameSetup:
     return GameSetup(_team_in(d["home"]), _team_in(d["away"]), d["key"], int(d["seed"]),
-                     neutral=bool(d["neutral"]), season=int(d["season"]))
+                     neutral=bool(d["neutral"]), season=int(d["season"]),
+                     league=d.get("league"), playoff=bool(d.get("playoff", False)))

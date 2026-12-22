@@ -210,7 +210,8 @@ def _calibrate(args: argparse.Namespace) -> int:
     path = _world(args)
     if path is None:
         return 1
-    targets = load_targets()
+    league = args.league
+    targets = load_targets(league)
     fcs = targets.fcs_games if args.fcs is None else args.fcs
 
     def progress(done: int, total: int) -> None:
@@ -219,11 +220,12 @@ def _calibrate(args: argparse.Namespace) -> int:
 
     if args.by_playbook:
         # every playbook in turn, so each gets the same sample; the league bands need the AI's
-        batch = run_batch(path, args.games, args.seed, 0, progress=progress, rotate=True)
+        batch = run_batch(path, args.games, args.seed, 0, progress=progress, rotate=True,
+                          league=league)
         print("\n".join(playbook_lines(batch)))
         print(f"wrote {write_playbooks(batch)}")
         return 0
-    batch = run_batch(path, args.games, args.seed, fcs, progress=progress)
+    batch = run_batch(path, args.games, args.seed, fcs, progress=progress, league=league)
     print("\n".join(lines(batch, targets)))
     print("\n".join(["", *playbook_lines(batch)]))
     print(f"wrote {write(batch, targets)} and {write_playbooks(batch)}")
@@ -333,6 +335,9 @@ def main(argv: list[str] | None = None) -> int:
     cal = sub.add_parser("calibrate", help="play a batch of games and compare its stats with "
                                            "the calibration targets")
     cal.add_argument("--games", type=int, default=200, help="FBS games (default 200)")
+    cal.add_argument("--league", choices=("ncaa", "nfl"), default="ncaa",
+                     help="nfl: NFL games under the NFL's rules, against "
+                          "data/config/leagues/nfl/game_targets.yaml (default ncaa)")
     cal.add_argument("--seed", type=int, default=1, help="the batch's seed (default 1)")
     cal.add_argument("--fcs", type=int, default=None,
                      help="FBS-against-FCS games (default: the targets file's)")

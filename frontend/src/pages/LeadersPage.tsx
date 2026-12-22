@@ -3,6 +3,7 @@ import { useNavigate, useSearch } from '@tanstack/react-router'
 
 import { useCareer, useHeismanWatch } from '../api/hooks'
 import { type LeadersOut, useLeaders, useQuickResults } from '../api/league'
+import { useNflLeaders } from '../api/nfl'
 import ConferencePicker from '../components/ConferencePicker'
 import HonourRow from '../components/HonourRow'
 import QueryProblem from '../components/QueryProblem'
@@ -24,31 +25,46 @@ export default function LeadersPage() {
   usePageHeader('Leaders', '/history')
   const search = useSearch({ from: '/leaders' })
   const navigate = useNavigate({ from: '/leaders' })
-  const set = (next: { view?: LeadersView; group?: GroupParam; season?: number; conference?: string }) => void navigate({ search: (s) => ({ ...s, ...next }), replace: true })
+  const set = (next: { view?: LeadersView; group?: GroupParam; season?: number; conference?: string; league?: 'nfl' }) => void navigate({ search: (s) => ({ ...s, ...next }), replace: true })
   const view = search.view ?? 'stats'
+  const nfl = search.league === 'nfl'
   return (
     <Stack gap="md">
       <div className="cc-section-head">
         <Title order={2}>Leaders</Title>
-        {view === 'stats' && <SeasonPicker value={search.season} onChange={(season) => set({ season })} />}
+        {view === 'stats' && !nfl && <SeasonPicker value={search.season} onChange={(season) => set({ season })} />}
       </div>
       <Segmented
-        label="What to show"
+        label="League"
         grow
         options={[
-          { value: 'stats', label: 'National leaders' },
-          { value: 'heisman', label: 'Heisman watch' },
+          { value: 'college', label: 'College' },
+          { value: 'nfl', label: 'NFL' },
         ]}
-        value={view}
-        onChange={(v) => set({ view: v === 'heisman' ? 'heisman' : undefined })}
+        value={nfl ? 'nfl' : 'college'}
+        onChange={(v) => set(v === 'nfl' ? { league: 'nfl', view: undefined, conference: undefined, season: undefined } : { league: undefined, season: undefined })}
       />
-      {view === 'heisman' ? <HeismanWatch /> : <Stats season={search.season} conference={search.conference} group={search.group ?? 'Passing'} onPick={set} />}
+      {!nfl && (
+        <Segmented
+          label="What to show"
+          grow
+          options={[
+            { value: 'stats', label: 'National leaders' },
+            { value: 'heisman', label: 'Heisman watch' },
+          ]}
+          value={view}
+          onChange={(v) => set({ view: v === 'heisman' ? 'heisman' : undefined })}
+        />
+      )}
+      {view === 'heisman' && !nfl ? <HeismanWatch /> : <Stats season={search.season} conference={nfl ? undefined : search.conference} group={search.group ?? 'Passing'} onPick={set} nfl={nfl} />}
     </Stack>
   )
 }
 
-function Stats({ season, conference, group, onPick }: { season?: number; conference?: string; group: LeadersGroup; onPick: (next: { group?: GroupParam; conference?: string }) => void }) {
-  const leaders = useLeaders(season, conference)
+function Stats({ season, conference, group, onPick, nfl = false }: { season?: number; conference?: string; group: LeadersGroup; onPick: (next: { group?: GroupParam; conference?: string }) => void; nfl?: boolean }) {
+  const college = useLeaders(nfl ? undefined : season, conference)
+  const pros = useNflLeaders(season, nfl)
+  const leaders = nfl ? pros : college
   const own = useQuickResults().data?.own ?? null
   const career = useCareer()
   const mine = career.data ? careerTeam(career.data.meta) : null
@@ -57,7 +73,7 @@ function Stats({ season, conference, group, onPick }: { season?: number; confere
   if (!l) return <Skeleton h={480} radius="lg" />
   return (
     <>
-      <ConferencePicker conferences={l.conferences} value={conference ?? null} mine={own} onChange={(c) => onPick({ conference: c ?? undefined })} />
+      {!nfl && <ConferencePicker conferences={l.conferences} value={conference ?? null} mine={own} onChange={(c) => onPick({ conference: c ?? undefined })} />}
       <Segmented
         label="Stat group"
         variant="chips"
@@ -66,7 +82,7 @@ function Stats({ season, conference, group, onPick }: { season?: number; confere
         onChange={(g) => onPick({ group: g === 'Passing' ? undefined : g })}
       />
       <Text size="sm" c="dimmed">
-        {about(l)}
+        {nfl ? `${l.current ? `${l.season} so far` : `The ${l.season} season`}, the NFL’s regular season. Passer rating needs ${l.min_rating_attempts} attempts a team game.` : about(l)}
       </Text>
       {l.categories
         .filter((c) => c.group === group)

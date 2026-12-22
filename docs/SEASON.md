@@ -1429,3 +1429,22 @@ user last set his game plan for), and the backups are files.
 - **After a game:** the summary under each of the user's games in Continue's summary, on the final
   screen of a watched game and on the game's page; "Undo this sim" under Continue's summary.
 - **Settings:** Undo last sim, with where it goes back to; a dialog says what's lost first.
+
+## The NFL season (N2b)
+
+The NFL plays its season alongside college football's on the one career calendar (docs/NFL.md,
+"What's built", N2b). The career loop's events (`career/loop.py`) include the NFL's
+(`nfl/season.py`): a game day (`nfl_games`), the All-Pro teams (`nfl_all_pro`) and NFL Honors
+(`nfl_honors`). An NFL event runs when it is the earliest and within the advance's reach (before
+`until`, the regular season's end, the week's end or Continue's next key morning); on a day with
+college games it comes after them. It never stops an advance, writes only the NFL's own tables, news
+items of kind `nfl` and its `game_meta` progress, and draws only from `nfl-…` streams, so a college
+season plays the same with or without it.
+
+- **Jan–Feb overlap:** the NFL's playoffs run after the CFP final. In the offseason, its events run
+  before each portal step; once the portal is done, Continue plays one NFL game day at a time, and
+  `next_season` plays what is left (`finish_season`) before the rollover, then schedules the next
+  season (`new_season`, N3's hook).
+- **API and pages:** `GET /api/nfl/*`; the NFL pages (`/nfl`, `/nfl/standings`, `/nfl/playoffs`,
+  `/nfl/awards`, `/nfl/games/$id`), Home's Around the NFL and its NFL news section.
+

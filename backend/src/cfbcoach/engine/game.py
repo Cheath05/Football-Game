@@ -61,6 +61,7 @@ from cfbcoach.engine.coordinator import (
     formation_for,
     fourth_down,
     ice,
+    kick_aim,
     kick_setup,
     kneel,
     observe,
@@ -77,6 +78,7 @@ from cfbcoach.engine.coordinator import (
 )
 from cfbcoach.engine.injuries import hurt, injure
 from cfbcoach.engine.inputs import GamePlan, GameSetup
+from cfbcoach.engine.leagues import league_of_levels
 from cfbcoach.engine.lineup import CompositeSpec, Man, Roster
 from cfbcoach.engine.matchup import set_cap
 from cfbcoach.engine.report import (
@@ -94,7 +96,14 @@ from cfbcoach.engine.report import (
 )
 from cfbcoach.engine.resolve_pass import resolve_pass
 from cfbcoach.engine.resolve_run import resolve_rpo, resolve_run
-from cfbcoach.engine.resolve_special import Kick, extra_point, field_goal, kickoff, punt
+from cfbcoach.engine.resolve_special import (
+    Kick,
+    extra_point,
+    field_goal,
+    kickoff,
+    punt,
+    return_edge,
+)
 from cfbcoach.engine.state import (
     DEF_TD,
     END,
@@ -176,7 +185,8 @@ class Game:
     """One game between two teams (see the module's docstring)."""
 
     def __init__(self, setup: GameSetup, football: Football | None = None) -> None:
-        fb = football or load_football()
+        league = setup.league or league_of_levels(setup.home.level, setup.away.level)
+        fb = football or load_football(league)
         for team in (setup.home, setup.away):
             if team.offense not in fb.offense_books:
                 raise ValueError(f"{team.key}: no offensive playbook {team.offense!r}")
@@ -196,6 +206,8 @@ class Game:
         self.drops = tuple(tuple(getattr(fb.tuning.pass_.drops, d)) for d in DROPS)
         self.tallies = (Tally(), Tally())
         self.loud = not setup.neutral  # the home crowd: noise for the visiting offense
+        # the game can end level: the rules have ties (the NFL's) and the setup allows one
+        self.allow_tie = fb.rules.overtime.ties and setup.allow_tie
         r = fb.rules
         winner = 0 if self.rng.random() < 0.5 else 1  # the coin toss: the winner defers
         self.state = GameState(r.quarter_seconds, r.timeouts_per_half, winner)
@@ -235,6 +247,7 @@ class Game:
         self.last_used: float | None = None  # play-clock seconds used before the last snap
         self._delay = False  # the coming snap is a delay of game (the user let the clock run out)
         self._spiking = False  # the coming snap is a spike (decided before the play clock ran)
+        self._clock_ran = False  # the game clock was running at the coming snap
         # A watched game records each snap for the choreographer (engine/trace.py): no draws.
         self.tracing = False
         self.trace: Trace | None = None
@@ -274,7 +287,7 @@ class Game:
         return GameReport(self.setup.key, self.setup.seed, self.setup.season,
                           self.setup.neutral, (teams[0], teams[1]),
                           (st.score[0], st.score[1]), (list(st.periods[0]), list(st.periods[1])),
-                          st.ot, (self.rosters[0].men, self.rosters[1].men), self.tallies,
+                          st.ot or st.xt, (self.rosters[0].men, self.rosters[1].men), self.tallies,
                           self.scoring, self.drives, self.log, self.injuries)
 
     def apply(self, command: Mapping[str, Any]) -> None:
@@ -391,6 +404,7 @@ class Game:
         self.last_used = None
         self._delay = False
         self._spiking = False
+        self._clock_ran = False
         while st.phase != END:
             if st.phase in (SCRIMMAGE, KICKOFF) and not st.ot and st.clock <= 0 \
                     and not st.untimed:
@@ -603,6 +617,7 @@ class Game:
         if st.clock_mode == ON_SNAP or st.untimed:
             st.clock_mode = ON_SNAP
             return False
+        self._clock_ran = True
         side = st.offense
         mode = CLOCK_NORMAL if calm else clock_mode(st, side, self.fb)
         used = play_clock_used(self.fb, self.plans[side], mode, u[U_TEMPO])
@@ -789,6 +804,8 @@ class Game:
             if self.tracing:
                 self.trace = Trace("presnap", side, st.yardline, self.rosters, s, foul=foul)
             self._penalty(p, foul, s)
+            if foul.against_offense and self._clock_ran:
+                self._foul_runoff(side)
             return
         res = self._resolve(s)
         if self.tracing:
@@ -829,6 +846,21 @@ class Game:
         self._settle(p, s, res, drive, live if live is not None and live.declined else None,
                      live if live is not None and live.penalty is _GROUNDING else None)
         self._injury(p, s, res)
+
+    def _foul_runoff(self, side: int) -> None:
+        """The runoff (rules.yaml ``runoff``): an offensive foul before the snap stopped a
+        running clock late in a half, so ``runoff`` seconds come off it (the half can end on it)
+        and it starts again on the ready-for-play."""
+        st = self.state
+        r = self.fb.rules
+        if not r.runoff or st.ot or st.untimed:
+            return
+        if st.half_seconds_left(r.quarters, r.quarter_seconds) > r.runoff_inside:
+            return
+        rules.run_clock(self, float(min(r.runoff, st.clock)), side, between=True)
+        st.clock_mode = READY
+        if self._last is not None:
+            self._last.text += f", {r.runoff}-second runoff"
 
     def _result_ep(self, s: Snap, res: Result) -> float:
         """The offense's expected points after the play as it happened (for penalty choices)."""
@@ -883,7 +915,7 @@ class Game:
             self.two_minute_due = False
             st.clock_mode = ON_SNAP
             if st.clock > 0:
-                self.log_event("timeout", "Two-minute timeout")
+                self.log_event("timeout", self.fb.rules.two_minute_name)
         self._close(p)
         self._last = p
 
@@ -1130,7 +1162,7 @@ class Game:
         if self.two_minute_due:
             self.two_minute_due = False
             if st.clock > 0:
-                self.log_event("timeout", "Two-minute timeout")
+                self.log_event("timeout", self.fb.rules.two_minute_name)
 
     def _return_stats(self, k: Kick, kickoff_return: bool) -> None:
         r = k.returner
@@ -1168,7 +1200,12 @@ class Game:
         if cmd is not None and not st.free_kick:
             kick_onside = cmd["choice"] == "onside"
             surprise = kick_onside and surprise
-        k = kickoff(self, self.rosters[side], self.rosters[recv], spot, kick_onside, surprise)
+        aim: bool | None = None
+        if fb.special.kickoff.style == "dynamic" and not st.free_kick and not kick_onside:
+            aim = kick_aim(fb, st, u[U_CHOICE],
+                           return_edge(self.rosters[side], self.rosters[recv]))
+        k = kickoff(self, self.rosters[side], self.rosters[recv], spot, kick_onside, surprise,
+                    aim)
         if self.tracing:
             self.trace = Trace("onside" if kick_onside else "kickoff", side, spot, self.rosters,
                                kick=k)
@@ -1195,6 +1232,9 @@ class Game:
             return
         if k.touchback:
             p.text = f"{kicker} kickoff for {k.distance} yds for a touchback"
+        elif k.short:
+            p.text = (f"{kicker} kickoff for {k.distance} yds, short of the landing zone, ball "
+                      f"on the {spot_text(k.spot, own, other)}")
         elif k.oob:
             p.text = f"{kicker} kickoff out of bounds, ball on the {spot_text(k.spot, own, other)}"
         elif k.fair_catch:
@@ -1387,6 +1427,8 @@ class Game:
         drive_n = d.n if d is not None and d.team == side and d.result == "TD" else None
         score = self.pending_score
         if not two:
+            if fb.rules.kick_try_spot is not None:
+                st.yardline = fb.rules.kick_try_spot  # a kicked try is snapped from farther out
             k = extra_point(self, self.rosters[side])
             if self.tracing:
                 self.trace = Trace("xp", side, st.yardline, self.rosters, kick=k)

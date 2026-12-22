@@ -118,7 +118,21 @@ class EngineSim:
 
         setup = GameSetup(key=key, seed=seed, season=season, home=cast(TeamInput, home),
                           away=cast(TeamInput, away), neutral=neutral)
-        report = play_game(setup)
+        return self._played(setup, play_game(setup), keep_report)
+
+    def play_league(self, home: object, away: object, *, key: str, seed: int, season: int,
+                    neutral: bool, league: str, playoff: bool) -> Played:
+        """A game under ``league``'s rules (the NFL's: engine.leagues); a playoff game can't end
+        in a tie."""
+        from cfbcoach.engine import Game, GameSetup, TeamInput
+        from cfbcoach.engine.leagues import football_for
+
+        setup = GameSetup(key=key, seed=seed, season=season, home=cast(TeamInput, home),
+                          away=cast(TeamInput, away), neutral=neutral, league=league,
+                          playoff=playoff)
+        return self._played(setup, Game(setup, football_for(league)).run(), False)
+
+    def _played(self, setup: Any, report: Any, keep_report: bool) -> Played:
         if keep_report:
             from cfbcoach.live.setup import setup_json
 
@@ -155,6 +169,19 @@ class EngineSim:
 
         return {key: (t.offense, t.defense)
                 for key, t in load_teams(conn, keys, season=season).items()}
+
+
+def play_league(sim: Simulator, home: object, away: object, *, key: str, seed: int,
+                season: int, neutral: bool, league: str, playoff: bool) -> Played:
+    """A game in another league than college football's (the NFL), on ``sim``'s
+    ``play_league`` when it has one (the real engine), else its ``play`` (test fakes)."""
+    league_play = getattr(sim, "play_league", None)
+    if league_play is None:
+        return sim.play(home, away, key=key, seed=seed, season=season, neutral=neutral,
+                        keep_report=False)
+    played: Played = league_play(home, away, key=key, seed=seed, season=season,
+                                 neutral=neutral, league=league, playoff=playoff)
+    return played
 
 
 def default_sim() -> Simulator:

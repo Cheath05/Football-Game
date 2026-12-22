@@ -13,10 +13,12 @@ from sqlalchemy.engine.interfaces import DBAPIConnection
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.pool import ConnectionPoolEntry, QueuePool
 
-from cfbcoach.career.meta import CareerMeta, CareerMode, CareerSettings
+from cfbcoach.career.meta import CareerError, CareerMeta, CareerMode, CareerSettings, read_career
 from cfbcoach.career.new import START_STAGES, start_career
 from cfbcoach.career.sim import Simulator
 from cfbcoach.core.paths import data_dir, saves_dir
+from cfbcoach.nfl.season import ensure as nfl_ensure
+from cfbcoach.nfl.upgrade import add_nfl
 from cfbcoach.persistence.database import (
     SchemaMismatch,
     check_schema,
@@ -197,12 +199,28 @@ class CareerSession:
         try:
             migrate(engine)  # the working copy only; the save file changes on the next save
             check_schema(engine)
+            self._add_nfl(engine)
         except Exception:
             engine.dispose()
             raise
         self.close()  # only now: a career that fails to open leaves the open one be
         self._engine = engine
         self.slot = slot
+
+    def _add_nfl(self, engine: Engine) -> None:
+        """A career saved before the NFL gains it from the base world (nfl/upgrade.py), once;
+        the career loop sets its season up on the next advance."""
+        try:
+            base = self.base_world_engine()
+        except (NoWorld, SchemaMismatch):
+            return
+        try:
+            add_nfl(engine, base)
+            with engine.connect() as conn:
+                if nfl_ensure(conn, read_career(conn)):
+                    conn.commit()
+        except CareerError:  # not a career's save: left to the checks that refuse it
+            return
 
     def new_career(self, slot: int, *, mode: CareerMode, team: str, coach: str, seed: int,
                    settings: CareerSettings | None = None,

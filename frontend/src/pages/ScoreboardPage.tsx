@@ -5,6 +5,7 @@ import { useCareer, useConferences, useScoreboard } from '../api/hooks'
 import type { GameLine } from '../api/types'
 import ConferencePicker from '../components/ConferencePicker'
 import GameCard from '../components/GameCard'
+import { LeagueSwitch } from '../components/NflNav'
 import QueryProblem from '../components/QueryProblem'
 import SeasonPicker from '../components/SeasonPicker'
 import WeekPicker from '../components/WeekPicker'
@@ -40,6 +41,7 @@ export default function ScoreboardPage() {
         <Title order={2}>Scoreboard</Title>
         <SeasonPicker value={search.season} onChange={(season) => void navigate({ search: (s) => ({ ...s, season, week: undefined }), replace: true })} />
       </div>
+      <LeagueSwitch league="college" college="/scoreboard" nfl="/nfl" />
       {!data ? (
         <Skeleton h={420} radius="lg" />
       ) : (

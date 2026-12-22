@@ -1,0 +1,73 @@
+import { Skeleton, Stack, Text } from '@mantine/core'
+import { useNavigate, useParams, useSearch } from '@tanstack/react-router'
+
+import { ApiError } from '../api/client'
+import { useNflGame } from '../api/nfl'
+import GameReportView from '../components/game/GameReportView'
+import PageBack from '../components/PageBack'
+import QueryProblem from '../components/QueryProblem'
+import { usePageHeader } from '../lib/pageHeader'
+import { NotFoundPage } from './NotFoundPage'
+
+const noPlaybook = (_kind: 'offense' | 'defense', key: string) => key
+
+// An NFL game's box score: the college game page's report (scoreboard, team stats, player lines),
+// rebuilt from the stored box score, with no plays, drives or scoring.
+export default function NflGamePage() {
+  const { id } = useParams({ from: '/nfl/games/$id' })
+  const search = useSearch({ from: '/nfl/games/$id' })
+  const navigate = useNavigate({ from: '/nfl/games/$id' })
+  const gameId = Number(id)
+  const game = useNflGame(gameId)
+  const report = game.data
+  usePageHeader(report ? `${report.away.school} at ${report.home.school}` : null, '/nfl')
+
+  if (!Number.isInteger(gameId) || gameId <= 0) return <NotFoundPage />
+  if (game.error) {
+    if (game.error instanceof ApiError && game.error.answered && (game.error.status === 404 || game.error.status === 409)) {
+      return (
+        <Stack gap="md">
+          <PageBack parent="/nfl" />
+          <Text c="dimmed">This NFL game hasn’t been played, or isn’t in this career.</Text>
+        </Stack>
+      )
+    }
+    return <QueryProblem error={game.error} onRetry={() => void game.refetch()} />
+  }
+  return (
+    <Stack gap="md">
+      <PageBack parent="/nfl" />
+      {!report ? (
+        <>
+          <Skeleton h={150} radius="lg" />
+          <Skeleton h={400} radius="lg" />
+        </>
+      ) : (
+        <GameReportView
+          report={report}
+          tab={search.tab ?? 'box'}
+          onTab={(tab) =>
+            void navigate({
+              search: (prev) => ({
+                ...prev,
+                tab: tab === 'box' ? undefined : tab,
+              }),
+              replace: true,
+            })
+          }
+          side={search.side ?? 'away'}
+          onSide={(side) =>
+            void navigate({
+              search: (prev) => ({
+                ...prev,
+                side: side === 'away' ? undefined : side,
+              }),
+              replace: true,
+            })
+          }
+          playbookName={noPlaybook}
+        />
+      )}
+    </Stack>
+  )
+}

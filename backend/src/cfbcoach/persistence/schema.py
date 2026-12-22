@@ -24,7 +24,7 @@ from sqlalchemy import (
 
 from cfbcoach.domain.attributes import ATTRIBUTE_KEYS
 
-SCHEMA_VERSION = 11  # bump on any schema change and add a step to persistence/migrations.py
+SCHEMA_VERSION = 12  # bump on any schema change and add a step to persistence/migrations.py
 
 metadata = MetaData()
 
@@ -546,5 +546,7 @@ PLAYER_V10_TABLES = (player_season_start, stay_pitch)
 
 # --- Recruiting (M7): defined in recruiting/tables.py on this metadata ------------------------
 # --- Honours (M9): defined in history/tables.py on this metadata -----------------------------
+# --- The NFL season (v12, N2b): defined in nfl/tables.py on this metadata ---------------------
 import cfbcoach.history.tables  # noqa: E402, F401
+import cfbcoach.nfl.tables  # noqa: E402, F401
 import cfbcoach.recruiting.tables  # noqa: E402, F401

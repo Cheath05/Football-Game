@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Conference, TeamSummary } from '../api/types'
-import { divisionCards, experience, experienceWords, isPro, levelFrom, levelParam } from './nfl'
+import type { NflGame } from '../api/nfl'
+import { bracketColumns, clinchMark, divisionCards, experience, experienceWords, isPro, levelFrom, levelParam, nflNotes, nflWinner, pctText, powerMove } from './nfl'
 
 const team = (key: string, division: string | null): TeamSummary => ({
   key,
@@ -62,5 +63,44 @@ describe('a pro’s experience', () => {
     expect(isPro({ years_pro: 0 })).toBe(true)
     expect(isPro({ years_pro: null })).toBe(false)
     expect(isPro({})).toBe(false)
+  })
+})
+
+describe('the NFL season', () => {
+  const game = (home: number | null, away: number | null, status = 'final') => ({ status, home: { score: home }, away: { score: away } })
+
+  it('knows a tie from a win', () => {
+    expect(nflWinner(game(20, 17))).toBe('home')
+    expect(nflWinner(game(10, 24))).toBe('away')
+    expect(nflWinner(game(23, 23))).toBe('tie')
+    expect(nflWinner(game(null, null, 'scheduled'))).toBeNull()
+  })
+
+  it('writes the standings as the NFL does', () => {
+    expect(pctText(0.647)).toBe('.647')
+    expect(pctText(1)).toBe('1.000')
+    expect(pctText(0)).toBe('.000')
+    expect(clinchMark('division')).toBe('z')
+    expect(clinchMark('playoffs')).toBe('x')
+    expect(clinchMark(null)).toBe('')
+    expect(powerMove(3, 6)).toBe('▲3')
+    expect(powerMove(7, 5)).toBe('▼2')
+    expect(powerMove(1, 1)).toBe('')
+    expect(powerMove(4, null)).toBe('')
+  })
+
+  it('notes division games and neutral sites', () => {
+    expect(nflNotes({ kind: 'regular', division_game: true, neutral: false, site: null })).toEqual(['Division'])
+    expect(nflNotes({ kind: 'playoff', division_game: true, neutral: true, site: 'SoFi Stadium' })).toEqual(['At SoFi Stadium'])
+  })
+
+  it('splits a round by conference', () => {
+    const g = (conference: string) => ({ home: { conference } }) as unknown as NflGame
+    const round = { key: 'wild-card', name: 'Wild Card', dates: [], games: [g('nfc'), g('afc'), g('afc')] }
+    expect(bracketColumns(round).map((c) => [c.conference, c.games.length])).toEqual([
+      ['afc', 2],
+      ['nfc', 1],
+    ])
+    expect(bracketColumns({ ...round, key: 'super-bowl', games: [g('nfc')] }).map((c) => c.conference)).toEqual(['nfl'])
   })
 })

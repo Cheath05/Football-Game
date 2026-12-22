@@ -48,7 +48,7 @@ go on. Each can be changed later.
   - The real 2026 schedule is used instead when a free machine-readable source exists.
 - **Coaches:** generated names *(default)*, as for college staff.
 
-## Rules (`data/config/leagues/nfl/rules.yaml`)
+## Rules (`data/config/leagues/nfl/football/`, built in N2a: docs/ENGINE.md, "League rules")
 
 The snap engine is shared: one engine, with rules switched per league in YAML.
 
@@ -59,13 +59,13 @@ The snap engine is shared: one engine, with rules switched per league in YAML.
 - **Kickoffs:** the dynamic kickoff, with its landing zone and the touchback at the 35 (the 2025 rule).
   Onside kicks must be declared.
 - **Overtime:** a 10-minute period in the regular season, with ties allowed. Both teams get the ball
-  unless the first possession scores a touchdown, under the current rule as researched. Playoff games
+  unless the first possession's kicking team scores a safety (the 2025 rule). Playoff games
   continue until there is a winner.
 - **Other:**
-  - The NFL's hash width becomes a rules parameter. The engine already uses NFL hashes everywhere, so
-    college gets its own width (20 and 33⅓ yards from the sideline).
-  - One foot in bounds.
-  - A runner is down only when touched.
+  - Hash marks: the engine resolves nothing by the hash, and only the pictures use the NFL's hashes, for
+    both leagues. College keeps them as they are, so nothing in college changes.
+  - Two feet in bounds on a catch (college: one).
+  - A runner is down only when touched (college: when he goes down).
 - **Calibration:** NFL per-team-game targets, from the real 2025 season, go in
   `data/config/leagues/nfl/game_targets.yaml`, with their own tuning. Accepting the work takes 1,000 games
   (CLAUDE.md).
@@ -209,6 +209,150 @@ Agents do the work in parallel where the pieces don't overlap. Only one heavy jo
   - API: `/api/conferences?league=nfl`; NFL counts in `/api/world`; pro fields on rosters and players.
 - **Not yet** (N2 onwards): NFL games, schedules, standings, contracts, aging of pros, the draft into NFL
   teams, free agency and trades. Pros are frozen as built.
+
+### N2a, NFL game rules in the one snap engine (21 Dec 2026)
+
+- **Per-league football:** `load_football(league)` and `engine/leagues.py football_for(league)`. The
+  NFL's override files are in `data/config/leagues/nfl/football/` (`rules`, `special_teams`,
+  `coordinators`, `tuning`), merged over college football's. College's files, and every college game,
+  are unchanged.
+- **Choosing the league:** a game between two NFL teams plays by the NFL's rules (`GameSetup.league`,
+  or the teams' levels). `GameSetup.playoff` marks a game that must have a winner.
+- **The rules:**
+  - The clock runs on first downs. There is a two-minute warning in each half.
+  - Out of bounds stops the clock only in the last 2:00 of the 1st half and the last 5:00 of the 2nd.
+  - The 10-second runoff.
+  - The PAT is from the 15 and the 2-point try from the 2.
+  - The dynamic kickoff: short or out of bounds gives the ball at the 40. A ball that lands in the zone
+    and rolls in is a touchback at the 20; one that lands in the end zone in the air is a touchback at
+    the 35. There is no fair catch.
+  - Onside kicks are declared.
+  - Two feet in bounds, and a runner who falls untouched isn't down.
+  - NFL overtime: a 10-minute period in the regular season, with a tie possible; 15-minute periods
+    until a winner in the playoffs.
+  - Hash marks are unchanged (docs/ENGINE.md, "League rules").
+- **Ties:** `GameReport.winner` is None and the JSON `"winner"` is `null`.
+  `GameResult(tie_allowed=True)` has `tied` and `outcome(team)`.
+- **NFL coordinators:**
+  - The clock: more of the play clock used.
+  - The 4th-down chart and a field-goal threshold.
+  - The NFL's 2-point chart.
+  - Dynamic-kickoff aims: for the landing zone (a return) or deep (a touchback at the 35), by the
+    coverage against the returner and the score late.
+- **NFL tuning** makes up for Madden's rating scale. Against FBS starters, NFL starters rate
+  10–13 points higher at route running and coverage, 6–7 at hands, RB vision and K leg, and about
+  13 lower at QB decisions. Defensive composites are only 1–3 points higher.
+- **Calibration:** `cfbcoach calibrate --league nfl --games N` (NFL-against-NFL games, 76% within a
+  conference). The targets are `data/config/leagues/nfl/game_targets.yaml`, from the 2025 table below.
+  The 1,000-game acceptance batch (seed 1, the generated-from-Madden world) is in band on every tuned
+  stat:
+
+| Stat | Sim | Band | Real 2025 |
+|---|---|---|---|
+| Points | 23.26 | 22–24 | 23.0 |
+| Plays | 60.17 | 59.5–62 | 60.6 |
+| Yards per play | 5.30 | 5.25–5.6 | 5.41 |
+| Pass attempts | 31.51 | 31–33.5 | 32.1 |
+| Completion % | 65.10 | 63–65.5 | 64.3 |
+| Yards per attempt | 6.80 | 6.75–7.25 | 7.0 |
+| Rushes (sacks apart) | 26.35 | 25–27.5 | 26.1 |
+| Yards per rush | 4.58 | 4.3–4.7 | 4.51 |
+| Sacks | 2.31 | 2.15–2.6 | 2.37 |
+| Interceptions | 0.68 | 0.6–0.8 | 0.70 |
+| Fumbles lost | 0.47 | 0.38–0.54 | 0.46 |
+| Penalties | 6.38 | 5.9–6.9 | about 6.4 |
+| 3rd-down conversion % | 39.10 | 38–41 | 39.5 |
+| 4th-down attempts | 1.75 | 1.4–1.85 | 1.63 |
+| 4th-down conversion % | 55.39 | 50–60 | 55 |
+| Field goal attempts | 2.09 | 1.8–2.2 | 2.0 |
+| Field goal % | 85.06 | 83.5–87.5 | 85.6 |
+| Punts | 3.79 | 3.25–3.85 | 3.55 |
+| Drives | 10.81 | 10.1–10.9 | 10.5 |
+| Seconds per play | 29.91 | 29–30.4 | about 29.7 |
+| Kicked try % (from the 15) | 95.72 | 94.5–97 | 95.9 |
+| Kickoffs returned % | 72.31 | 70–78 | 74 |
+
+  Reported but not tuned to:
+
+  | Stat | Sim | Real 2025 |
+  |---|---|---|
+  | Margin standard deviation | 12.9 | 14.2 |
+  | Home edge (points) | 1.4 | 2.2 |
+  | Overtime | 8.2% of games | 5.1% |
+  | Ties | 0.8% of games | |
+  | 2-point conversion | 54.7% | 46% |
+
+  The sim's games are a little closer than real ones: margins are tighter, so more games go to
+  overtime. That is the same spread as college football's, left for a later pass.
+- **Tests:** `tests/engine/test_engine_nfl.py` covers:
+  - every rule above;
+  - overtime possession, sudden death, the safety, the tie and playoff overtime;
+  - NFL determinism: watched, instant, traced and replayed games are the same;
+  - that the leagues don't share cached call tables;
+  - an NFL golden game, `engine_golden_nfl.json`.
+
+  The college golden game is unchanged.
+
+### N2b, the NFL season alongside college every career (21 Dec 2026)
+
+- **The calendar** (`data/config/leagues/nfl/calendar.yaml`, `defs/nfl_season.py`, `nfl/calendar.py`):
+  real dates by rule (Labor Day anchors the season; 2026's opener is Wed 9 Sep by override). 2026:
+  Week 18 on 9–10 Jan 2027, Wild Card 16–18 Jan, Divisional 23–24 Jan, Conference 31 Jan, Super Bowl
+  LXI on Sun 14 Feb 2027 at SoFi Stadium (Super Bowl sites by year, then an assumed rotation). Also the
+  trade deadline (10 Nov), the franchise tag window (17 Feb–3 Mar), free agency (11 Mar) and the draft
+  (29 Apr–1 May 2027): calendar entries for N3. Every game keeps its week.
+- **The schedule** (`nfl/schedule.py`): the real one when nflverse's `games.csv` has the season (the
+  world build copies it into the world's meta, `nfl.schedules`, so the phone plays it too; else
+  `data/raw/nflverse/games.csv`; abbreviations to team keys, `LA` → the Rams; results ignored;
+  international games neutral, with their stadium). Otherwise the NFL's formula from last season's
+  places (its standings, or roster ratings before the first): 6 division games, 4 against a
+  same-conference division (3-year rotation), 4 against an other-conference division (4-year
+  rotation), 2 same-place, and a 17th against a same-place team of a non-rotation other-conference
+  division (the NFC hosts in even years). Every team plays 17 (8 or 9 at home), with one bye in weeks
+  5–14; game days Thursday, Sunday and Monday (Thanksgiving's three, two Saturday games in Week 18).
+  Deterministic for a seed (`nfl-schedule` stream). `season.yaml`'s `schedule` holds the rotations.
+- **Playing the games** (`nfl/season.py`): the career loop (`career/loop.py`) runs the NFL's events
+  (`nfl_games` game days, `nfl_all_pro`, `nfl_honors`) in date order with college football's, after
+  a day's college games; they never stop an advance and touch nothing of college football's (their
+  own tables and `nfl-…` random streams). Through the offseason Continue plays one NFL game day at a
+  time once the portal is done; `next_season` plays what's left before the rollover. The engine plays
+  them under the NFL's rules (`GameSetup(league="nfl", playoff=…)`: ties possible in the regular
+  season); Quick results covers the NFL's regular season unless the user follows "NFL" (Settings),
+  a quick overtime game ending tied now and then (`quick.tie_share_of_overtime`). Box scores, player
+  lines and injuries (`nfl_player_state`, counted down by NFL week) are kept as for college.
+- **Standings** (`nfl/standings.py`): W-L-T, a tie half a win; the NFL's division and wild-card
+  procedures (head-to-head or sweep, division record, common games (min 4 for wild cards), conference
+  record, strength of victory and of schedule, a coin toss from the `nfl-tiebreak` stream), restarting
+  at step 1 when a group shrinks, and a division's tied clubs cut to its best first.
+- **Playoffs** (`nfl/playoffs.py`): 7 a conference, only the top seed has a bye, reseeded after the
+  Wild Card round, the conference championships and the Super Bowl at its neutral site. The champion
+  is a `champion` row of kind `nfl` (college readers leave it out).
+- **News, power rankings and awards:** a few headlines a week (upsets by the power rankings,
+  blowouts, shootouts, ties, big games), clinches (division titles, playoff spots), the playoff field,
+  each playoff result and the champion, in Home's new **NFL** news section (`season.yaml`'s `news`).
+  Weekly power rankings (`nfl/power.py`: margin-capped ratings against the schedule, a roster prior
+  early). The All-Pro teams after Week 18 and the MVP, OPOY, DPOY, OROY and DROY (with finalists) at
+  NFL Honors (`nfl/awards.py`; production and overall within the position, team winning, a little
+  story), and the Super Bowl MVP. NFL leaders with the NFL passer rating (14 attempts a team game).
+- **Save schema v12:** `nfl_game`, `nfl_team_game_stat`, `nfl_player_game_stat`, `nfl_player_state`,
+  `nfl_award`; each season's progress in `game_meta` (`nfl-<season>`).
+- **Existing careers:** a save without NFL rows gains the NFL from the current base world when it
+  loads (`nfl/upgrade.py`: conferences, teams, players and free agents, renumbered after the save's
+  own rows), once; its season is scheduled if the date allows, else it starts next season and the
+  scoreboard and news say so.
+- **The rollover:** the NFL season is always finished first; NFL rosters carry over as they are
+  (`nfl.season.new_season` is the hook for N3's aging, contracts and draft).
+- **API** (`api/nfl.py`): `GET /api/nfl/scoreboard`, `/standings`, `/playoffs`, `/teams/{key}`,
+  `/games/{id}`, `/awards`, `/leaders`, `/around`; quick results list "NFL".
+- **Pages:** NFL in the menu: Scores, Standings (divisions and power rankings), Playoffs (picture,
+  bracket, champion, Super Bowl history) and Awards; NFL box scores on the college game page's
+  report; an NFL team's page shows its season; Home's folded Around the NFL card; College / NFL
+  switches on Scoreboard, Standings and Leaders.
+- **Tests:** `tests/unit/test_nfl_season.py` (calendar, schedule import and formula, standings with
+  ties and tiebreakers, seeding and reseeding, power, passer rating), `tests/career/test_nfl_season.py`
+  (a whole season beside college, the same for a seed, quick results, old saves),
+  `tests/career/test_nfl_api.py`, `tests/career/test_career_nfl.py` (college unchanged with the NFL
+  season running), vitest in `lib/nfl.test.ts`, and `frontend/e2e/nflseason.mjs`.
 
 ## Research (21 Dec 2026; sources in the research notes, summarised)
 

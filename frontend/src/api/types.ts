@@ -262,7 +262,8 @@ export interface GameReport {
   home: TeamLine
   away: TeamLine
   overtimes: number // 0 when it ended in regulation
-  winner: Side // no ties in college football
+  winner: Side | null // no ties in college football; null: a tied NFL game
+  league?: 'nfl' // an NFL game (GET /api/nfl/games/{id}): no playbooks, no plays
   team_stats: Record<Side, TeamStats>
   players: Record<Side, PlayerLines>
   scoring: ScoringPlay[]
@@ -1762,7 +1763,7 @@ export interface Chance {
   standing: number | null // where the user stands with him; null: not recruiting him
 }
 
-export type NewsSection = 'team' | 'conference' | 'recruiting' | 'national'
+export type NewsSection = 'team' | 'conference' | 'recruiting' | 'national' | 'nfl'
 
 // --- The roster's tools: comparing two people, thin positions next season (api/roster_tools.py) ---
 

@@ -58,7 +58,8 @@ def postseason(conn: Connection, season: int | None = None) -> dict[str, Any]:
                        "bid": e.bid} for e in fcs.entrants],
             **_bracket(view, fcs_now, f"{year}-fcs-", names, seeds, line)}
     titles = {kind: view.teams.by_id[tid] for kind, tid in conn.execute(
-        select(champion.c.kind, champion.c.team_id).where(champion.c.season == year))}
+        select(champion.c.kind, champion.c.team_id).where(champion.c.season == year,
+                                                           champion.c.kind != "nfl"))}
     national = titles.get("national") or _champion_of(view, out["cfp"])
     out["champions"] = {
         "national": national.brief() if national is not None else None,
@@ -149,6 +150,7 @@ def history(conn: Connection) -> dict[str, Any]:
     names = {str(k): str(n) for k, n in conn.execute(select(conference.c.key, conference.c.name))}
     for season, kind, tid in conn.execute(select(champion.c.season, champion.c.kind,
                                                  champion.c.team_id)
+                                          .where(champion.c.kind != "nfl")  # the NFL's: nfl/
                                           .order_by(champion.c.season, champion.c.kind)):
         entry = by_season.setdefault(int(season), {"season": int(season), "national": None,
                                                    "fcs": None, "conferences": []})

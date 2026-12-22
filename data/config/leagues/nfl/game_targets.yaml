@@ -1,0 +1,44 @@
+# NFL engine calibration targets (docs/NFL.md, "Calibration targets"; `cfbcoach calibrate
+# --league nfl`). Means per team-game in NFL games, from the real 2025 regular season (worked out
+# from nflverse play-by-play: `real`). Ratios are taken over the whole batch. The NFL's stat
+# conventions: a sack is a pass play, so `rushes` and `yards_per_rush_nfl` leave sacks out, and
+# `plays` (rushes + pass attempts + sacks) is the same either way.
+bands:
+  points: {label: Points, low: 22.0, high: 24.0, real: 23.0}
+  plays: {label: Plays, low: 59.5, high: 62.0, real: 60.6}
+  yards_per_play: {label: Yards per play, low: 5.25, high: 5.6, real: 5.41}
+  pass_att: {label: Pass attempts, low: 31.0, high: 33.5, real: 32.1}
+  completion_pct: {label: Completion %, low: 63.0, high: 65.5, real: 64.3}
+  yards_per_attempt: {label: Yards per attempt, low: 6.75, high: 7.25, real: 7.0}
+  rushes: {label: Rushes (sacks apart), low: 25.0, high: 27.5, real: 26.1}
+  yards_per_rush_nfl: {label: Yards per rush, low: 4.3, high: 4.7, real: 4.51}
+  sacks: {label: Sacks, low: 2.15, high: 2.6, real: 2.37}
+  int: {label: Interceptions, low: 0.6, high: 0.8, real: 0.70}
+  fumbles_lost: {label: Fumbles lost, low: 0.38, high: 0.54, real: 0.46}
+  penalties: {label: Penalties, low: 5.9, high: 6.9, real: 6.4}
+  third_down_pct: {label: 3rd-down conversion %, low: 38.0, high: 41.0, real: 39.5}
+  fourth_down_att: {label: 4th-down attempts, low: 1.4, high: 1.85, real: 1.63}
+  fourth_down_pct: {label: 4th-down conversion %, low: 50.0, high: 60.0, real: 55.0}
+  fg_att: {label: Field goal attempts, low: 1.8, high: 2.2, real: 2.0}
+  fg_pct: {label: Field goal %, low: 83.5, high: 87.5, real: 85.6}
+  punts: {label: Punts, low: 3.25, high: 3.85, real: 3.55}
+  drives: {label: Drives, low: 10.1, high: 10.9, real: 10.5}
+  seconds_per_play: {label: Seconds per play, low: 29.0, high: 30.4, real: 29.7}
+  xp_pct: {label: Kicked try % (from the 15), low: 94.5, high: 97.0, real: 95.9}
+  kick_return_pct: {label: Kickoffs returned %, low: 70.0, high: 78.0, real: 74.0}
+
+# Reported, not tuned to (a 2-point try is too rare a play for a 200-game band).
+extras:
+  margin_sd: {label: Margin's standard deviation, low: 13.5, high: 15.0, real: 14.2}
+  home_edge: {label: Home edge (points), low: 1.5, high: 3.0, real: 2.2}
+  overtime_pct: {label: Overtime %, low: 3.5, high: 6.5, real: 5.1}
+  tie_pct: {label: Ties %, low: 0.0, high: 1.0, real: 0.4}
+  two_pct: {label: 2-point try %, low: 38.0, high: 54.0, real: 46.0}
+
+# The better-rated team's win rate by the gap in team rating (world/team_ratings).
+gap_buckets: [[0, 2], [2, 4], [4, 7], [7, 100]]
+
+# The batch: this share of games inside a conference (AFC, NFC; 13 of a team's 17 games), the
+# rest any two NFL teams. No FCS games.
+conference_share: 0.76
+fcs_games: 0

@@ -123,6 +123,76 @@ class FastResult:
   - No ties.
 - **Penalties:** accepted or declined by expected points. Enforcement handles half the distance to the goal and automatic first downs.
 
+## League rules (one engine, each league's YAML)
+
+There is one snap engine. A league changes its rules, special teams, coordinators' charts and tuning
+in YAML, never in code paths of its own.
+
+- **Loading:** `load_football(league="ncaa")` (engine/config.py), or `football_for(league)`
+  (engine/leagues.py), returns the compiled definitions, cached per config folder and league.
+  - College football is `data/config/football/`, unchanged.
+  - The NFL is `data/config/leagues/nfl/football/`: `rules.yaml`, `special_teams.yaml`,
+    `coordinators.yaml` and `tuning.yaml`, deep-merged over the college files (mappings key by key, lists
+    replaced). `penalties.yaml` and `injuries.yaml` may be overridden the same way. Any other file name
+    there is an error. Plays, formations, playbooks and composites are shared.
+  - An unknown league is a `ValueError`.
+- **Which league a game uses:** `GameSetup.league` ("ncaa", "nfl", or None). None takes it from the
+  teams' levels: "nfl" when both are NFL teams, college football when neither is, and a `ValueError` for
+  an NFL team against a college one. `Game(setup, football_for("nfl"))` also works.
+- **`GameSetup.playoff`:** a game that must have a winner. `GameSetup.allow_tie` is `not playoff`, and a
+  game can end level only when its rules have ties (`overtime.ties`, the NFL's) and the setup allows
+  one.
+- **The NFL's switches** (`rules.yaml`; college keeps the defaults in brackets):
+  - `first_down_stops_late: false`: a first down never stops the clock (true: in the last 2:00 of a
+    half).
+  - `oob_until_snap: [120, 300]`: out of bounds stops the clock until the snap only in the last 2:00 of
+    the 1st half and the last 5:00 of the 2nd; otherwise until the ready-for-play ([120, 120]).
+  - `two_minute_name: "Two-minute warning"` ("Two-minute timeout"). The same stoppage, in each half and in
+    a timed overtime period.
+  - `runoff: 10`, `runoff_inside: 60`: an offensive foul before the snap that stops a running clock in
+    the last minute of a half takes 10 seconds off it (0: none). The half can end on it.
+  - `kick_try_spot: 85` (none) and `try_spot: 98` (97): the PAT is snapped from the 15 and the 2-point try
+    from the 2.
+  - `feet_in_bounds: 2` (1): a catch in the sideline zones needs both feet, a small logit penalty
+    (`tuning.pass.catch.two_feet`).
+  - `down_untouched: false` (true): a runner who stumbles untouched gets up and goes on now and then
+    (`tuning.run.get_up`: a rate and up to so many yards).
+  - `kickoff_out_of_bounds: 40`, `kickoff_touchback: 20`.
+- **The dynamic kickoff** (`special_teams.yaml kickoff.style: dynamic`, with `kickoff.dynamic`):
+  - From the 35. Where the ball comes down, measured from the receiving goal line, decides it: a
+    `Landing` mean that moves with the kicker's leg, plus a normal spread.
+  - Out of bounds, or short of the landing zone (goal line to the 20): the ball at the receiving 40.
+  - Landing in the end zone in the air: a touchback at the 35, unless it's returned (`end_zone_return`).
+  - Landing in the zone: returned. Now and then, landing within `roll_inside` yards of the goal line, it
+    rolls into the end zone for a touchback at the 20 (`roll_in`). There is no fair catch.
+  - The kicking team aims deep or for the zone (coordinators.yaml `kickoff`): for the zone more when its
+    coverage beats the returner, and less when it leads late. The choice uses the snap's choice uniform,
+    so it costs no draws.
+  - Free kicks after a safety and onside kicks use the old kind of kick. Onside kicks are declared
+    (`coordinators.onside.surprise: 0`).
+- **NFL overtime** (`overtime.style: nfl`; `GameState.xt` is the overtime period, `st.ot` stays 0, so
+  the clock runs as in regulation):
+  - A new toss: the winner receives a kickoff.
+  - Regular season: one 10-minute period, 2 timeouts each.
+  - Both teams get the ball (`xt_had`). A first-possession touchdown doesn't end it, but a safety by
+    the first possession's kicking team does. Once both have had it, the next score, or a change of
+    possession with the score unequal, ends it.
+  - If the period runs out, the game is over: tied, or won.
+  - Playoffs: 15-minute periods, 3 timeouts a half, until there is a winner. The possession carries over
+    from period to period.
+  - The report's `overtimes` counts the periods played.
+- **Ties:** `GameReport.winner` is None and `tied` is true. The JSON `"winner"` is `null`.
+  `season.results.GameResult(tie_allowed=True)` can hold a level score, has `tied` and `outcome(team)`
+  ("W", "L" or "T"), and its `winner` and `loser` raise on a tie. College results still refuse a level
+  score.
+- **Hash marks:** the engine resolves nothing by the hash. Only the choreographer's pictures place the
+  ball between the hashes, at the NFL's 23.58 and 29.75 yards across (`choreo/scene.py HASHES`), for both
+  leagues. College keeps them as they are, so its results and pictures don't change.
+- **Cached call tables** (coordinator.py) are keyed by the definitions as well, so one process can play
+  both leagues: a college game is the same game before and after an NFL one.
+- **NFL stat conventions** (in calibration only; the box score keeps the NCAA's): a sack is a pass play,
+  so rushes are rush attempts minus sacks, and yards per rush leaves the sack yards out.
+
 ## Stat conventions (NCAA, which is what the calibration targets use)
 
 - A **sack** is a rushing attempt for the QB with negative yards, both in the team totals and in the
@@ -158,6 +228,10 @@ Also reported, but not tuned to: the margin's standard deviation (about 15–16 
 
 - **Matchups:** about 75% conference pairs and 25% random FBS pairs.
 - **Sample sizes:** tuning uses 200 seeded games; accepting a milestone, 1,000.
+- **The NFL:** `cfbcoach calibrate --league nfl --games N` plays NFL-against-NFL games from the world's
+  NFL (76% within a conference) against `data/config/leagues/nfl/game_targets.yaml`. Those are the real
+  2025 per-team-game rates, using NFL stat conventions. It writes `reports/calibration-nfl-<n>.md`. The
+  acceptance table is in docs/NFL.md, "What's built".
 
 ## GameReport JSON (version 1)
 

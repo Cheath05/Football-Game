@@ -20,6 +20,8 @@ const ICONS = {
   calendar: icon(<><rect x="4" y="5.5" width="16" height="14.5" rx="2" /><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" /><path d="M8 13.5h.01M12 13.5h.01M8 17h.01M12 17h.01" /><circle cx="16" cy="15.5" r="1.8" /></>),
   recruiting: icon(<><circle cx="10" cy="8" r="3.2" /><path d="M4 19c.6-3.4 3-5 6-5 1.6 0 3 .5 4 1.3" /><path d="M18 13v6M15 16h6" /></>),
   // A school's shield with a stripe down it: every team in the world.
+  // An NFL football: the NFL's pages.
+  nfl: icon(<><ellipse cx="12" cy="12" rx="9" ry="5.2" transform="rotate(-40 12 12)" /><path d="m9.2 14.8 5.6-5.6M10.6 12l1.4 1.4M12 10.6l1.4 1.4" /></>),
   teams: icon(<><path d="M12 3.5 5 6v5.6c0 4.1 2.9 7.3 7 8.9 4.1-1.6 7-4.8 7-8.9V6z" /><path d="M12 3.5v17" /><path d="M5 11h14" /></>),
   // A football, laces up: an exhibition game.
   exhibition: icon(<><path d="M4.7 19.3C3.9 14.5 5.1 11.1 8.1 8.1S14.5 3.9 19.3 4.7C20.1 9.5 18.9 12.9 15.9 15.9S9.5 20.1 4.7 19.3Z" /><path d="m10 14 4-4M10.3 12.3l1.4 1.4M11.3 11.3l1.4 1.4M12.3 10.3l1.4 1.4" /></>),

@@ -64,7 +64,7 @@ class TeamBrief(BaseModel):
     nickname: str
     color_primary: str
     color_secondary: str
-    level: Literal["FBS", "FCS"]
+    level: Literal["FBS", "FCS", "NFL"]
     conference: str  # the conference's key
     overall: int | None
     prestige: int
@@ -158,7 +158,7 @@ class NewsItem(BaseModel):
     kind: str
     # Home's section (career/news.py's section_of): the user's team, his conference, recruiting
     # (and the portal) or the rest of college football
-    section: Literal["team", "conference", "recruiting", "national"] = "national"
+    section: Literal["team", "conference", "recruiting", "national", "nfl"] = "national"
     headline: str
     body: str
 

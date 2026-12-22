@@ -44,3 +44,10 @@ ios/build/
 ios/CFBCoach.xcodeproj/
 ios/Config/Local.xcconfig
 .claude/worktrees/
+
+# The agents' worktrees link these to the main checkout: a link isn't a folder, so the
+# patterns with a slash miss it.
+/backend/.venv
+/frontend/node_modules
+/data/raw
+/data/worlds

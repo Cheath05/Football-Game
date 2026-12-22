@@ -14,6 +14,11 @@ The events:
   national awards, All-Americans and conference honours, then the Heisman (history/awards.py).
 - **The season's end**, after the CFP final: final polls, champions and team seasons; the career
   goes to the offseason, and ``next_season`` rolls it over (career/rollover.py).
+- **The NFL's events** (nfl/season.py): its game days, All-Pro day and NFL Honors, in date order
+  with the rest (after a day's college games), through the offseason too until the Super Bowl;
+  ``next_season`` plays what is left of the NFL season before the rollover. They touch nothing of
+  college football's and never stop an advance: they run whenever they come first and fall
+  inside the advance's reach.
 
 A game day stores every result (career/store.py); injury clocks drop once a calendar week; the
 polls come after regular weeks and title games (the committee's until selection day); bracket
@@ -94,6 +99,7 @@ from cfbcoach.defs.management import load_management
 from cfbcoach.defs.season import load_season_config
 from cfbcoach.history import hooks as history_hooks
 from cfbcoach.money.finance import post_months, post_payouts, post_tickets
+from cfbcoach.nfl import season as nfl_season
 from cfbcoach.persistence.schema import game, team_scheme
 from cfbcoach.recruiting import hooks as recruiting_hooks
 from cfbcoach.season.calendar import SeasonCalendar, season_calendar
@@ -159,6 +165,8 @@ def advance(conn: Connection, to: AdvanceTo, *, sim: Simulator | None = None,
     simulator = sim or default_sim()
     if ensure_management(conn, meta, simulator) | ensure_money(conn, meta):  # saved before M6/M8
         conn.commit()
+    if nfl_season.ensure(conn, meta):  # saved before the NFL season (N2b)
+        conn.commit()
     desk = NewsDesk(conn, meta.season)
     weeks: list[int] = []
     user_games: list[int] = []
@@ -183,7 +191,9 @@ def advance(conn: Connection, to: AdvanceTo, *, sim: Simulator | None = None,
         offseason(conn, meta, simulator, desk, to)
         extra.extend(desk.headlines)
         desk.headlines.clear()
+        extra.extend(nfl_season.finish_season(conn, read_career(conn), simulator))
         meta = rollover(conn, meta, simulator, NewsDesk(conn, meta.season + 1), extra)
+        nfl_season.new_season(conn, meta)
         conn.commit()
         if on_week is not None:
             on_week(-1)
@@ -226,6 +236,13 @@ def advance(conn: Connection, to: AdvanceTo, *, sim: Simulator | None = None,
         if event is None:
             break
         day, kind = event
+        pro = nfl_season.next_event(conn, meta)
+        if pro is not None and (pro[0], nfl_season.EVENT_ORDER) < (day, _ORDER[kind]) \
+                and _in_reach(pro[0], to, until, calendar, week_ends, meta):
+            # The NFL's event comes first (it never stops the advance).
+            extra.extend(nfl_season.run_event(conn, meta, simulator, *pro))
+            meta = _nfl_moved_on(conn, meta, pro[0])
+            continue
         if until is not None and day >= until and (
                 day > until or _user_game_on(conn, meta, teams, day) is None):
             # The target's morning. (When the user plays that day, its set-up steps run and
@@ -317,6 +334,32 @@ def advance(conn: Connection, to: AdvanceTo, *, sim: Simulator | None = None,
             arrive(conn, meta, until)
         meta = read_career(conn)
     return result()
+
+
+def _in_reach(day: date, to: AdvanceTo, until: date | None, calendar: SeasonCalendar,
+              week_ends: date | None, meta: CareerMeta) -> bool:
+    """Whether an NFL event on ``day`` falls inside this advance (as a college event there
+    would, before its own stops)."""
+    if until is not None and day >= until:
+        return False
+    if to == "regular_season_end" and day > calendar.last_week.saturday:
+        return False
+    if to == "week" and week_ends is not None and day > week_ends:
+        return False
+    if to == "next_event":
+        morning = next_morning(meta, calendar)
+        if morning is not None and day >= morning:
+            return False
+    return True
+
+
+def _nfl_moved_on(conn: Connection, meta: CareerMeta, day: date) -> CareerMeta:
+    """After an NFL event: the career's date moves to its day, committed."""
+    meta = meta.model_copy(update={
+        "game_date": max(date.fromisoformat(meta.game_date), day).isoformat()})
+    write_career(conn, meta)
+    conn.commit()
+    return meta
 
 
 def check_until(meta: CareerMeta, until: date | None) -> date:
@@ -679,6 +722,23 @@ def offseason(conn: Connection, meta: CareerMeta, sim: Simulator, desk: NewsDesk
     ran = False
     while True:
         steps = pending_steps(meta, state, calendar)
+        pro = nfl_season.next_event(conn, meta)
+        if pro is not None and (not steps or pro[0] <= max(min(steps)[0], date.fromisoformat(
+                meta.game_date))):
+            # The NFL's event comes first (its playoffs run on after college football's season).
+            if until is not None and pro[0] >= until:
+                if not steps:
+                    break
+            elif _in_reach(pro[0], to, None, calendar, None, meta):
+                desk.headlines.extend(nfl_season.run_event(conn, meta, sim, *pro))
+                meta = _nfl_moved_on(conn, read_career(conn), pro[0])
+                ran = True
+                if not steps and to in ("week", "next_event") and pro[1] == "nfl_games":
+                    break  # Continue: one NFL game day at a time once the portal is done
+                continue
+            elif not steps:  # Next event's key morning comes first
+                arrive(conn, meta, next_morning(meta, calendar) or pro[0])
+                return True
         if not steps:
             break
         day, kind = min(steps)

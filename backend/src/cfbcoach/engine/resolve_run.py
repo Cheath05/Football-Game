@@ -144,6 +144,12 @@ def resolve_run(g: "Game", s: Snap, bonus: float = 0.0) -> Result:
         yards, tackler, assist, broken = run_down(
             rng, tk, carrier, dm, (slots, call.l2, call.l3), 0, max(0.0, ybc), room,
             log=res.encounters)
+        if not fb.rules.down_untouched and yards < room:
+            # a runner who stumbles to the ground untouched isn't down (the NFL): he gets up
+            # and goes on now and then where he'd have been down
+            up = t.get_up
+            if rnd() < up.rate:
+                yards = min(room, yards + up.yards * rnd())
     oob = getattr(t.out_of_bounds, play.scheme, t.out_of_bounds.other)
     finish_run(g, s, res, carrier, yards, tackler, assist, broken, oob, slots)
     return res

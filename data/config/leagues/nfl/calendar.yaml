@@ -1,0 +1,81 @@
+# The NFL's calendar (docs/NFL.md, "The NFL season"): every date of an NFL season, worked out by
+# rule so any future season works. Date rules read as in data/config/season/calendar.yaml
+# (defs/season.py, DateRule); `next_year` dates fall in the calendar year after the season's.
+#
+# Sources (checked 21 Dec 2026):
+#   [sched]  nflverse games.csv (github.com/nflverse/nfldata): the 2026 season opens Wed Sep 9
+#            (NE at SEA), Week 1's Sunday is Sep 13 and Week 18 is Sat-Sun Jan 9-10, 2027.
+#   [post]   NFL.com: Wild Card weekend Sat-Mon Jan 16-18, the Divisional round Sat-Sun Jan 23-24,
+#            the Conference Championships Sun Jan 31 and Super Bowl LXI Sun Feb 14, 2027 at SoFi
+#            Stadium, Inglewood. Super Bowl LXII: Mercedes-Benz Stadium, Atlanta (Feb 2028).
+#   [moves]  NFL.com / NFLPA: the 2026 trade deadline Tue Nov 10 (after Week 9); the franchise-tag
+#            window Feb 17 - Mar 3, 2027; the new league year and free agency Mar 11, 2027; the
+#            2027 Draft Thu Apr 29 - Sat May 1 (Washington, D.C.).
+#   [honors] AP All-Pro teams come out in the week before the Divisional round (ASSUMED: the
+#            Thursday before Wild Card weekend); NFL Honors (MVP and the other awards) is the
+#            Thursday before the Super Bowl.
+# Generated seasons: a Thursday night game and a Monday night game every week (two Monday games
+# in Week 1), three games on Thanksgiving, two Saturday games in Week 18, the rest on Sunday.
+
+anchors:
+  labor_day: {month: 9, weekday: mon, nth: 1}
+  thanksgiving: {month: 11, weekday: thu, nth: 4}
+
+dates:
+  week1: {ref: labor_day, days: 6}                     # Sunday after Labor Day: Sep 13, 2026
+  kickoff: {ref: week1, days: -3}                      # the opener's Thursday (2026: override)
+  trade_deadline: {ref: week1, weeks: 8, days: 2}      # Tuesday after Week 9: Nov 10, 2026
+  week18: {ref: week1, weeks: 17}                      # Sun Jan 10, 2027
+  wild_card: {ref: week18, days: 6}                    # Sat Jan 16, 2027
+  all_pro: {ref: wild_card, days: -2}                  # Thu Jan 14, 2027 [honors]
+  divisional: {ref: wild_card, weeks: 1}               # Sat Jan 23, 2027
+  conference: {ref: week18, weeks: 3}                  # Sun Jan 31, 2027
+  super_bowl: {ref: conference, weeks: 2}              # Sun Feb 14, 2027
+  honors: {ref: super_bowl, days: -3}                  # Thu Feb 11, 2027
+  franchise_tag_opens: {ref: super_bowl, days: 3}      # Feb 17, 2027
+  franchise_tag_closes: {ref: franchise_tag_opens, weeks: 2}  # Mar 3, 2027
+  free_agency: {ref: super_bowl, weeks: 3, days: 4}    # Mar 11, 2027
+  draft_opens: {month: 4, weekday: thu, nth: -1, next_year: true}  # Thu Apr 29, 2027
+  draft_closes: {ref: draft_opens, days: 2}            # Sat May 1, 2027
+
+overrides:
+  2026:
+    kickoff: 2026-09-09                                # a Wednesday opener [sched]
+
+weeks: 18                 # regular-season weeks; each team plays 17 games and has one bye
+bye_weeks: [5, 14]        # the first and last week a bye can fall in
+
+# A generated week's games by day (the rest are on Sunday): thu, fri, sat, mon.
+game_days:
+  default: {thu: 1, mon: 1}
+  weeks:
+    1: {thu: 1, mon: 2}
+    18: {sat: 2}
+  thanksgiving: 3         # Thursday games in the week whose Thursday is Thanksgiving
+
+# The playoffs: 7 a conference, the #1 seed's bye, reseeded after the Wild Card round. `days` are
+# each game's offset from the round's date, in the order the games are listed (the conferences'
+# games alternate, the better seeds' last).
+playoffs:
+  seeds: 7
+  rounds:
+    - {key: wild-card, name: Wild Card, week: 19, date: wild_card, days: [0, 0, 1, 1, 1, 2]}
+    - {key: divisional, name: Divisional Round, week: 20, date: divisional, days: [0, 0, 1, 1]}
+    - {key: conference, name: Championship, week: 21, date: conference, days: [0, 0]}
+    - {key: super-bowl, name: Super Bowl, week: 22, date: super_bowl, days: [0]}
+
+super_bowl:
+  numbering_offset: 1965  # Super Bowl number = season - offset (2026: LXI)
+  sites:
+    2026: {stadium: SoFi Stadium, city: Inglewood, state: CA}
+    2027: {stadium: Mercedes-Benz Stadium, city: Atlanta, state: GA}
+  # Later seasons in turn (ASSUMED: not yet awarded).
+  rotation:
+    - {stadium: Caesars Superdome, city: New Orleans, state: LA}
+    - {stadium: Hard Rock Stadium, city: Miami Gardens, state: FL}
+    - {stadium: Allegiant Stadium, city: Las Vegas, state: NV}
+    - {stadium: NRG Stadium, city: Houston, state: TX}
+    - {stadium: State Farm Stadium, city: Glendale, state: AZ}
+    - {stadium: Levi's Stadium, city: Santa Clara, state: CA}
+  # The designated home team: the NFC in odd-numbered Super Bowls, the AFC in even ones (ASSUMED).
+  nfc_home_when_odd: true

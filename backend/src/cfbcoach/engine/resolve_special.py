@@ -29,8 +29,8 @@ class Kick:
     """What a kick did."""
 
     __slots__ = ("blocked", "distance", "duration", "fair_catch", "foul", "fumble", "kicker",
-                 "made", "muff", "oob", "recovered", "ret", "returner", "spot", "tackler", "td",
-                 "touchback", "downed")
+                 "made", "muff", "oob", "recovered", "ret", "returner", "short", "spot",
+                 "tackler", "td", "touchback", "downed")
 
     def __init__(self, kicker: Man) -> None:
         self.kicker = kicker
@@ -43,6 +43,7 @@ class Kick:
         self.fair_catch = False
         self.downed = False
         self.oob = False
+        self.short = False  # a dynamic kickoff short of the landing zone
         self.td = False  # returned for a touchdown (or a blocked kick returned)
         self.recovered = False  # the kicking team has it back (onside kick, muffed punt, fumble)
         self.muff = False
@@ -56,6 +57,12 @@ class Kick:
 def _coverage(kicking: Roster) -> float:
     unit = kicking.coverage
     return sum(0.5 * (m.tackling + m.pursuit) for m in unit) / len(unit)
+
+
+def return_edge(kicking: Roster, receiving: Roster) -> float:
+    """The kick returner's edge over the kicking team's coverage unit (the dynamic kickoff's
+    choice weighs it)."""
+    return edge(receiving.kr.returns, _coverage(kicking))
 
 
 def _return(g: "Game", k: Kick, kicking: Roster, receiving: Roster, returner: Man, catch: float,
@@ -97,8 +104,11 @@ def _return(g: "Game", k: Kick, kicking: Roster, receiving: Roster, returner: Ma
 
 
 def kickoff(g: "Game", kicking: Roster, receiving: Roster, spot: int, onside: bool,
-            surprise: bool) -> Kick:
-    """A kickoff (or a free kick after a safety) from the kicking team's ``spot``."""
+            surprise: bool, aim_zone: bool | None = None) -> Kick:
+    """A kickoff (or a free kick after a safety) from the kicking team's ``spot``. ``aim_zone``
+    is a dynamic kickoff's aim (special_teams.yaml ``kickoff.dynamic``): True for the landing
+    zone, False deep into the end zone; None is a free kick of the old kind (college football's
+    kickoffs, and the NFL's after a safety)."""
     fb = g.fb
     rng = g.rng
     rnd = rng.random
@@ -112,6 +122,9 @@ def kickoff(g: "Game", kicking: Roster, receiving: Roster, spot: int, onside: bo
         k.recovered = rnd() < (o.surprise if surprise else o.expected)
         k.spot = land if k.recovered else 100 - land  # the kicking team's view if it kept it
         k.duration = 3.0
+        return k
+    if aim_zone is not None:
+        _dynamic(g, k, kicking, receiving, spot, aim_zone)
         return k
     distance = (ko.distance.mean + ko.distance.per_10_leg * (k.kicker.leg - 75.0) / 10.0
                 + ko.distance.sd * normal(rng))
@@ -134,6 +147,44 @@ def kickoff(g: "Game", kicking: Roster, receiving: Roster, spot: int, onside: bo
     _return(g, k, kicking, receiving, receiving.kr, catch, ko)
     k.duration = ko.duration + max(0, k.ret) * 0.05
     return k
+
+
+def _dynamic(g: "Game", k: Kick, kicking: Roster, receiving: Roster, spot: int,
+             aim_zone: bool) -> None:
+    """The NFL's dynamic kickoff: where it lands (from the receiving goal line) decides it.
+    Out of bounds or short of the landing zone: the ball at the receiving ``short_spot``. In the
+    end zone in the air: a touchback at ``end_zone_touchback``, unless it's returned. Landing in
+    the zone: returned, or now and then (landing close to the goal line) let roll into the end
+    zone for a touchback at ``zone_touchback``. No fair catch."""
+    fb = g.fb
+    rng = g.rng
+    rnd = rng.random
+    ko = fb.special.kickoff
+    d = ko.dynamic
+    assert d is not None
+    aim = d.aim_zone if aim_zone else d.deep
+    land = (aim.mean - aim.per_10_leg * (k.kicker.leg - 75.0) / 10.0 + aim.sd * normal(rng)
+            - (spot - fb.rules.kickoff_spot))
+    k.distance = _round(100.0 - spot - land)
+    if rnd() < ko.out_of_bounds:
+        k.oob = True
+        k.spot = d.short_spot
+        return
+    if land > d.zone:
+        k.short = True
+        k.spot = d.short_spot
+        return
+    if land <= 0.0:
+        if rnd() >= d.end_zone_return:
+            k.touchback = True
+            k.spot = d.end_zone_touchback
+            return
+    elif land < d.roll_inside and rnd() < d.roll_in:
+        k.touchback = True
+        k.spot = d.zone_touchback
+        return
+    _return(g, k, kicking, receiving, receiving.kr, land, ko)
+    k.duration = ko.duration + max(0, k.ret) * 0.05
 
 
 def punt(g: "Game", kicking: Roster, receiving: Roster, yardline: int) -> Kick:

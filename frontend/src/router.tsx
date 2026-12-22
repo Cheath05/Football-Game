@@ -41,6 +41,11 @@ const HallOfFamePage = lazyRouteComponent(() => import('./pages/HallOfFamePage')
 const AlumniPage = lazyRouteComponent(() => import('./pages/AlumniPage'))
 const LeadersPage = lazyRouteComponent(() => import('./pages/LeadersPage'))
 const ComparePage = lazyRouteComponent(() => import('./pages/ComparePage'))
+const NflScoreboardPage = lazyRouteComponent(() => import('./pages/NflScoreboardPage'))
+const NflStandingsPage = lazyRouteComponent(() => import('./pages/NflStandingsPage'))
+const NflPlayoffsPage = lazyRouteComponent(() => import('./pages/NflPlayoffsPage'))
+const NflAwardsPage = lazyRouteComponent(() => import('./pages/NflAwardsPage'))
+const NflGamePage = lazyRouteComponent(() => import('./pages/NflGamePage'))
 
 const rootRoute = createRootRoute({ component: Layout })
 
@@ -253,13 +258,53 @@ const career = [
   createRoute({
     getParentRoute: () => rootRoute,
     path: '/leaders',
-    validateSearch: (search: Record<string, unknown>): { view?: 'heisman'; group?: 'Rushing' | 'Receiving' | 'Defense'; season?: number; conference?: string } => ({
+    validateSearch: (search: Record<string, unknown>): { view?: 'heisman'; group?: 'Rushing' | 'Receiving' | 'Defense'; season?: number; conference?: string; league?: 'nfl' } => ({
       view: search.view === 'heisman' ? 'heisman' : undefined,
       group: search.group === 'Rushing' || search.group === 'Receiving' || search.group === 'Defense' ? search.group : undefined,
       season: whole(search.season),
       conference: text(search.conference),
+      league: search.league === 'nfl' ? 'nfl' : undefined,
     }),
     component: LeadersPage,
+  }),
+  // The NFL season's pages (N2b): its scores, standings and power rankings, playoffs, awards and
+  // box scores; the season, week and view kept in the address.
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/nfl',
+    validateSearch: (search: Record<string, unknown>): { week?: number; season?: number } => ({ week: whole(search.week), season: whole(search.season) }),
+    component: NflScoreboardPage,
+  }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/nfl/standings',
+    validateSearch: (search: Record<string, unknown>): { season?: number; conference?: 'nfc'; view?: 'power' } => ({
+      season: whole(search.season),
+      conference: search.conference === 'nfc' ? 'nfc' : undefined,
+      view: search.view === 'power' ? 'power' : undefined,
+    }),
+    component: NflStandingsPage,
+  }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/nfl/playoffs',
+    validateSearch: (search: Record<string, unknown>): { season?: number } => ({ season: whole(search.season) }),
+    component: NflPlayoffsPage,
+  }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/nfl/awards',
+    validateSearch: (search: Record<string, unknown>): { season?: number } => ({ season: whole(search.season) }),
+    component: NflAwardsPage,
+  }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/nfl/games/$id',
+    validateSearch: (search: Record<string, unknown>): GameSearch => ({
+      tab: TABS.find((t) => t === search.tab),
+      side: search.side === 'home' || search.side === 'away' ? search.side : undefined,
+    }),
+    component: NflGamePage,
   }),
   createRoute({ getParentRoute: () => rootRoute, path: '/alumni', component: AlumniPage }), // the program's alumni, beside the Hall of Fame
   // Management (M6): the playbook and game plan, and the staff. The depth chart is the roster's.

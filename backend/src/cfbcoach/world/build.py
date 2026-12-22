@@ -582,6 +582,18 @@ def build_world(*, iteration: str = LAUNCH, generated: bool = False, seed: int =
             "teams": len(pro_league.clubs), "players": len(pro_league.rows["player"]),
             "free_agents": len(pro_league.free_agents),
             "overall_model": pro_league.model.definition.iteration}
+        # nflverse's real schedule for the season, when data/raw has it: the career plays it
+        # (the phone has no data/raw); later seasons are made by the NFL's formula.
+        from cfbcoach.defs.nfl_season import load_nfl_season
+        from cfbcoach.nfl.season import world_schedules
+
+        games_csv = data_dir() / "raw" / load_nfl_season().nflverse.file
+        if games_csv.exists():
+            schedules = world_schedules(games_csv, [world.season])
+            if schedules:
+                meta["nfl"]["schedules"] = schedules
+                log(f"NFL: the real {world.season} schedule from nflverse "
+                    f"({sum(len(v) for v in schedules.values())} games)")
     path.parent.mkdir(parents=True, exist_ok=True)
     _write(path, rows, meta)
 
