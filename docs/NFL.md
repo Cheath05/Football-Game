@@ -293,6 +293,67 @@ Agents do the work in parallel where the pieces don't overlap. Only one heavy jo
 
   The college golden game is unchanged.
 
+### N2b, the NFL season alongside college every career (21 Dec 2026)
+
+- **The calendar** (`data/config/leagues/nfl/calendar.yaml`, `defs/nfl_season.py`, `nfl/calendar.py`):
+  real dates by rule (Labor Day anchors the season; 2026's opener is Wed 9 Sep by override). 2026:
+  Week 18 on 9–10 Jan 2027, Wild Card 16–18 Jan, Divisional 23–24 Jan, Conference 31 Jan, Super Bowl
+  LXI on Sun 14 Feb 2027 at SoFi Stadium (Super Bowl sites by year, then an assumed rotation). Also the
+  trade deadline (10 Nov), the franchise tag window (17 Feb–3 Mar), free agency (11 Mar) and the draft
+  (29 Apr–1 May 2027): calendar entries for N3. Every game keeps its week.
+- **The schedule** (`nfl/schedule.py`): the real one when nflverse's `games.csv` has the season (the
+  world build copies it into the world's meta, `nfl.schedules`, so the phone plays it too; else
+  `data/raw/nflverse/games.csv`; abbreviations to team keys, `LA` → the Rams; results ignored;
+  international games neutral, with their stadium). Otherwise the NFL's formula from last season's
+  places (its standings, or roster ratings before the first): 6 division games, 4 against a
+  same-conference division (3-year rotation), 4 against an other-conference division (4-year
+  rotation), 2 same-place, and a 17th against a same-place team of a non-rotation other-conference
+  division (the NFC hosts in even years). Every team plays 17 (8 or 9 at home), with one bye in weeks
+  5–14; game days Thursday, Sunday and Monday (Thanksgiving's three, two Saturday games in Week 18).
+  Deterministic for a seed (`nfl-schedule` stream). `season.yaml`'s `schedule` holds the rotations.
+- **Playing the games** (`nfl/season.py`): the career loop (`career/loop.py`) runs the NFL's events
+  (`nfl_games` game days, `nfl_all_pro`, `nfl_honors`) in date order with college football's, after
+  a day's college games; they never stop an advance and touch nothing of college football's (their
+  own tables and `nfl-…` random streams). Through the offseason Continue plays one NFL game day at a
+  time once the portal is done; `next_season` plays what's left before the rollover. The engine plays
+  them under the NFL's rules (`GameSetup(league="nfl", playoff=…)`: ties possible in the regular
+  season); Quick results covers the NFL's regular season unless the user follows "NFL" (Settings),
+  a quick overtime game ending tied now and then (`quick.tie_share_of_overtime`). Box scores, player
+  lines and injuries (`nfl_player_state`, counted down by NFL week) are kept as for college.
+- **Standings** (`nfl/standings.py`): W-L-T, a tie half a win; the NFL's division and wild-card
+  procedures (head-to-head or sweep, division record, common games (min 4 for wild cards), conference
+  record, strength of victory and of schedule, a coin toss from the `nfl-tiebreak` stream), restarting
+  at step 1 when a group shrinks, and a division's tied clubs cut to its best first.
+- **Playoffs** (`nfl/playoffs.py`): 7 a conference, only the top seed has a bye, reseeded after the
+  Wild Card round, the conference championships and the Super Bowl at its neutral site. The champion
+  is a `champion` row of kind `nfl` (college readers leave it out).
+- **News, power rankings and awards:** a few headlines a week (upsets by the power rankings,
+  blowouts, shootouts, ties, big games), clinches (division titles, playoff spots), the playoff field,
+  each playoff result and the champion, in Home's new **NFL** news section (`season.yaml`'s `news`).
+  Weekly power rankings (`nfl/power.py`: margin-capped ratings against the schedule, a roster prior
+  early). The All-Pro teams after Week 18 and the MVP, OPOY, DPOY, OROY and DROY (with finalists) at
+  NFL Honors (`nfl/awards.py`; production and overall within the position, team winning, a little
+  story), and the Super Bowl MVP. NFL leaders with the NFL passer rating (14 attempts a team game).
+- **Save schema v12:** `nfl_game`, `nfl_team_game_stat`, `nfl_player_game_stat`, `nfl_player_state`,
+  `nfl_award`; each season's progress in `game_meta` (`nfl-<season>`).
+- **Existing careers:** a save without NFL rows gains the NFL from the current base world when it
+  loads (`nfl/upgrade.py`: conferences, teams, players and free agents, renumbered after the save's
+  own rows), once; its season is scheduled if the date allows, else it starts next season and the
+  scoreboard and news say so.
+- **The rollover:** the NFL season is always finished first; NFL rosters carry over as they are
+  (`nfl.season.new_season` is the hook for N3's aging, contracts and draft).
+- **API** (`api/nfl.py`): `GET /api/nfl/scoreboard`, `/standings`, `/playoffs`, `/teams/{key}`,
+  `/games/{id}`, `/awards`, `/leaders`, `/around`; quick results list "NFL".
+- **Pages:** NFL in the menu: Scores, Standings (divisions and power rankings), Playoffs (picture,
+  bracket, champion, Super Bowl history) and Awards; NFL box scores on the college game page's
+  report; an NFL team's page shows its season; Home's folded Around the NFL card; College / NFL
+  switches on Scoreboard, Standings and Leaders.
+- **Tests:** `tests/unit/test_nfl_season.py` (calendar, schedule import and formula, standings with
+  ties and tiebreakers, seeding and reseeding, power, passer rating), `tests/career/test_nfl_season.py`
+  (a whole season beside college, the same for a seed, quick results, old saves),
+  `tests/career/test_nfl_api.py`, `tests/career/test_career_nfl.py` (college unchanged with the NFL
+  season running), vitest in `lib/nfl.test.ts`, and `frontend/e2e/nflseason.mjs`.
+
 ## Research (21 Dec 2026; sources in the research notes, summarised)
 
 ### Madden NFL 27 ratings
