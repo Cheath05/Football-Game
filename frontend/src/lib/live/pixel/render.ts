@@ -3,7 +3,7 @@ import type { Figure } from '../bodies'
 import { shotFor } from '../broadcast'
 import type { Impact } from '../fx'
 import { drawOutlined, drawText, textWidth } from './font'
-import { kit, mix, shade, skinOf, type Kit } from './palette'
+import { kit, lightness, mix, shade, skinOf, type Kit } from './palette'
 import { carrierAt, catching, celebrating, linemen, marks, pickFrame, throwing, type PoseInput } from './pose'
 import { BALL_FRAMES, GRASS_A, paintBall, paintCrowd, paintPost, paintShadow, paintStadium, POST_H, POST_W, type SceneTeam } from './scene'
 import {
@@ -87,7 +87,8 @@ const LOS_BLUE = '#58b4ff'
 const FIRST_YELLOW = '#ffd23f'
 
 function teamOf(t: LiveTeam, k: Kit): SceneTeam {
-  return { abbr: t.abbr, name: t.nickname || t.abbr, primary: t.color_primary, secondary: t.color_secondary, kit: k }
+  // an NFL team's end zone has its abbreviation (no wordmarks)
+  return { abbr: t.abbr, name: (t.level !== 'NFL' && t.nickname) || t.abbr, primary: t.color_primary, secondary: t.color_secondary, kit: k }
 }
 
 export class PixelView {
@@ -534,7 +535,7 @@ export class PixelView {
     c.height = h
     const g = c.getContext('2d')
     if (!g) return null
-    const fill = team.kit.jersey === '#f3f2ee' ? team.primary : team.kit.jersey
+    const fill = popFill(team.kit.jersey === '#f3f2ee' ? team.primary : team.kit.jersey, team.secondary)
     const light = mix(fill, '#ffffff', 0.55)
     // a dark edge two pixels thick, the team colour, a light top half
     g.fillStyle = '#0d0f14'
@@ -550,6 +551,12 @@ export class PixelView {
     this.pops.set(key, c)
     return c
   }
+}
+
+/** The words' colour: the team's, lighter when it's too dark to read on their dark edge. */
+export function popFill(color: string, secondary: string): string {
+  if (lightness(color) >= 0.25) return color
+  return lightness(secondary) >= 0.3 ? secondary : mix(color, '#ffffff', 0.4)
 }
 
 function drawText2(g: CanvasRenderingContext2D, text: string, x: number, y: number, scale: number) {

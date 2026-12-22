@@ -20,7 +20,7 @@ class KeyDate(BaseModel):
 
 
 class SimTarget(BaseModel):
-    key: str  # next-game | early-signing | selection | portal | signing-day
+    key: str  # next-game | early-signing | selection | portal | signing-day | nfl-team | super-bowl
     label: str
     date: str
 

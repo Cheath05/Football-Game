@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { Conference, TeamSummary } from '../api/types'
 import type { NflGame } from '../api/nfl'
-import { bracketColumns, clinchMark, divisionCards, experience, experienceWords, isPro, levelFrom, levelParam, nflNotes, nflWinner, pctText, powerMove } from './nfl'
+import { bestFirst, bracketColumns, clinchMark, divisionCards, experience, experienceWords, isPro, levelFrom, levelParam, nflNotes, nflWinner, pctText, placeName, powerMove } from './nfl'
 
 const team = (key: string, division: string | null): TeamSummary => ({
   key,
@@ -102,5 +102,22 @@ describe('the NFL season', () => {
       ['nfc', 1],
     ])
     expect(bracketColumns({ ...round, key: 'super-bowl', games: [g('nfc')] }).map((c) => c.conference)).toEqual(['nfl'])
+  })
+})
+
+describe('the game of the week', () => {
+  it('comes first, the rest in order', () => {
+    const games = [1, 2, 3].map((game_id) => ({ game_id }))
+    expect(bestFirst(games, 3).map((g) => g.game_id)).toEqual([3, 1, 2])
+    expect(bestFirst(games, null)).toEqual(games)
+  })
+})
+
+describe('a team in a list', () => {
+  it('has its nickname where two teams share the city', () => {
+    expect(placeName({ school: 'Los Angeles', nickname: 'Rams', level: 'NFL' })).toBe('LA Rams')
+    expect(placeName({ school: 'New York', nickname: 'Jets', level: 'NFL' })).toBe('NY Jets')
+    expect(placeName({ school: 'Buffalo', nickname: 'Bills', level: 'NFL' })).toBe('Buffalo')
+    expect(placeName({ school: 'Buffalo', nickname: 'Bulls', level: 'FBS' })).toBe('Buffalo')
   })
 })

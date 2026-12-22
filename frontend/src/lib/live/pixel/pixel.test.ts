@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest'
 import type { Anim } from '../../../api/types'
 import { cameraOf } from '../settings'
 import { glyph, textWidth } from './font'
-import { distance, kit, recolor, skinOf, SLOTS, slotColors, WHITE } from './palette'
+import { distance, kit, lightness, recolor, skinOf, SLOTS, slotColors, WHITE } from './palette'
 import { catching, celebrating, marks, pickFrame, step, throwing, type PoseInput } from './pose'
-import { insertionSort } from './render'
+import { insertionSort, popFill } from './render'
 import {
   attacksRight,
   FIELD_TOP,
@@ -248,5 +248,12 @@ describe('the pixel font and the little helpers', () => {
     expect(cameraOf({})).toBe('side')
     expect(cameraOf({ camera: 'overhead', cameraV: 2 } as never)).toBe('overhead')
     expect(cameraOf({ camera: 'side', cameraV: 2 } as never)).toBe('side')
+  })
+})
+
+describe('the words over a play', () => {
+  it('are light enough to read for a dark team', () => {
+    expect(popFill('#e31837', '#ffb81c')).toBe('#e31837')
+    for (const [primary, secondary] of [['#000000', '#a5acaf'], ['#03202f', '#a71930'], ['#0b162a', '#101010']]) expect(lightness(popFill(primary, secondary))).toBeGreaterThanOrEqual(0.25)
   })
 })

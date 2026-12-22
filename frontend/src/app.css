@@ -1263,6 +1263,10 @@ a.cc-pl:focus-visible { outline: 2px solid var(--cc-accent); outline-offset: -2p
 .cc-gc-status { white-space: nowrap; }
 .cc-gc-status[data-final] { color: var(--cc-accent-text); }
 .cc-gc-name { font-size: 0.78rem; font-weight: 600; color: #c5ceda; }
+.cc-gc-mark { font-size: 0.78rem; font-weight: 700; color: var(--cc-accent-text); }
+.cc-gc-watch { margin-top: 6px; }
+.cc-gc-watch .mantine-Button-root { width: 100%; }
+.cc-gc-watch .cc-watch-error { margin-top: 8px; }
 .cc-gc-team { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 38px; }
 .cc-gc-school { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .cc-gc-rank { font-size: 0.75rem; font-weight: 700; color: var(--cc-dim); }
@@ -1472,6 +1476,7 @@ a.cc-sched-row:focus-visible { outline: 2px solid var(--cc-accent); outline-offs
 .cc-bug-play[data-low] { background: #b3261e; color: #fff; }
 .cc-bug-play[data-frozen] { background: rgba(255, 255, 255, 0.18); color: var(--cc-accent-text); }
 .cc-bug-down { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; color: #c5ceda; white-space: nowrap; }
+.cc-bug-ot { font-size: 0.66rem; font-weight: 700; letter-spacing: 0.02em; color: var(--cc-accent-text); white-space: nowrap; }
 
 /* The field: the director draws on the canvas; the result card sits over it. */
 .cc-live-field { position: relative; height: min(58dvh, 560px); min-height: 300px; overflow: hidden; border-radius: 16px; border: 1px solid var(--cc-border); background: #163b24; }
@@ -2731,6 +2736,8 @@ a.cc-honour:focus-visible { outline: 2px solid var(--cc-accent); outline-offset:
 .cc-nfl-around summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
 .cc-nfl-power { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .cc-nfl-power li { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.cc-nfl-favorite { display: grid; gap: 8px; }
+.cc-fav-mark { display: inline-block; vertical-align: -0.12em; margin-right: 5px; color: var(--cc-accent); }
 .cc-nfl-move { min-width: 2.5em; font-size: 0.8rem; color: var(--cc-dim, inherit); }
 @media (min-width: 48em) {
   .cc-nfl-bracket { grid-template-columns: repeat(2, minmax(0, 1fr)); }

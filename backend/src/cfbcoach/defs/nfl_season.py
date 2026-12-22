@@ -174,6 +174,11 @@ class NewsDef(DefModel):
     big_games: dict[str, float]
 
 
+class GameOfWeekDef(DefModel):
+    gap: Weight  # points off per point between the two teams' ratings
+    division: Weight  # points added for a division game
+
+
 class NflLeadersDef(DefModel):
     rating_attempts: float = Field(gt=0)  # passer rating: attempts per team game, at least
     shown: int = Field(ge=1)
@@ -188,6 +193,7 @@ class NflSeasonDef(DefModel):
     power: PowerDef
     awards: NflAwardsDef
     news: NewsDef
+    game_of_week: GameOfWeekDef
 
 
 def load_nfl_calendar() -> NflCalendarDef:

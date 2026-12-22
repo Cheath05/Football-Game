@@ -25,8 +25,8 @@ export default function QuickResultsCard() {
           <Text size="sm" c="dimmed">
             Sim the weeks faster. Games between two teams from conferences you don’t follow get a final score from the quick model instead of being played snap by snap, and their box
             scores are made up from that score. Leaders, the Heisman, awards and the draft still count them, but their stat lines are rougher, they have no play-by-play, and nobody
-            gets hurt in them. Your own games, your conference, the ones you follow below, the playoff and games against FCS teams are always played out in full. The NFL’s regular-season games count as not followed unless you pick NFL; its playoffs are always
-            played out in full.
+            gets hurt in them. Your own games, your conference, the ones you follow below, the playoff and games against FCS teams are always played out in full. The NFL’s regular-season games count as not followed unless you pick NFL; its playoffs and your favorite NFL team’s
+            games are always played out in full.
           </Text>
         </div>
         {!q ? (

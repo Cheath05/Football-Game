@@ -13,7 +13,7 @@ import threading
 from collections.abc import Callable, Sequence
 from typing import Any
 
-from cfbcoach.engine.choreo import choreograph, next_ball_x
+from cfbcoach.engine.choreo import next_ball_x
 from cfbcoach.engine.coordinator import (
     CLOCK_HURRY,
     clock_mode,
@@ -24,9 +24,11 @@ from cfbcoach.engine.coordinator import (
 )
 from cfbcoach.engine.game import Game
 from cfbcoach.engine.inputs import GameSetup, TeamInput
+from cfbcoach.engine.leagues import league_of_levels
 from cfbcoach.engine.report import SIDES, Play, clock_text, spot_text
 from cfbcoach.engine.state import END, KICKOFF, SCRIMMAGE, TRY
 from cfbcoach.live import diagrams
+from cfbcoach.live.kickoff import draw_snap
 
 MODES = ("full", "highlights", "scores")
 CALLERS = ("ai", "user")
@@ -35,6 +37,8 @@ CHOICES = frozenset({"offense", "defense", "fourth", "try", "kickoff"})
 NO_HUDDLE_TEMPO = 80  # a game plan's tempo from which the offense skips the huddle
 CRUNCH_SECONDS = 180  # crunch time: the last 3:00 of the 4th quarter (and overtime)...
 ONE_SCORE = 8  # ...in a one-score game
+BOTH_GET_IT = "Both teams get the ball"  # the NFL's overtime, until both have had it
+PHASES = {KICKOFF: "kickoff", SCRIMMAGE: "down", TRY: "try", END: "end"}  # the state's phase
 SCRIMMAGE_KINDS = ("run", "pass", "sack", "scramble", "penalty", "two_point", "kneel", "spike")
 
 # Called when a game ends with its report (and commands); returns the stored game's id, if any.
@@ -140,7 +144,9 @@ class LiveGame:
             for m in r.men:
                 roster[str(m.id)] = {"name": m.name, "pos": m.pos, "jersey": m.jersey,
                                      "side": side}
-        return {"type": "init", "live_id": self.live_id, "key": self.setup.key,
+        setup = self.setup
+        league = setup.league or league_of_levels(setup.home.level, setup.away.level)
+        return {"type": "init", "live_id": self.live_id, "key": setup.key, "league": league,
                 "home": _team_line(self.setup.home), "away": _team_line(self.setup.away),
                 "user_side": self.user_side, "callers": dict(self.callers),
                 "ask": dict(self.ask), "mode": self.mode, "roster": roster,
@@ -163,9 +169,37 @@ class LiveGame:
                 "ball_on": spot_text(st.yardline, g.abbr[side], g.abbr[1 - side]),
                 "yardline": st.yardline, "timeouts": timeouts, "snap": g.snaps,
                 "seconds": None if st.ot else round(st.clock, 1),
+                "phase": PHASES[st.phase], "overtime": self._overtime(),
                 "play_clock": plan["play_clock"] if plan else None,
                 "clock_mode": plan["mode"] if plan else None,
-                "next_used": round(plan["used"], 1) if plan else None}
+                "next_used": round(plan["used"], 1) if plan else None,
+                "stop_at": self._stop_at()}
+
+    def _stop_at(self) -> int | None:
+        """Where a running clock stops before the next snap: the two-minute warning (or college
+        football's timeout) still to come this half (engine/rules.py ``run_clock``)."""
+        st, rules = self.game.state, self.game.fb.rules
+        late = st.period in (rules.quarters // 2, rules.quarters) or st.period > rules.quarters
+        if st.ot or not late or st.two_minute or st.clock <= rules.two_minute:
+            return None
+        return int(rules.two_minute)
+
+    def _overtime(self) -> dict[str, Any] | None:
+        """The NFL's overtime (None otherwise): the timeouts a team has in it, who has had the
+        ball, and what that means now. College football's possessions are untimed periods of
+        their own, which the period and the spot already tell."""
+        st = self.game.state
+        if not st.xt or st.phase == END:
+            return None
+        had, (home, away) = st.xt_had, st.score
+        if home != away:
+            behind = self.game.abbr[0 if home < away else 1]
+            note = f"{behind} must score"
+        else:
+            note = "Next score wins" if all(had) else BOTH_GET_IT
+        ot = self.game.fb.rules.overtime
+        return {"had": {"home": had[0], "away": had[1]}, "note": note,
+                "timeouts": ot.playoff_timeouts if self.setup.playoff else ot.timeouts}
 
     def tempo(self) -> str:
         """The coming snap's tempo: no huddle in a hurry or for a no-huddle game plan."""
@@ -443,7 +477,8 @@ class LiveGame:
         st = self.game.state
         close = abs(st.score[0] - st.score[1]) <= ONE_SCORE
         quarters = self.game.fb.rules.quarters
-        return close and (st.ot > 0 or (st.period == quarters and st.clock <= CRUNCH_SECONDS))
+        return close and (st.ot > 0 or st.xt > 0
+                          or (st.period == quarters and st.clock <= CRUNCH_SECONDS))
 
     def _replay_commands(self) -> None:
         if self.replay is None:
@@ -463,19 +498,24 @@ class LiveGame:
         g = self.game
         crunch = self._crunch()
         self._replay_commands()
-        side = g.state.offense
+        side, free_kick = g.state.offense, g.state.free_kick
         chosen, self._chosen = self._chosen, False
+        before = self.state()
         play = g.snap()
         self._timeout = None
         out: list[dict[str, Any]] = []
         entries = g.log[self._logged:]
         self._logged = len(g.log)
-        shown = False
+        shown = played = False
         for e in entries:
             if e is not play:
+                # what comes before the snap (a timeout, the end of a quarter, the two-minute
+                # warning) doesn't give away the play that follows it
+                state = self.state() if played else self._up_to(before, play)
                 out.append({"type": "play", "snap": g.snaps, "play": e.to_json(), "anim": None,
-                            "highlight": False, "state": self.state(), "tempo": self.tempo()})
+                            "highlight": False, "state": state, "tempo": self.tempo()})
                 continue
+            played = True
             hl = is_highlight(play)
             if animate_all or self.mode == "full" or crunch or chosen:
                 shown = True
@@ -483,8 +523,8 @@ class LiveGame:
                 shown = hl
             else:
                 shown = "score" in play.tags
-            anim = choreograph(g.trace, play, seed=self.setup.seed, key=self.setup.key,
-                               snap_no=g.snaps, ball_x=self._ball_x) if shown else None
+            anim = draw_snap(g, play, free_kick=free_kick, snap_no=g.snaps,
+                             ball_x=self._ball_x) if shown else None
             same = g.state.offense == side and play.kind in SCRIMMAGE_KINDS \
                 and "score" not in play.tags
             self._ball_x = next_ball_x(anim) if (same and anim is not None) else None
@@ -494,6 +534,26 @@ class LiveGame:
         out.extend(self._drive_messages(final=g.done))
         self._shown = shown
         return out
+
+    def _up_to(self, before: dict[str, Any], play: Play) -> dict[str, Any]:
+        """The state when ``play`` was about to be snapped: ``before`` (as it stood after the last
+        one) with the period, clock, ball and timeouts the play started from."""
+        p, now = play.to_json(), self.state()
+        overtime = before["overtime"]
+        if overtime is None and now["overtime"] is not None:  # overtime starts with this snap
+            overtime = {**now["overtime"], "had": {"home": False, "away": False},
+                        "note": BOTH_GET_IT}
+        new_half = p["period"] != before["period"]
+        phase = {"kickoff": "kickoff", "onside": "kickoff", "xp": "try", "two_point": "try"}
+        minutes, _, secs = (p["clock"] or "").partition(":")
+        seconds = float(int(minutes) * 60 + int(secs)) if secs else None
+        return {**before, **{k: p[k] for k in ("period", "clock", "offense", "down", "distance",
+                                               "ball_on", "yardline")},
+                "timeouts": now["timeouts"] if new_half else {
+                    s: min(before["timeouts"][s], now["timeouts"][s]) for s in SIDES},
+                "snap": now["snap"], "seconds": seconds, "clock_mode": "stopped",
+                "next_used": None, "stop_at": None, "phase": phase.get(p["kind"], "down"),
+                "overtime": overtime}
 
     def _drive_messages(self, final: bool) -> list[dict[str, Any]]:
         out = []

@@ -22,6 +22,20 @@ export function nflWinner(game: { status: string; home: { score: number | null }
   return game.home.score > game.away.score ? 'home' : 'away'
 }
 
+const SHARED: Record<string, string> = { 'Los Angeles': 'LA', 'New York': 'NY' }
+
+/** A team's name in a list: its school or city, but "LA Rams" and "NY Jets" where two NFL teams share
+ * the city. */
+export function placeName(team: { school: string; nickname?: string; level?: Level }): string {
+  const city = team.level === 'NFL' ? SHARED[team.school] : undefined
+  return city && team.nickname ? `${city} ${team.nickname}` : team.school
+}
+
+/** A week's games with the game of the week first, the rest as they came. */
+export function bestFirst<T extends { game_id: number }>(games: readonly T[], best: number | null): T[] {
+  return [...games.filter((g) => g.game_id === best), ...games.filter((g) => g.game_id !== best)]
+}
+
 /** A game's notes under its teams: a division game, a neutral site (with its stadium). */
 export function nflNotes(game: Pick<NflGame, 'division_game' | 'neutral' | 'site' | 'kind'>): string[] {
   const out: string[] = []

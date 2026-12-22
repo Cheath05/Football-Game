@@ -10,6 +10,7 @@ export interface ClockBase {
   playClock: number // 40, or 25 after a stoppage
   mode: ClockMode // running: the game clock runs with the play clock; ready: it starts after `readyDelay`; stopped: it waits for the snap
   readyDelay: number
+  stopAt?: number | null // a running clock stops here before the snap: the two-minute warning
 }
 
 /** "12:34" → 754 seconds (null for anything else). */
@@ -28,7 +29,7 @@ export function clockText(seconds: number): string {
 export function gameAfter(base: ClockBase, used: number): number | null {
   if (base.seconds === null) return null
   const run = base.mode === 'running' ? used : base.mode === 'ready' ? Math.max(0, used - base.readyDelay) : 0
-  return Math.max(0, base.seconds - run)
+  return Math.max(base.stopAt ?? 0, base.seconds - run)
 }
 
 /** The play clock after ``used`` seconds. */

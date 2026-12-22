@@ -10,7 +10,7 @@ import { shortDate } from '../lib/games'
  * by phase: to the next event (a game day or a key date: selection day, the awards, the signing
  * periods, the portal) or the player's next game, to the end of the regular season, the
  * postseason or the season; then to the morning of the key days still ahead (the calendar's "Sim to"
- * days: his next game day, the early signing period, selection day, the portal, signing day). In the frame's header on every page (``extra`` adds to its menu: the phone's
+ * days: his next game day, the early signing period, selection day, the portal, signing day, his favourite NFL team's next game, the Super Bowl). In the frame's header on every page (``extra`` adds to its menu: the phone's
  * Save), and big on Home, where ``detail`` says what comes next. */
 // What Continue's menu offers in each phase of the season.
 const MENU: Record<string, { to: AdvanceTo; label: string }[]> = {

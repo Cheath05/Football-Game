@@ -150,8 +150,9 @@ def advance(conn: Connection, to: AdvanceTo, *, sim: Simulator | None = None,
       day before it played as Continue would. When the user plays on ``until`` its set-up steps
       run and it stops on his game day as ``week`` does; otherwise nothing of that day happens
       and the career's date moves to it. Continue's other stops (fired, job offers) stop it too.
-      ``until`` must be after today and no later than National Signing Day (the draft and the
-      rollover come with ``next_season``).
+      ``until`` must be after today and no later than ``last_stop``: National Signing Day, or
+      the Super Bowl while the NFL's season is on (the draft and the rollover come with
+      ``next_season``).
 
     From the preseason, the first step moves the date to the first game week (``week`` and
     ``next_event`` stop there). ``conn`` must not be inside a transaction: every event is
@@ -161,7 +162,7 @@ def advance(conn: Connection, to: AdvanceTo, *, sim: Simulator | None = None,
     if coached is not None and coached.status == "retired":
         raise CareerError("this career is over: the coach has retired")
     if to == "date":
-        until = check_until(meta, until)
+        until = check_until(conn, meta, until)
     simulator = sim or default_sim()
     if ensure_management(conn, meta, simulator) | ensure_money(conn, meta):  # saved before M6/M8
         conn.commit()
@@ -362,15 +363,25 @@ def _nfl_moved_on(conn: Connection, meta: CareerMeta, day: date) -> CareerMeta:
     return meta
 
 
-def check_until(meta: CareerMeta, until: date | None) -> date:
-    """A ``date`` advance's target, checked: after today, by National Signing Day."""
+def last_stop(conn: Connection, meta: CareerMeta) -> tuple[date, str]:
+    """The latest day a ``date`` advance reaches this season, and its name: National Signing Day,
+    or the Super Bowl (which comes after it) while the NFL's season is on."""
+    signing = career_calendar(meta).signing_day
+    final = nfl_season.super_bowl_day(conn, meta)
+    if final is not None and final[0] > signing:
+        return final
+    return signing, "National Signing Day"
+
+
+def check_until(conn: Connection, meta: CareerMeta, until: date | None) -> date:
+    """A ``date`` advance's target, checked: after today, by ``last_stop``."""
     if until is None:
         raise CareerError("pick a day to sim to")
     if until <= date.fromisoformat(meta.game_date):
         raise CareerError("pick a day after today")
-    last = career_calendar(meta).signing_day
+    last, name = last_stop(conn, meta)
     if until > last:
-        raise CareerError(f"this season's last day to sim to is National Signing Day, "
+        raise CareerError(f"this season's last day to sim to is {name}, "
                           f"{last:%B} {last.day}: the draft and the next season come with "
                           f"Next season")
     return until

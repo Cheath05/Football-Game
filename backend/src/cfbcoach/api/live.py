@@ -1,6 +1,6 @@
 """Watching a game live (docs/LIVE.md): ``POST /api/live`` starts one (the user's next career
-game, an exhibition, or a stored game again) and its WebSocket ``/api/live/{live_id}/ws`` plays
-it with the viewer.
+game, an NFL game of the coming game day, an exhibition, or a stored game again) and its
+WebSocket ``/api/live/{live_id}/ws`` plays it with the viewer.
 
 Presentation layer only: the game is a ``live.session.LiveGame``; a career game is checked and
 stored by ``career.live``. One live game at a time: starting another ends the one open. While a
@@ -27,7 +27,8 @@ GRACE = 120.0  # seconds a dropped game waits for its viewer
 
 
 class LiveIn(BaseModel):
-    """POST /api/live: one of ``game_id``, ``exhibition`` (with ``user_side``) or ``replay``."""
+    """POST /api/live: one of ``game_id``, ``exhibition`` (with ``user_side``) or ``replay``.
+    With ``league`` "nfl", ``game_id`` and ``replay`` are NFL games' ids (just watched)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -35,6 +36,7 @@ class LiveIn(BaseModel):
     exhibition: ExhibitionIn | None = None
     replay: int | None = Field(default=None, ge=1)
     user_side: Literal["home", "away"] | None = None
+    league: Literal["ncaa", "nfl"] = "ncaa"
 
 
 class LiveOut(BaseModel):
@@ -124,6 +126,8 @@ def start_live(body: LiveIn, session: Session, request: Request) -> LiveOut:
         reg.open(live_mod.LiveGame(live_id, setup, user_side=body.user_side,
                                    callers={"offense": "user", "defense": "ai"}), None)
         return LiveOut(live_id=live_id)
+    if body.league == "nfl":
+        return _start_nfl(body, session, reg, live_id)
     if body.replay is not None:
         from cfbcoach.career.store import read_report
         from cfbcoach.live.setup import setup_from_json
@@ -163,6 +167,50 @@ def start_live(body: LiveIn, session: Session, request: Request) -> LiveOut:
 
     live = live_mod.LiveGame(live_id, started.setup, user_side=started.user_side,
                              on_end=on_end)
+    holder["live"] = live
+    reg.open(live, session)
+    return LiveOut(live_id=live_id)
+
+
+def _start_nfl(body: LiveIn, session: CareerSession, reg: Registry, live_id: str) -> LiveOut:
+    """An NFL game (nfl/watch.py): one of the coming game day's, stored when it ends, or a
+    finished one again. Nobody coaches: it's just watched."""
+    from cfbcoach.career.meta import CareerError
+    from cfbcoach.career.sim import default_sim
+    from cfbcoach.nfl import watch
+
+    live_mod = _engine_live()
+    if body.user_side is not None:
+        raise HTTPException(422, "an NFL game is only watched: nobody coaches it")
+    if body.replay is not None:
+        with session.read() as conn:
+            try:
+                setup = watch.again(conn, body.replay)
+            except (watch.NflWatchError, CareerError) as exc:
+                raise HTTPException(400, str(exc)) from exc
+        reg.open(live_mod.LiveGame(live_id, setup, replay=[]), None)
+        return LiveOut(live_id=live_id)
+    if body.game_id is None:
+        raise HTTPException(422, "give an NFL game's game_id or replay")
+    reg.close()  # as for the user's own game: the one open gives the career back first
+    sim = session.sim or default_sim()
+    with session.lock, session.engine.connect() as conn:
+        try:
+            started = watch.start(conn, body.game_id, sim)
+        except (watch.NflWatchError, CareerError) as exc:
+            raise HTTPException(400, str(exc)) from exc
+    holder: dict[str, Any] = {}
+
+    def on_end(report: dict[str, Any]) -> int | None:
+        try:
+            with session.lock, session.engine.connect() as conn:
+                watch.finish(conn, started, report, sim)
+            session.autosave()
+        finally:
+            reg.release(holder["live"])
+        return started.game_id
+
+    live = live_mod.LiveGame(live_id, started.setup, on_end=on_end)
     holder["live"] = live
     reg.open(live, session)
     return LiveOut(live_id=live_id)

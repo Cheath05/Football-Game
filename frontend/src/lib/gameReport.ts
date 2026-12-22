@@ -65,7 +65,7 @@ export function rate(made: number, attempts: number): string {
 }
 
 /** "3rd & 7", "1st & Goal": null for a play without a down (kicks, tries, timeouts). */
-export function downAndDistance(play: Play): string | null {
+export function downAndDistance(play: Pick<Play, 'down' | 'distance' | 'yardline'>): string | null {
   if (play.down === null || play.distance === null) return null
   const goal = play.distance >= 100 - play.yardline
   return `${ordinal(play.down)} & ${goal ? 'Goal' : play.distance}`
@@ -149,16 +149,19 @@ export function driveResult(result: DriveResult): { label: string; short: string
   return RESULTS[result] ?? { label: result, short: result, tone: 'plain' }
 }
 
-/** "4 plays, 75 yds, 1:54"; overtime has no clock, so no time there. */
+/** Whether a drive had no clock: college football's overtime (the NFL's is timed). */
+const untimed = (drive: Drive) => drive.period > 4 && drive.start_clock === null
+
+/** "4 plays, 75 yds, 1:54"; college overtime has no clock, so no time there. */
 export function driveSummary(drive: Drive): string {
   const plays = `${drive.plays} ${drive.plays === 1 ? 'play' : 'plays'}`
   const yards = `${drive.yards} ${Math.abs(drive.yards) === 1 ? 'yd' : 'yds'}`
-  return drive.period > 4 ? `${plays}, ${yards}` : `${plays}, ${yards}, ${clockTime(drive.seconds)}`
+  return untimed(drive) ? `${plays}, ${yards}` : `${plays}, ${yards}, ${clockTime(drive.seconds)}`
 }
 
-/** A drive's time of possession: "1:54", or a dash in overtime. */
+/** A drive's time of possession: "1:54", or a dash in college overtime. */
 export function driveTime(drive: Drive): string {
-  return drive.period > 4 ? '–' : clockTime(drive.seconds)
+  return untimed(drive) ? '–' : clockTime(drive.seconds)
 }
 
 /** A play's call, short: "Gun Trips · Mesh vs 4-3 Over, Cover 3". */

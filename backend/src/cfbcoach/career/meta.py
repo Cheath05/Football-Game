@@ -32,6 +32,9 @@ class CareerSettings(BaseModel):
     # Followed: his own conference and those listed here.
     quick_results: bool = False
     followed: list[str] = Field(default_factory=list)  # conference keys
+    # The user's favourite NFL team (its key): its games are never quick results, its news is
+    # marked and Sim to goes to its next game (nfl/favorite.py). None: he hasn't picked one.
+    nfl_team: str | None = None
 
 
 class CareerMeta(BaseModel):

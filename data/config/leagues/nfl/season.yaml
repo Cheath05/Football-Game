@@ -72,6 +72,12 @@ news:
   shootout: 70              # combined points
   big_games: {pass_yds: 400, rush_yds: 180, rec_yds: 180, sacks: 4}   # a game line this big is news
 
+# The game of the week (Scores): the best two teams by the power rankings going into the week, in
+# rating points (points better than an average team), less when they're far apart.
+game_of_week:
+  gap: 0.5                  # points off per point between the two teams
+  division: 1.5             # a division game counts this much more
+
 # The NFL's leaders (the Leaders page's NFL switch): the passer rating counts passers with at
 # least 14 attempts per team game (the NFL's own bar), and each stat shows its top 10.
 leaders:

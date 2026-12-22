@@ -18,6 +18,7 @@ import { Bodies } from './bodies'
 import { camera, FIELD_WIDTH, drawBall, drawBurst, drawField, drawPlayers, drawPop, drawPuff, drawTee, type BallLook, type Camera } from './draw'
 import { type ClockBase, gameAfter, parseClock, playAfter } from './clock'
 import { burstAway, flight, impacts, poses, slowFactor, type AnimEvent, type Impact } from './fx'
+import { isTwoMinuteWarning } from './bug'
 import { breakPlan, Huddles, moveToward } from './huddle'
 import { getPrefs } from './settings'
 import { landedBy } from './broadcast'
@@ -57,6 +58,7 @@ export interface LiveView {
   home: LiveTeam | null
   away: LiveTeam | null
   userSide: Side | null
+  nfl: boolean // an NFL game: just watched, and its end goes back to the NFL's pages
   roster: Record<string, LivePlayer>
   shown: LiveState | null // where the picture has got to
   log: LogEntry[] // the plays shown, oldest first
@@ -105,6 +107,7 @@ type Item =
 export const SPEEDS = [1, 2, 4, 8] as const
 const HUDDLE = 2.0
 const NO_HUDDLE = 0.6
+const NOTICE = 1.6 // the two-minute warning's card, before the next snap
 const SET = 1.0
 const RESULT = 1.2
 const HOLD = 3.0 // a touchdown or a turnover, at any speed
@@ -152,6 +155,7 @@ export class LiveDirector {
   // spotted, the play clock used since, and the user's real-time call.
   private clockBase: ClockBase | null = null
   private used = 0
+  private notice: string | null = null // the two-minute warning, until its card has shown
   private usedFrom = 0 // the AI's pacing starts from here (after a real-time call made early)
   private nextUsed: number | null = null // when the AI offense will snap (the server's plan)
   private realtime = false
@@ -193,6 +197,7 @@ export class LiveDirector {
       home: null,
       away: null,
       userSide: null,
+      nfl: false,
       roster: {},
       shown: null,
       log: [],
@@ -246,6 +251,7 @@ export class LiveDirector {
           home: message.home,
           away: message.away,
           userSide: message.user_side,
+          nfl: message.league === 'nfl',
           roster: message.roster,
           callers: message.callers,
           ask: message.ask,
@@ -555,9 +561,10 @@ export class LiveDirector {
     this.respot = false
     this.current = null
     this.phaseTime = 0
-    this.phaseLength = this.tempo === 'no_huddle' ? NO_HUDDLE : HUDDLE
+    const notice = this.takeNotice()
+    this.phaseLength = notice ? NOTICE + HUDDLE : this.tempo === 'no_huddle' ? NO_HUDDLE : HUDDLE
     if (shown) sound.bed(crowdBed(shown.down, shown.period, shown.seconds ?? parseClock(shown.clock), shown.home - shown.away))
-    this.publish({ phase: 'huddle', card: null, decision: this.answered ? null : this.pendingDecision })
+    this.publish({ phase: 'huddle', card: notice, decision: this.answered ? null : this.pendingDecision })
   }
 
   private advance(dt: number) {
@@ -588,7 +595,7 @@ export class LiveDirector {
         this.answered = false
         this.awaiting = true
         this.send({ type: 'next' })
-        this.publish({ phase: 'waiting', decision: null })
+        this.publish({ phase: 'waiting', decision: null, card: null })
       }
       return
     }
@@ -613,6 +620,7 @@ export class LiveDirector {
       playClock: state.play_clock ?? 40,
       mode: state.clock_mode ?? 'stopped',
       readyDelay: 7,
+      stopAt: state.stop_at ?? null,
     }
     this.nextUsed = state.next_used ?? null
     this.used = 0
@@ -695,7 +703,14 @@ export class LiveDirector {
     this.publish({ clocks: { game, play, frozen: !!this.frozen, realtime } })
   }
 
+  private takeNotice(): ResultCard | null {
+    const text = this.notice
+    this.notice = null
+    return text ? { text, tone: 'plain' } : null
+  }
+
   private startPlay() {
+    if (this.view.card) this.publish({ card: null })
     const anim = this.current?.anim ?? null
     this.moments = anim ? impacts(anim) : []
     this.fired = 0
@@ -783,6 +798,10 @@ export class LiveDirector {
         continue
       }
       if (!item.anim) {
+        if (isTwoMinuteWarning(item.play)) {
+          this.notice = item.play.text
+          this.spot(item.state) // the clock stands at 2:00 until the snap
+        }
         this.publish({ log: [...this.view.log, { play: item.play, highlight: item.highlight, animated: false }], shown: item.state })
         this.respot = true
         continue
@@ -799,7 +818,10 @@ export class LiveDirector {
       this.breakFrom = plan && huddle ? Float64Array.from(huddle) : null
       this.breakSpeed = plan?.speed ?? 0
       this.huddles.clear()
-      this.enter('set', plan ? plan.length : SET)
+      // the two-minute warning came just before this snap: they line up under its card
+      const notice = this.takeNotice()
+      if (notice) this.publish({ card: notice })
+      this.enter('set', (plan ? plan.length : SET) + (notice ? NOTICE : 0))
       return
     }
     // Skipped snaps only: the rest of this `next` is still on its way.
@@ -983,9 +1005,9 @@ export class LiveDirector {
     if (kick && (kick.kind === 'kickoff' || kick.kind === 'onside') && t < kick.land) drawTee(ctx, cam, kick.from[0], kick.from[1])
     if (positions && item?.anim) {
       const extras = { figures: bodies.figures, poses: poses(item.anim, t), burst: still ? 0 : burstAway(item.anim, t), prev: prev?.positions ?? null }
-      drawPlayers(ctx, cam, positions, { offense: [offense.color_primary, offense.color_secondary], defense: [defense.color_primary, defense.color_secondary], jerseys }, carrier, extras)
+      drawPlayers(ctx, cam, positions, { offense: [offense.color_primary, offense.color_secondary], defense: [defense.color_primary, defense.color_secondary], jerseys, home: offenseSide === 'home' ? 'offense' : 'defense' }, carrier, extras)
     } else if (positions) {
-      drawPlayers(ctx, cam, positions, { offense: [offense.color_primary, offense.color_secondary], defense: [defense.color_primary, defense.color_secondary], jerseys }, -1, { figures: this.bodies.figures })
+      drawPlayers(ctx, cam, positions, { offense: [offense.color_primary, offense.color_secondary], defense: [defense.color_primary, defense.color_secondary], jerseys, home: offenseSide === 'home' ? 'offense' : 'defense' }, -1, { figures: this.bodies.figures })
     }
     if (ball) drawBall(ctx, cam, ball[0], ball[1], ball[2], ballLook(item?.anim ?? null, t, ball, prev, cam))
     for (const e of this.effects) {

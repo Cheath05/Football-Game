@@ -24,6 +24,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from cfbcoach.persistence.schema import BULK
+
 WORKING = "working.sqlite"
 CAREER = "career.sqlite"
 AUTOSAVE = "autosave.sqlite"
@@ -104,7 +106,8 @@ def _fsync(path: Path) -> None:
 def _read_game_meta(path: Path) -> dict[str, Any]:
     conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     try:
-        rows = conn.execute("SELECT key, value FROM game_meta").fetchall()
+        rows = conn.execute("SELECT key, value FROM game_meta WHERE key NOT LIKE ?",
+                            (f"{BULK}%",)).fetchall()
     finally:
         conn.close()
     return {key: json.loads(value) for key, value in rows}

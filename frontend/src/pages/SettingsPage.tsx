@@ -5,6 +5,7 @@ import { errorText } from '../api/client'
 import { type CoachSettings, useSetAllowFiring } from '../api/coach'
 import { useSaveSettings, useSettings } from '../api/hooks'
 import type { CfpFormat } from '../api/types'
+import FavoriteNflCard from '../components/FavoriteNflCard'
 import LivePrefsCard from '../components/live/LivePrefsCard'
 import QueryProblem from '../components/QueryProblem'
 import QuickResultsCard from '../components/QuickResultsCard'
@@ -68,6 +69,7 @@ export default function SettingsPage() {
         </Stack>
       </Card>
       {settings.data && <Firing settings={settings.data as CoachSettings} />}
+      <FavoriteNflCard />
       <QuickResultsCard />
       <LivePrefsCard />
       <Card withBorder padding="lg">

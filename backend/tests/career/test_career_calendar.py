@@ -111,8 +111,8 @@ def test_through_the_season_to_signing_day(generated_world: Path, tmp_path: Path
     engine = _new(generated_world, tmp_path / "signing")
     with engine.connect() as conn:
         cal = career_calendar(read_career(conn))
-        with pytest.raises(CareerError, match="National Signing Day"):
-            advance(conn, "date", sim=FakeSim(), until=cal.signing_day + timedelta(days=1))
+        with pytest.raises(CareerError, match="Super Bowl LXI"):  # the NFL plays on until it
+            advance(conn, "date", sim=FakeSim(), until=date(2027, 2, 15))
         step = advance(conn, "date", sim=FakeSim(), until=cal.signing_day)
         meta = read_career(conn)
         assert meta.phase == "offseason" and meta.game_date == cal.signing_day.isoformat()
@@ -149,7 +149,7 @@ def test_the_calendar(career: Engine) -> None:
         out = calendar(conn)
         cal = career_calendar(read_career(conn))
         assert out["start"] == "2026-07-01" and out["end"] == "2027-07-01"
-        assert out["last_stop"] == cal.signing_day.isoformat()
+        assert out["last_stop"] == "2027-02-14"  # the Super Bowl, after National Signing Day
         assert len(out["games"]) >= 12 and all(
             USER in (g["home"]["key"], g["away"]["key"]) for g in out["games"])
         keys = [d["key"] for d in out["dates"]]
@@ -160,10 +160,12 @@ def test_the_calendar(career: Engine) -> None:
         assert starts == sorted(starts)
         assert next(d for d in out["dates"] if d["key"] == "draft")["start"] == "2027-04-24"
         targets = [t["key"] for t in out["targets"]]
-        assert targets == ["next-game", "early-signing", "selection", "portal", "signing-day"]
+        assert targets == ["next-game", "early-signing", "selection", "portal", "signing-day",
+                           "super-bowl"]
         advance(conn, "date", sim=FakeSim(), until=cal.selection_day + timedelta(days=1))
         after = calendar(conn)
-        assert [t["key"] for t in after["targets"]][-2:] == ["portal", "signing-day"]
+        assert [t["key"] for t in after["targets"]][-3:] == ["portal", "signing-day",
+                                                               "super-bowl"]
         assert "selection" not in [t["key"] for t in after["targets"]]
 
 
@@ -239,7 +241,7 @@ def test_the_routes(generated_world: Path, tmp_path: Path) -> None:
         first = out["targets"][0]["date"]
         assert api.post("/api/career/advance", json={"to": "date"}).status_code == 422
         late = api.post("/api/career/advance", json={"to": "date", "date": "2027-04-24"})
-        assert late.status_code == 422 and "Signing Day" in late.json()["detail"]
+        assert late.status_code == 422 and "Super Bowl" in late.json()["detail"]
         step = api.post("/api/career/advance", json={"to": "date", "date": first}).json()
         assert step["date"] == first and step["game_day"] is not None
         after = api.get("/api/calendar").json()

@@ -4,11 +4,12 @@ import { useEffect, useRef, useState } from 'react'
 
 import { useRanks } from '../../api/hooks'
 import type { LiveClientMessage, LiveDecision, LiveTeam, Side } from '../../api/types'
-import { downAndDistance, periodLabel } from '../../lib/gameReport'
 import { sheetTitle } from '../../lib/live/calls'
+import { periodText, snapText, timeoutSlots } from '../../lib/live/bug'
 import { clockText } from '../../lib/live/clock'
 import { SPEEDS, type LiveDirector, type LiveView } from '../../lib/live/director'
 import { CAMERAS, type CallChoice, callersOf, callsOf, setPrefs, useLivePrefs } from '../../lib/live/settings'
+import { markColor } from '../../lib/teamColors'
 import Segmented from '../Segmented'
 import FieldCanvas from './FieldCanvas'
 import PlayPicker from './PlayPicker'
@@ -183,20 +184,20 @@ function FieldBug({ home, away, view }: { home: LiveTeam; away: LiveTeam; view: 
   const rankOf = (t: LiveTeam) => t.rank ?? ranks.get(t.key) ?? null
   const named = (t: LiveTeam) => `${rankOf(t) ? `#${rankOf(t)} ` : ''}${t.abbr}`
   const team = (s: Side, t: LiveTeam) => (
-    <div className="cc-fv-team" data-ball={state.offense === s || undefined} style={{ ['--cc-team' as string]: t.color_primary }}>
+    <div className="cc-fv-team" data-ball={state.offense === s || undefined} style={{ ['--cc-team' as string]: markColor([t.color_primary, t.color_secondary]) }}>
       <span className="cc-fv-abbr">
         {rankOf(t) && <span className="cc-bug-rank">#{rankOf(t)}</span>}
         {t.abbr}
       </span>
       <span className="cc-fv-score">{state[s]}</span>
       <span className="cc-bug-pips" aria-label={`${state.timeouts[s]} timeouts left`}>
-        {[0, 1, 2].map((i) => (
+        {timeoutSlots(state).map((i) => (
           <span key={i} data-left={i < state.timeouts[s] || undefined} />
         ))}
       </span>
     </div>
   )
-  const down = downAndDistance({ down: state.down, distance: state.distance, yardline: state.yardline } as Parameters<typeof downAndDistance>[0])
+  const down = snapText(state)
   const game = view.clocks.game
   const play = view.clocks.play
   return (
@@ -204,7 +205,7 @@ function FieldBug({ home, away, view }: { home: LiveTeam; away: LiveTeam; view: 
       {team('away', away)}
       <div className="cc-fv-mid">
         <span className="cc-fv-clock">
-          {state.period <= 4 ? `Q${state.period}` : periodLabel(state.period)} <span data-testid="game-clock">{game !== null ? clockText(game) : (state.clock ?? '')}</span>
+          {periodText(state)} <span data-testid="game-clock">{game !== null ? clockText(game) : (state.clock ?? '')}</span>
           {play !== null && (
             <span className="cc-bug-play" data-low={play <= 10 || undefined} data-frozen={view.clocks.frozen || undefined} aria-label={`Play clock ${Math.ceil(play - 1e-6)}`} data-testid="play-clock">
               {Math.max(0, Math.ceil(play - 1e-6))}
@@ -212,6 +213,7 @@ function FieldBug({ home, away, view }: { home: LiveTeam; away: LiveTeam; view: 
           )}
         </span>
         {down && <span className="cc-fv-down">{down}</span>}
+        {state.overtime && <span className="cc-bug-ot">{state.overtime.note}</span>}
       </div>
       {team('home', home)}
     </section>

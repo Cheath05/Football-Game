@@ -18,7 +18,7 @@ import { usePageHeader } from '../lib/pageHeader'
 // and its rank going in, the result once played; title games, bowls and the playoff named), and the
 // season's key dates, each a coloured stripe with a legend, beside an Up next list. Tapping a day
 // opens it: a coming day can be simmed to (its morning: his game that day waits for Watch or Sim);
-// after National Signing Day the draft and the rollover come with the next season.
+// after National Signing Day (or the Super Bowl, while the NFL plays on) the draft and the rollover come with the next season.
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
@@ -339,7 +339,7 @@ function DaySheet({ day, data, team, pending, onClose, onSim }: { day: Day | nul
         {coming && !reachable && (
           <>
             <Text size="sm">
-              After National Signing Day the NFL Draft and the move to the next season happen together: Next season plays out whatever is left of this one, then starts the {data.season + 1} season on July 1.
+              After {data.last_stop ? shortDate(data.last_stop) : 'National Signing Day'} the NFL Draft and the move to the next season happen together: Next season plays out whatever is left of this one, then starts the {data.season + 1} season on July 1.
             </Text>
             <Button size="md" onClick={() => onSim(day.iso)} loading={pending} data-testid="calendar-next-season">
               Start next season

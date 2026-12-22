@@ -263,6 +263,8 @@ export interface GameReport {
   away: TeamLine
   overtimes: number // 0 when it ended in regulation
   winner: Side | null // no ties in college football; null: a tied NFL game
+  watchable?: boolean // it can be watched again
+  watch_note?: string | null // an NFL game that can't be: why
   league?: 'nfl' // an NFL game (GET /api/nfl/games/{id}): no playbooks, no plays
   team_stats: Record<Side, TeamStats>
   players: Record<Side, PlayerLines>
@@ -535,6 +537,7 @@ export interface NewsItem {
   section: NewsSection // Home's section: your team, your conference, recruiting, the rest
   headline: string
   body: string
+  favorite?: boolean // NFL news about the user's favourite team
 }
 
 export interface StandingsRow {
@@ -622,9 +625,9 @@ export interface RankingsOut {
 /** POST /api/live: the user's next career game, an exhibition (coaching a side, or just watching), or
  * a stored game again. */
 export type LiveStartRequest =
-  | { game_id: number }
+  | { game_id: number; league?: 'nfl' } // an NFL game's id: one of the coming game day's
   | { exhibition: ExhibitionRequest; user_side: Side | null }
-  | { replay: number }
+  | { replay: number; league?: 'nfl' }
 
 export interface LiveStartOut {
   live_id: string
@@ -654,6 +657,17 @@ export interface LiveState {
   play_clock?: number | null // the play clock for the coming down: 40, or 25 when the clock waits for the snap
   clock_mode?: 'running' | 'ready' | 'stopped' | null // how the game clock starts before it
   next_used?: number | null // when the AI offense would snap (seconds of the play clock)
+  stop_at?: number | null // where a running clock stops before that: the two-minute warning (seconds)
+  phase?: 'kickoff' | 'down' | 'try' | 'end' // what the coming snap is
+  overtime?: LiveOvertime | null // the NFL's overtime (null: any other time)
+}
+
+/** The NFL's overtime: who has had the ball, what that means now ("Next score wins"), and the
+ * timeouts a team gets in it. */
+export interface LiveOvertime {
+  had: Record<Side, boolean>
+  note: string
+  timeouts: number
 }
 
 export interface LivePlayer {
@@ -788,6 +802,7 @@ export type LiveServerMessage =
       type: 'init'
       live_id: string
       key: string
+      league?: 'ncaa' | 'nfl'
       home: LiveTeam
       away: LiveTeam
       user_side: Side | null
@@ -1666,8 +1681,8 @@ export interface RanksOut {
   ranks: Record<string, number> // team key -> rank
 }
 
-/** POST /api/career/advance {to: 'date', date}: to the morning of a day after today (by National
- * Signing Day): everything before it played as Continue would; the user's game that day waits. */
+/** POST /api/career/advance {to: 'date', date}: to the morning of a day after today (by the
+ * calendar's last_stop): everything before it played as Continue would; the user's game that day waits. */
 export interface AdvanceToDate {
   to: 'date'
   date: string
@@ -1683,7 +1698,7 @@ export interface KeyDate {
   end: string // the same as start for a single day
 }
 export interface SimTarget {
-  key: 'next-game' | 'early-signing' | 'selection' | 'portal' | 'signing-day'
+  key: 'next-game' | 'early-signing' | 'selection' | 'portal' | 'signing-day' | 'nfl-team' | 'super-bowl'
   label: string
   date: string
 }
@@ -1693,7 +1708,7 @@ export interface CalendarOut {
   phase: CareerPhase
   start: string // July 1
   end: string // the next season's July 1 (the rollover)
-  last_stop: string | null // the latest day a date advance reaches (National Signing Day)
+  last_stop: string | null // the latest day a date advance reaches (National Signing Day, or the Super Bowl)
   game_day: number | null // the user's game waiting today
   games: GameLine[] // the user's; the opponent's rank going into the game
   dates: KeyDate[]

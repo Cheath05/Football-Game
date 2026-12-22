@@ -452,4 +452,5 @@ The NFL plays alongside college football in every career (`docs/NFL.md`, "What's
 - **Season:** the real 2026 schedule (then the NFL's formula), ties, tiebreakers, the 14-team reseeded playoffs, the Super Bowl,
   awards, news and power rankings. Schema v12. Continue is about 17% slower in a game week.
 - **Existing careers** gain the NFL when opened (checked with careers made by version 1.11).
-- **Not yet:** watching an NFL game live, contracts, free agency, trades and the draft into NFL teams (N3), an NFL career (N4).
+- **Watching (1.38):** NFL games live and again, a favourite NFL team, Sim to the Super Bowl (`docs/LIVE.md`).
+- **Not yet:** contracts, free agency, trades and the draft into NFL teams (N3), an NFL career (N4).

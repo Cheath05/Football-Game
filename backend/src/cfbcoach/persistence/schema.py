@@ -38,6 +38,11 @@ game_meta = Table(
     Column("value", Text, nullable=False),  # JSON
 )
 
+# A ``game_meta`` key with this prefix holds bulk data (the setups NFL games are watched again
+# from, nfl/replays.py), not metadata: reading a database's metadata as a whole (the save slots'
+# summaries, ``read_meta``) leaves those rows out.
+BULK = "bulk:"
+
 # --- The world (v2) -------------------------------------------------------------------------
 
 season = Table(

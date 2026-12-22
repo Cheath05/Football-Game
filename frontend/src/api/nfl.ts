@@ -1,6 +1,6 @@
 // The NFL season's pages (docs/NFL.md "What's built", N2b): GET /api/nfl/* (backend
 // src/cfbcoach/api/nfl.py, nfl/queries.py). Its own file, like api/league.ts.
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { ApiError, api } from './client'
 import { useCareer } from './hooks'
@@ -16,6 +16,7 @@ export interface NflGame extends Omit<GameLine, 'home' | 'away'> {
   round: 'wild-card' | 'divisional' | 'conference' | 'super-bowl' | null
   site: string | null
   division_game: boolean
+  watch: 'live' | 'again' | null // the coming game day's can be watched, a finished one again
   home: NflGameTeam
   away: NflGameTeam
 }
@@ -35,6 +36,9 @@ export interface NflScoreboardOut {
   weeks: NflWeek[]
   games: NflGame[]
   byes: TeamBrief[]
+  coming: { date: string; week: number } | null // the game day whose games can be watched now
+  game_of_week: number | null // the week's best game, by the power rankings going into it
+  favorite: string | null // the user's favourite team
   note: string | null // e.g. the NFL starts next season in a save from before it
 }
 
@@ -177,6 +181,21 @@ export interface NflAroundOut {
   today: string
   note: string | null
   started: boolean
+  favorite: NflFavoriteCard | null
+}
+
+/** The favourite team on Home's card. */
+export interface NflFavoriteCard {
+  team: NflGameTeam
+  place: string | null // "2nd in the AFC West"; null before its first game
+  last: NflGame | null
+  next: NflGame | null
+}
+
+/** GET and PUT /api/nfl/favorite */
+export interface NflFavoriteOut {
+  team: string | null
+  teams: TeamBrief[] // the 32, by city
 }
 
 const retry = (count: number, error: Error) => !(error instanceof ApiError && error.answered && error.status < 500) && count < 2
@@ -257,3 +276,23 @@ export const useNflAround = () =>
     retry,
     enabled: useLoaded(),
   })
+
+export const useNflFavorite = () =>
+  useQuery({
+    queryKey: ['nfl', 'favorite'],
+    queryFn: () => api.get<NflFavoriteOut>('/nfl/favorite'),
+    retry,
+    enabled: useLoaded(),
+  })
+
+/** Pick the favourite NFL team: its card, its news' mark and the Sim to list follow. */
+export function useSetNflFavorite() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (team: string | null) => api.put<NflFavoriteOut>('/nfl/favorite', { team }),
+    onSuccess: (out) => {
+      client.setQueryData(['nfl', 'favorite'], out)
+      return client.invalidateQueries()
+    },
+  })
+}

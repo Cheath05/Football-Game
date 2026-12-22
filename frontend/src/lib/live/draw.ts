@@ -1,4 +1,5 @@
 import type { Figure } from './bodies'
+import { distance } from './pixel/palette'
 import { contrast, inkOn, markColor } from '../teamColors'
 
 // Drawing a snap on the canvas (docs/LIVE.md, "Field coordinates"): yards in the snap's offense
@@ -192,6 +193,7 @@ export interface Dots {
   offense: [string, string]
   defense: [string, string]
   jerseys: (number | null)[] // 22, offense first
+  home: 'offense' | 'defense' // the home team keeps its colour; the visitors change if it's alike
 }
 
 export interface Extras {
@@ -279,8 +281,7 @@ function stamp(ctx: CanvasRenderingContext2D, image: HTMLCanvasElement, x: numbe
 export function drawPlayers(ctx: CanvasRenderingContext2D, cam: Camera, positions: ArrayLike<number>, dots: Dots, carrier: number, extras: Extras = {}) {
   const r = Math.max(8, cam.scale * 0.95) // big enough on a phone for the jersey number
   const ratio = ctx.getTransform().a || 1
-  const offense = dotColors(dots.offense)
-  const defense = dotColors(dots.defense, offense.fill)
+  const { offense, defense } = teamLooks(dots)
   const { figures, poses, burst = 0, prev } = extras
   if (burst > 0 && carrier >= 0 && prev) speedLines(ctx, cam, positions, prev, carrier, r, burst)
   ctx.font = `700 ${Math.round(r * 0.95)}px "Barlow Condensed", "Arial Narrow", sans-serif`
@@ -437,15 +438,33 @@ export function drawPuff(ctx: CanvasRenderingContext2D, cam: Camera, x: number, 
   }
 }
 
-function dotColors([primary, secondary]: [string, string], against?: string) {
-  let fill = primary
-  // Two teams in the same colour: the defense wears its other one.
-  if (against && contrast(fill, against) < 1.6) fill = contrast(secondary, against) >= 1.6 ? secondary : '#e8edf3'
-  const ring = contrast(secondary, fill) >= 1.5 ? secondary : contrast('#ffffff', fill) > 2 ? '#ffffff' : '#0b0f14'
-  const jersey = contrast(fill, '#1d4a2c') < 1.3 ? markColor([primary, secondary]) : fill
+/** Both teams' looks, told apart. Whoever has the ball, the home team wears its colour, so neither
+ * changes with possession. */
+export function teamLooks(dots: Pick<Dots, 'offense' | 'defense' | 'home'>) {
+  const host = dotColors(dots[dots.home])
+  const guest = dotColors(dots[dots.home === 'offense' ? 'defense' : 'offense'], host)
+  return dots.home === 'offense' ? { offense: host, defense: guest } : { offense: guest, defense: host }
+}
+
+const TURF = '#1d4a2c'
+const PLAIN = '#e8edf3' // a visitors' white, when neither of their colours will do
+
+/** Whether two jerseys can be told apart: one lighter than the other, and not two of a hue. */
+const apart = (a: string, b: string) => contrast(a, b) >= 1.4 && distance(a, b) >= 200
+
+function dotColors([primary, secondary]: [string, string], against?: { fill: string; helmet: string }) {
+  const onTurf = (c: string) => contrast(c, TURF) >= 1.3
+  // The team's colour, unless it's lost on the grass. The visitors' must stand out from the home
+  // team's too (both dark, or both orange) and not match its helmets (navy and orange against
+  // orange and navy): their other colour, or white.
+  const fill = against
+    ? ([primary, secondary].find((c) => onTurf(c) && apart(c, against.fill) && distance(c, against.helmet) >= 200) ?? (apart(PLAIN, against.fill) ? PLAIN : '#20262e'))
+    : onTurf(primary) ? primary : markColor([primary, secondary])
+  const other = fill === secondary ? primary : secondary
+  const ring = contrast(other, fill) >= 1.5 ? other : contrast('#ffffff', fill) > 2 ? '#ffffff' : '#0b0f14'
   // the helmet in the team's other colour, unless it would vanish against the jersey
-  const helmet = contrast(secondary, jersey) >= 1.4 && secondary !== fill ? secondary : ring
-  return { fill: jersey, ring, ink: inkOn(jersey), helmet }
+  const helmet = contrast(other, fill) >= 1.4 ? other : ring
+  return { fill, ring, ink: inkOn(fill), helmet }
 }
 
 function speedLines(ctx: CanvasRenderingContext2D, cam: Camera, positions: ArrayLike<number>, prev: ArrayLike<number>, i: number, r: number, k: number) {

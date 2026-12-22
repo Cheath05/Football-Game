@@ -12,13 +12,15 @@ import TeamCrest from '../TeamCrest'
 export function Scoreboard({ report }: { report: GameReport }) {
   const { phone } = useDevice()
   const status = finalLabel(report.overtimes)
+  const tie = report.winner === null && report.home.score === report.away.score
   const site = report.neutral ? 'Neutral site' : `at ${report.home.school}`
-  const said = `Final${report.overtimes ? ` after ${report.overtimes === 1 ? 'overtime' : `${report.overtimes} overtimes`}` : ''}: ${rankPrefix(report.away.rank)}${report.away.school} ${report.away.score}, ${rankPrefix(report.home.rank)}${report.home.school} ${report.home.score}`
+  const said = `Final${report.overtimes ? ` after ${report.overtimes === 1 ? 'overtime' : `${report.overtimes} overtimes`}` : ''}: ${rankPrefix(report.away.rank)}${report.away.school} ${report.away.score}, ${rankPrefix(report.home.rank)}${report.home.school} ${report.home.score}${tie ? ', a tie' : ''}`
   return (
     <section className="cc-scoreboard" aria-label={said}>
       <ScoreSide report={report} side="away" crest={phone ? 44 : 64} />
       <div className="cc-sb-status" aria-hidden="true">
         <span className="cc-sb-final">{status}</span>
+        {tie && <span className="cc-sb-final">TIE</span>}
         <span className="cc-sb-site">{site}</span>
       </div>
       <ScoreSide report={report} side="home" crest={phone ? 44 : 64} />

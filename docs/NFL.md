@@ -356,6 +356,23 @@ Agents do the work in parallel where the pieces don't overlap. Only one heavy jo
   `tests/career/test_nfl_api.py`, `tests/career/test_career_nfl.py` (college unchanged with the NFL
   season running), vitest in `lib/nfl.test.ts`, and `frontend/e2e/nflseason.mjs`.
 
+### Watching the NFL, and a favourite team (21 Dec 2026)
+
+- **Watch:** the coming game day's games live, and any game the engine played this season or last again
+  (`nfl/watch.py`, `nfl/replays.py`, `live/kickoff.py`; docs/LIVE.md, "NFL games"). Watched, instant and
+  replayed games are the same, and nothing else changes. No schema change: the setups are `bulk:` rows of
+  `game_meta`.
+- **Game of the week:** the week's two best teams by the power rankings going into it, less when they're far
+  apart (`season.yaml`, `game_of_week`); first on the Scores page.
+- **Favourite team** (`nfl/favorite.py`; Settings, `CareerSettings.nfl_team`): its last result and next game
+  on Home's Around the NFL card, a star on its news, its games never quick results, and Sim to its next game.
+- **Sim to the Super Bowl:** a date advance now reaches the Super Bowl while the NFL's season is on (it's
+  after National Signing Day: `career.loop.last_stop`). The calendar shows it.
+- **API:** `GET /api/nfl/scoreboard` adds `coming`, `game_of_week`, `favorite` and each game's `watch`;
+  `/games/{id}` adds `watchable` and `watch_note`; `/around` adds `favorite`; `GET` and `PUT /api/nfl/favorite`.
+- **Tests:** `tests/career/test_nfl_watch.py`, `tests/engine/test_live_nfl.py`, vitest in `lib/nfl.test.ts`,
+  `lib/live/bug.test.ts` and `lib/live/draw.test.ts`, and `frontend/e2e/nflwatch.mjs`.
+
 ## Research (21 Dec 2026; sources in the research notes, summarised)
 
 ### Madden NFL 27 ratings

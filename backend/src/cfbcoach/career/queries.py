@@ -189,7 +189,7 @@ def dashboard(conn: Connection) -> dict[str, Any]:
                 poll.c.season == view.season, poll.c.poll == "ap", poll.c.week == latest_ap,
                 poll.c.rank.is_not(None)).order_by(poll.c.rank)):
             top.append(view.ranked(view.teams.by_id[tid], ap, records))
-    items = _news_sections(conn, meta.season, user,
+    items = _news_sections(conn, meta, user,
                            frozenset(t.id for t in view.teams.by_id.values()
                                      if t.conference == user.conference))
     return {
@@ -211,21 +211,26 @@ NEWS_PER_SECTION = 8  # Home keeps this many of each section's newest
 NEWS_LOOK_BACK = 120  # of the season's newest items
 
 
-def _news_sections(conn: Connection, season: int, user: TeamRow,
+def _news_sections(conn: Connection, meta: CareerMeta, user: TeamRow,
                    conference_ids: frozenset[int]) -> list[dict[str, Any]]:
     """The season's newest news, up to NEWS_PER_SECTION a section, each with its section;
-    newest first."""
+    newest first. ``favorite`` marks what's about the user's favourite NFL team."""
+    from cfbcoach.nfl import favorite
+
+    fav = favorite.favorite(conn, meta)
     taken: Counter[str] = Counter()
     out = []
     for n in conn.execute(select(news.c.date, news.c.kind, news.c.team_id, news.c.headline,
-                                 news.c.body).where(news.c.season == season)
+                                 news.c.body).where(news.c.season == meta.season)
                           .order_by(news.c.date.desc(), news.c.id.desc())
                           .limit(NEWS_LOOK_BACK)):
         section = section_of(n.kind, n.team_id, user.id, conference_ids)
         if taken[section] < NEWS_PER_SECTION:
             taken[section] += 1
             out.append({"date": n.date, "kind": n.kind, "section": section,
-                        "headline": n.headline, "body": n.body})
+                        "headline": n.headline, "body": n.body,
+                        "favorite": section == "nfl"
+                        and favorite.is_about(fav, n.team_id, n.headline)})
     return out
 
 

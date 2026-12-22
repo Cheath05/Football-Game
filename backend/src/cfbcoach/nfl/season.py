@@ -37,6 +37,7 @@ from cfbcoach.core.paths import data_dir
 from cfbcoach.core.rng import chance, derive_random
 from cfbcoach.defs.loader import load_world
 from cfbcoach.defs.nfl_season import load_nfl_calendar, load_nfl_season
+from cfbcoach.nfl import replays
 from cfbcoach.nfl.calendar import NflCalendar, nfl_calendar
 from cfbcoach.nfl.playoffs import ROUNDS, Matchup, next_round, round_name
 from cfbcoach.nfl.power import power_rankings
@@ -186,6 +187,7 @@ def new_season(conn: Connection, meta: CareerMeta) -> None:
     """After the rollover (the career's new season, on its first day). The pros carry over as
     they are for now: N3's offseason (aging and retirement, contracts and the cap, the draft into
     NFL teams, free agency) hooks in here, before the schedule."""
+    replays.prune(conn, meta.season)
     schedule_season(conn, meta)
 
 
@@ -207,6 +209,14 @@ def active_state(conn: Connection, meta: CareerMeta) -> NflState | None:
     if state is None or not state.scheduled or state.done:
         return None
     return state
+
+
+def super_bowl_day(conn: Connection, meta: CareerMeta) -> tuple[date, str] | None:
+    """The Super Bowl's day and name while it is still to be played this season, or None."""
+    if active_state(conn, meta) is None:
+        return None
+    calendar = nfl_calendar(meta.season)
+    return calendar.super_bowl, calendar.super_bowl_name
 
 
 def _regular_left(conn: Connection, season: int) -> int:
@@ -273,7 +283,7 @@ def finish_season(conn: Connection, meta: CareerMeta, sim: Simulator) -> list[st
 # --- A game day ---------------------------------------------------------------------------------
 
 
-def _injured(conn: Connection) -> frozenset[int]:
+def injured(conn: Connection) -> frozenset[int]:
     ids: list[int] = list(conn.execute(select(nfl_player_state.c.player_id).where(
         nfl_player_state.c.injury_weeks > 0)).scalars())
     return frozenset(ids)
@@ -286,7 +296,7 @@ def _tick(conn: Connection) -> None:
                  .values(injury=None, injury_weeks=0))
 
 
-def _record_injuries(conn: Connection, injuries: Sequence[Mapping[str, Any]]) -> None:
+def record_injuries(conn: Connection, injuries: Sequence[Mapping[str, Any]]) -> None:
     worst: dict[int, tuple[int, str]] = {}
     for i in injuries:
         pid, weeks = int(i["player"]["id"]), int(i["weeks"])
@@ -298,11 +308,14 @@ def _record_injuries(conn: Connection, injuries: Sequence[Mapping[str, Any]]) ->
                                                   "injury_weeks": weeks}])
 
 
-def store_result(conn: Connection, row: Any, played: Played) -> None:
+def store_result(conn: Connection, row: Any, played: Played, *, quick_result: bool = False
+                 ) -> None:
+    periods: dict[str, Any] = {"home": list(played.periods[0]), "away": list(played.periods[1])}
+    if quick_result:
+        periods["quick"] = True  # why it can't be watched again (nfl/replays.py)
     conn.execute(update(nfl_game).where(nfl_game.c.id == row.id).values(
         status="final", home_score=played.home, away_score=played.away,
-        overtimes=played.overtimes,
-        periods=json.dumps({"home": list(played.periods[0]), "away": list(played.periods[1])})))
+        overtimes=played.overtimes, periods=json.dumps(periods)))
     sides = (row.home_id, row.away_id)
     if played.team_stats is not None:
         conn.execute(nfl_team_game_stat.insert(), [
@@ -345,6 +358,22 @@ def quick_games(meta: CareerMeta) -> bool:
     return meta.settings.quick_results and FOLLOW_KEY not in meta.settings.followed
 
 
+def start_week(conn: Connection, state: NflState, week: int) -> None:
+    """The first game of ``week`` is next: the injury clocks drop, once a week."""
+    if week > state.tick_week:
+        _tick(conn)
+        state.tick_week = week
+
+
+def load_day(conn: Connection, sim: Simulator, season: int, keys: Sequence[str],
+             out: frozenset[int]) -> Mapping[str, object]:
+    """The teams ``keys`` as they play that day, the injured (``out``) left out: the same for a
+    game the season loop plays and one that's watched (nfl/watch.py)."""
+    if not keys:
+        return {}
+    return sim.load_teams(conn, sorted(keys), season=season, unavailable=out, playbooks={})
+
+
 def play_day(conn: Connection, meta: CareerMeta, sim: Simulator, day: date,
              state: NflState) -> list[str]:
     """Play, store and report one NFL game day."""
@@ -355,18 +384,17 @@ def play_day(conn: Connection, meta: CareerMeta, sim: Simulator, day: date,
     if not rows:
         return []
     teams = load_nfl_teams(conn, season)
-    week = max(int(r.week) for r in rows)
-    if week > state.tick_week:
-        _tick(conn)
-        state.tick_week = week
-    out = _injured(conn)
-    fast = {int(r.id) for r in rows if r.kind == "regular" and quick_games(meta)}
+    start_week(conn, state, max(int(r.week) for r in rows))
+    out = injured(conn)
+    favorite = teams.by_key.get(meta.settings.nfl_team or "")
+    # Quick results never cover the user's favourite team: its games can be watched again.
+    fast = {int(r.id) for r in rows if r.kind == "regular" and quick_games(meta)
+            and (favorite is None or favorite.id not in (r.home_id, r.away_id))}
     squads = quick.rosters(conn, (tid for r in rows if int(r.id) in fast
                                   for tid in (r.home_id, r.away_id)), out) if fast else {}
-    engine_keys = sorted({teams.by_id[tid].key for r in rows if int(r.id) not in fast
-                          for tid in (r.home_id, r.away_id)})
-    loaded = sim.load_teams(conn, engine_keys, season=season, unavailable=out,
-                            playbooks={}) if engine_keys else {}
+    loaded = load_day(conn, sim, season, sorted({
+        teams.by_id[tid].key for r in rows if int(r.id) not in fast
+        for tid in (r.home_id, r.away_id)}), out)
     cfg = load_nfl_season()
     injuries: list[dict[str, Any]] = []
     for r in rows:
@@ -380,19 +408,35 @@ def play_day(conn: Connection, meta: CareerMeta, sim: Simulator, day: date,
             stats, lines = quick.make_lines(meta.seed, r.key, (played.home, played.away),
                                             (squads.get(home.id, {}), squads.get(away.id, {})))
             played = replace(played, team_stats=stats, players=lines)
+            store_result(conn, r, played, quick_result=True)
         else:
             played = play_league(sim, loaded[home.key], loaded[away.key], key=r.key,
                                  seed=meta.seed, season=season, neutral=bool(r.neutral),
                                  league=NFL, playoff=not regular)
             if not regular and played.home == played.away:  # a playoff game never ends tied
                 played = replace(played, home=played.home + 3, overtimes=max(1, played.overtimes))
-        store_result(conn, r, played)
+            store_result(conn, r, played)
+            setup = replays.setup_of(loaded[home.key], loaded[away.key], key=r.key,
+                                     seed=meta.seed, season=season, neutral=bool(r.neutral),
+                                     playoff=not regular)
+            if setup is not None:
+                replays.keep(conn, int(r.id), setup)
         injuries += played.injuries
-    _record_injuries(conn, injuries)
-    headlines: list[str] = []
-    stamp = day.isoformat()
+    record_injuries(conn, injuries)
+    return end_day(conn, meta, teams, state, day)
+
+
+def end_day(conn: Connection, meta: CareerMeta, teams: NflTeams, state: NflState,
+            day: date) -> list[str]:
+    """Once a game day's last game is stored (the season loop's, or the last one watched): its
+    playoff results in the news, the week's headlines when the week is over, and the playoffs'
+    next round. Returns the headlines worth showing."""
     from cfbcoach.nfl import news as nfl_news
 
+    season, stamp = meta.season, day.isoformat()
+    rows = conn.execute(select(nfl_game).where(
+        nfl_game.c.season == season, nfl_game.c.date == stamp).order_by(nfl_game.c.key)).all()
+    headlines: list[str] = []
     for r in rows:
         if r.kind == "playoff":
             headlines += nfl_news.playoff_story(conn, meta, teams, int(r.id), stamp)

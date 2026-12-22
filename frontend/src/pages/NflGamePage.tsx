@@ -5,14 +5,17 @@ import { ApiError } from '../api/client'
 import { useNflGame } from '../api/nfl'
 import GameReportView from '../components/game/GameReportView'
 import PageBack from '../components/PageBack'
+import WatchButton from '../components/WatchButton'
 import QueryProblem from '../components/QueryProblem'
+import { placeName } from '../lib/nfl'
 import { usePageHeader } from '../lib/pageHeader'
 import { NotFoundPage } from './NotFoundPage'
 
 const noPlaybook = (_kind: 'offense' | 'defense', key: string) => key
 
 // An NFL game's box score: the college game page's report (scoreboard, team stats, player lines),
-// rebuilt from the stored box score, with no plays, drives or scoring.
+// rebuilt from the stored box score, with no plays, drives or scoring; and the game to watch again,
+// when the engine played it.
 export default function NflGamePage() {
   const { id } = useParams({ from: '/nfl/games/$id' })
   const search = useSearch({ from: '/nfl/games/$id' })
@@ -20,7 +23,7 @@ export default function NflGamePage() {
   const gameId = Number(id)
   const game = useNflGame(gameId)
   const report = game.data
-  usePageHeader(report ? `${report.away.school} at ${report.home.school}` : null, '/nfl')
+  usePageHeader(report ? `${placeName(report.away)} at ${placeName(report.home)}` : null, '/nfl')
 
   if (!Number.isInteger(gameId) || gameId <= 0) return <NotFoundPage />
   if (game.error) {
@@ -66,6 +69,14 @@ export default function NflGamePage() {
             })
           }
           playbookName={noPlaybook}
+          boxNote={report.watchable ? 'The box score only: watch it again for the play-by-play, drives and scoring.' : (report.watch_note ?? undefined)}
+          actions={
+            report.watchable ? (
+              <div className="cc-game-buttons">
+                <WatchButton request={{ league: 'nfl', replay: gameId }} label="Watch again" variant="default" />
+              </div>
+            ) : undefined
+          }
         />
       )}
     </Stack>

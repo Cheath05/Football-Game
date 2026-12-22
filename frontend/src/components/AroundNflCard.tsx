@@ -2,23 +2,28 @@ import { Link } from '@tanstack/react-router'
 
 import { useNflAround } from '../api/nfl'
 import { shortDate } from '../lib/games'
-import { powerMove } from '../lib/nfl'
+import { placeName, powerMove } from '../lib/nfl'
+import FavoriteMark from './FavoriteMark'
 import GameCard from './GameCard'
 import TeamCell from './TeamCell'
 
 /** Home's "Around the NFL": folded by default (a tap opens it): the latest NFL game day's results, the
- * next games, the top five of the power rankings and the latest Super Bowl champion. Nothing when the
+ * next games, the user's favourite team (its last result and next game), the top five of the power rankings and the latest Super Bowl champion. Nothing when the
  * world has no NFL. */
 export default function AroundNflCard() {
   const around = useNflAround()
   const a = around.data
   if (!a) return null
+  // the favourite's own games are shown under its name, not twice
+  const own = [a.favorite?.last?.game_id, a.favorite?.next?.game_id]
+  const results = a.results.filter((g) => !own.includes(g.game_id))
+  const upcoming = a.upcoming.filter((g) => !own.includes(g.game_id))
   const summary = a.results.length
     ? `${a.label ?? 'Latest'}: ${a.results.length} result${a.results.length === 1 ? '' : 's'}`
     : a.next_date
       ? `Kicks off ${shortDate(a.next_date)}`
       : a.champion
-        ? `${a.champion.team.school} won ${a.champion.name}`
+        ? `${placeName(a.champion.team)} won ${a.champion.name}`
         : 'Between seasons'
   return (
     <details className="cc-stat-section cc-nfl-around">
@@ -32,18 +37,31 @@ export default function AroundNflCard() {
             {a.champion.name} champions: {a.champion.team.school} {a.champion.team.nickname}
           </p>
         )}
-        {a.results.length > 0 && (
+        {a.favorite && (
+          <section className="cc-nfl-favorite" aria-label={`Your team: ${a.favorite.team.school} ${a.favorite.team.nickname}`}>
+            <h4 className="cc-stat-title">
+              <FavoriteMark /> {a.favorite.team.school} {a.favorite.team.nickname}{' '}
+              <span className="cc-dim cc-count">{[a.favorite.team.record, a.favorite.place].filter(Boolean).join(' · ')}</span>
+            </h4>
+            <div className="cc-game-grid">
+              {a.favorite.last && <GameCard game={a.favorite.last} nfl mine={a.favorite.team.key} title={a.favorite.last.name ?? undefined} mark="Last game" />}
+              {a.favorite.next && <GameCard game={a.favorite.next} nfl mine={a.favorite.team.key} title={a.favorite.next.name ?? undefined} mark="Next game" />}
+            </div>
+            {!a.favorite.next && a.started && <p className="cc-stat-note">No game on the schedule.</p>}
+          </section>
+        )}
+        {results.length > 0 && (
           <div className="cc-game-grid">
-            {a.results.map((g) => (
+            {results.map((g) => (
               <GameCard key={g.game_id} game={g} nfl title={g.name ?? undefined} />
             ))}
           </div>
         )}
-        {a.upcoming.length > 0 && (
+        {upcoming.length > 0 && (
           <>
             <h4 className="cc-stat-title">Next: {a.next_date ? shortDate(a.next_date) : ''}</h4>
             <div className="cc-game-grid">
-              {a.upcoming.map((g) => (
+              {upcoming.map((g) => (
                 <GameCard key={g.game_id} game={g} nfl title={g.name ?? undefined} />
               ))}
             </div>

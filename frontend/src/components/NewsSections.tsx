@@ -4,6 +4,7 @@ import { useState } from 'react'
 import type { NewsItem, NewsSection } from '../api/types'
 import { useDevice } from '../lib/device'
 import { shortDate } from '../lib/games'
+import FavoriteMark from './FavoriteMark'
 
 const SECTIONS: readonly { key: NewsSection; title: string }[] = [
   { key: 'team', title: 'Your team' },
@@ -16,7 +17,7 @@ const FOLDED = 3 // a long section shows this many on a phone until it is opened
 
 /** The news under its headers (your team, your conference, recruiting and the portal, the rest of
  * college football), newest first in each. On a phone a long section shows its newest few and a
- * "Show more" button. */
+ * "Show more" button. News about the user's favourite NFL team has a star. */
 export default function NewsSections({ items }: { items: NewsItem[] }) {
   if (items.length === 0) return <p className="cc-stat-empty">Nothing yet.</p>
   return (
@@ -41,9 +42,12 @@ function Section({ id, title, items }: { id: string; title: string; items: NewsI
       </h4>
       <ul className="cc-news" aria-label={title}>
         {shown.map((item, i) => (
-          <li key={i} className="cc-news-item" data-kind={item.kind}>
+          <li key={i} className="cc-news-item" data-kind={item.kind} data-favorite={item.favorite || undefined}>
             <span className="cc-news-date">{shortDate(item.date)}</span>
-            <span className="cc-news-headline">{item.headline}</span>
+            <span className="cc-news-headline">
+              {item.favorite && <FavoriteMark />}
+              {item.headline}
+            </span>
             {item.body && <span className="cc-news-body">{item.body}</span>}
           </li>
         ))}

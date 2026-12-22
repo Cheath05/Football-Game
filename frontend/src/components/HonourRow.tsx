@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 
 import type { HonourPlayer, TeamBrief } from '../api/types'
 import { briefColors } from '../lib/games'
+import { placeName } from '../lib/nfl'
 import TeamCrest from './TeamCrest'
 
 /** A player (or coach) on an honours list: the rank or slot, his team's crest, his name with his
@@ -20,7 +21,7 @@ export default function HonourRow({ lead, player, name, team, line, figure, figu
   mine?: boolean // the user's school
 }) {
   const who = player?.name ?? name ?? '–'
-  const sub = [player?.position, team?.school].filter(Boolean).join(' · ')
+  const sub = [player?.position, team && placeName(team)].filter(Boolean).join(' · ')
   const body = (
     <>
       {lead !== undefined && <span className="cc-honour-lead">{lead}</span>}

@@ -25,6 +25,7 @@ the career loop.
   exhibition. The user picks a side to coach, `user_side: 'home' | 'away' | null`, where null means just watch.
 - `POST /api/live {replay: game_id}`: watch a stored game again, with its seed and logged commands. No
   commands are accepted, and nothing is stored.
+- `POST /api/live {league: "nfl", game_id | replay}`: an NFL game (see "NFL games").
 - One live game at a time. While one is open, `session.busy` is true and career changes are refused.
 - When a career game ends, it's stored like any simulated game (SEASON.md's tables, plus the report with
   its `commands`), and the career's news and record update.
@@ -141,8 +142,8 @@ the career loop.
 
 | type | payload |
 |---|---|
-| `init` | `live_id`, `key`, `home`, `away` (ENGINE.md TeamLine without score/periods), `user_side`, `callers` (`{offense: 'ai'\|'user', defense: ...}` for the user's side), `ask` (`{fourth, try}`), `mode`, `roster` (`{id: {name, pos, jersey, side}}`), `state` |
-| `state` | `period`, `clock`, `home`, `away` (scores), `offense` (side), `down`, `distance`, `ball_on`, `yardline`, `timeouts` (`{home, away}`), `snap`; the clocks for the coming down (null before a kickoff or a try, in overtime, at the end): `seconds` (the game clock), `play_clock` (40 or 25), `clock_mode` (`running`, `ready`, `stopped`), `next_used` (when the AI offense would snap) |
+| `init` | `live_id`, `key`, `league` (`ncaa` or `nfl`), `home`, `away` (ENGINE.md TeamLine without score/periods), `user_side`, `callers` (`{offense: 'ai'\|'user', defense: ...}` for the user's side), `ask` (`{fourth, try}`), `mode`, `roster` (`{id: {name, pos, jersey, side}}`), `state` |
+| `state` | `period`, `clock`, `home`, `away` (scores), `offense` (side), `down`, `distance`, `ball_on`, `yardline`, `timeouts` (`{home, away}`), `snap`; the clocks for the coming down (null before a kickoff or a try, in overtime, at the end): `seconds` (the game clock), `play_clock` (40 or 25), `clock_mode` (`running`, `ready`, `stopped`), `next_used` (when the AI offense would snap); `stop_at` (the two-minute warning still to come: a running clock stops there); `phase` (`kickoff`, `down`, `try`, `end`: what the coming snap is); `overtime` (the NFL's, else null: `had` (who has had the ball), `note` ("Next score wins"), `timeouts` (what a team gets in it)) |
 | `decision` | `Game.next_decision()`'s output plus `need: ('offense' \| 'defense' \| 'fourth' \| 'try' \| 'kickoff')[]`, the inputs the user owes. Sent after each play when the user calls something for the coming snap, and in answer to `caller` and `ask` (just `{need: []}` when those leave nothing owed, so the viewer drops the sheet it was showing). `play_clock`: `Game.play_clock_plan()` (ENGINE.md), or null. |
 | `play` | `snap`, `play` (ENGINE.md Play), `anim` (Anim, or null when not animated), `highlight` (bool), `state` (after the play), `used` (the play clock used before the snap, or null when the clock waited for it; not on timeouts and period ends) |
 | `drive` | an ENGINE.md Drive, when a drive ends |
@@ -295,6 +296,42 @@ the career loop.
 - **Watching again:** every user game the career stores (watched or simulated) keeps its setup with its report, so
   `POST /api/live {replay: game_id}` works for any of them. `GET /api/games/{id}` says `watchable: true` for those and
   doesn't send the setup itself.
+
+## NFL games
+
+`nfl/watch.py`, `nfl/replays.py`. Nobody coaches an NFL game: it's only watched (`user_side` is refused).
+
+- **Which can be watched:** the games of the NFL's next game day, from 7 days before it
+  (`watch.AHEAD`), as the user's own game can be watched any time in its week. The career's date doesn't
+  move. `GET /api/nfl/scoreboard` marks them `watch: "live"` and gives that day as `coming`.
+- **Same game:** it's played from the same setup, seed and key as the season loop would play it (the
+  week's injury clocks first). `start` rolls everything back, so a game left unfinished changes nothing.
+  When it ends, it's stored as the loop stores one: the score, box score and injuries, and when it was the
+  day's last game, the end of the day too (headlines, the playoffs' next round, the champion). The rest of
+  the day is left for the advance. Tests compare the whole database after a week with and without watching.
+- **The career is held** while it's open, as for the user's own game.
+- **Watching again:** `{league: "nfl", replay: id}`, for any NFL game the engine played this season or last,
+  watched or not. College keeps a setup in each of the user's reports; the NFL has 285 games a season, so
+  its setups are kept small, in `game_meta` rows named `bulk:nfl-...`: a team's players once for all its
+  games while they're unchanged, and for each game the ids that dressed. `bulk:` rows are left out where
+  a save's metadata is read as a whole (the slot summaries). `nfl.season.new_season` prunes them.
+- **Not watchable:** a quick result (there are no plays behind it; `nfl_game.periods` says `quick`), a game
+  older than last season, one from before setups were kept, and one the engine no longer plays the same way
+  (the replay is played first and its score compared with the stored one). The game page says which
+  (`watch_note`). The favourite team's games are never quick results.
+- **The picture:**
+  - The dynamic kickoff (`live/kickoff.py`): the kicker alone at his 35, ten men on the receiving 40, the
+    receivers' front on their 35 and two returners in the landing zone. Only the kicker and the returners
+    move until the ball lands. Onside kicks and free kicks after a safety line up the old way.
+  - The two-minute warning has its own card before the next snap, and the clock stands at 2:00 for it
+    (`stop_at`; college's timeout too); the clock runs after a first down.
+  - Overtime reads "OT" with its clock, two timeouts a team in the regular season, and who still needs the
+    ball. Two teams level at the end read "FINAL/OT TIE".
+  - End zones and midfield carry a team's abbreviation: no logos, wordmarks or copied uniforms.
+  - Both leagues: in the overhead view the home team keeps its colour and the visitors change theirs when the
+    two are alike (white if need be), whoever has the ball; the scorebug's possession line and the words over
+    a play use a team colour that shows. A warning or the end of a quarter comes with the score and the ball as
+    they were before the next snap, so it doesn't give the play away.
 
 ## Clocks
 

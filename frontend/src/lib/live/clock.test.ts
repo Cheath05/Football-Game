@@ -23,3 +23,12 @@ describe('the clocks between snaps', () => {
     expect(playAfter(base('running'), 45)).toBe(0)
   })
 })
+
+describe('the two-minute warning', () => {
+  const base = { seconds: 128, playClock: 40, mode: 'running', readyDelay: 7 } as const
+  it('holds a running clock at 2:00', () => {
+    expect(gameAfter({ ...base, stopAt: 120 }, 30)).toBe(120)
+    expect(gameAfter({ ...base, stopAt: 120 }, 5)).toBe(123)
+    expect(gameAfter({ ...base, stopAt: null }, 30)).toBe(98)
+  })
+})

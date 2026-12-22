@@ -161,6 +161,7 @@ class NewsItem(BaseModel):
     section: Literal["team", "conference", "recruiting", "national", "nfl"] = "national"
     headline: str
     body: str
+    favorite: bool = False  # NFL news about the user's favourite team
 
 
 class HotSeatBrief(BaseModel):

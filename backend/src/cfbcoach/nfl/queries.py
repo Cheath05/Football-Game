@@ -16,6 +16,7 @@ from cfbcoach.defs.nfl_season import load_nfl_season
 from cfbcoach.history.config import load_history
 from cfbcoach.history.leaders import _line, _shown
 from cfbcoach.history.stats import flat
+from cfbcoach.nfl import favorite, replays, watch
 from cfbcoach.nfl import season as nfl_season
 from cfbcoach.nfl.awards import ALL_PRO, AWARDS
 from cfbcoach.nfl.calendar import nfl_calendar
@@ -49,6 +50,18 @@ class NflView:
         self.records = nfl_season.records(conn, self.season, self.teams)
         self.state = read_state(conn, self.season)
         self._seeds: dict[str, int] | None = None
+        # What can be watched: the coming game day's games (live), and the finished ones whose
+        # setup was kept (again): docs/LIVE.md, "NFL games".
+        coming = watch.game_day(conn, self.meta, self.state) \
+            if self.season == self.meta.season else None
+        self.coming = None if coming is None else coming.isoformat()
+        self.again = replays.kept(conn, self.season)
+
+    def watchable(self, r: Any) -> str | None:
+        """"live", "again" or None."""
+        if r.status == "final":
+            return "again" if int(r.id) in self.again else None
+        return "live" if r.date == self.coming else None
 
     def seeds(self) -> dict[str, int]:
         """Each playoff team's seed (once the regular season is over)."""
@@ -77,7 +90,7 @@ class NflView:
                 "conference_game": bool(r.conference_game),
                 "division_game": bool(r.division_game), "status": r.status,
                 "home": self.side(home, r.home_score), "away": self.side(away, r.away_score),
-                "overtimes": int(r.overtimes or 0)}
+                "overtimes": int(r.overtimes or 0), "watch": self.watchable(r)}
 
     def games(self, *conditions: Any) -> list[Any]:
         return list(self.conn.execute(select(nfl_game).where(nfl_game.c.season == self.season,
@@ -107,6 +120,24 @@ def week_label(week: int, rows: list[Any], season: int) -> str:
     return ROUND_LABELS.get(next(iter(rounds)), "Playoffs")
 
 
+def game_of_the_week(view: NflView, rows: list[Any]) -> int | None:
+    """The week's best game (season.yaml's ``game_of_week``): the two best teams by the power
+    rankings going into it, less when they're far apart. None for a round of one game."""
+    if len(rows) < 2:
+        return None
+    cfg = load_nfl_season().game_of_week
+    rating = {r.team: r.rating for r in nfl_season.power(
+        view.conn, view.meta, view.teams, int(rows[0].week) - 1, view.season)}
+
+    def worth(r: Any) -> float:
+        home = rating.get(view.teams.by_id[r.home_id].key, 0.0)
+        away = rating.get(view.teams.by_id[r.away_id].key, 0.0)
+        together = (home + away) / 2 - cfg.gap * abs(home - away)
+        return float(together + (cfg.division if r.division_game else 0.0))
+
+    return int(min(rows, key=lambda r: (-worth(r), r.key)).id)
+
+
 def scoreboard(conn: Connection, season: int | None = None,
                week: int | None = None) -> dict[str, Any]:
     view = NflView(conn, season)
@@ -115,6 +146,7 @@ def scoreboard(conn: Connection, season: int | None = None,
         by_week[int(r.week)].append(r)
     if not by_week:
         return {"season": view.season, "week": None, "weeks": [], "games": [], "byes": [],
+                "coming": None, "game_of_week": None, "favorite": view.meta.settings.nfl_team,
                 "note": view.note(), "seasons": view.seasons()}
     played = [w for w, rows in by_week.items() if any(g.status == "final" for g in rows)]
     chosen = week if week is not None else (max(played) if played else min(by_week))
@@ -126,8 +158,14 @@ def scoreboard(conn: Connection, season: int | None = None,
     weeks = [{"week": w, "label": week_label(w, rows, view.season),
               "date": min(g.date for g in rows), "played": w in played}
              for w, rows in sorted(by_week.items())]
+    coming = next((g for rows in by_week.values() for g in rows if g.date == view.coming
+                   and g.status == "scheduled"), None)
     return {"season": view.season, "week": chosen, "weeks": weeks,
             "games": [view.line(r) for r in by_week[chosen]], "byes": byes,
+            # the coming game day (its games can be watched) and the week's best game
+            "coming": None if coming is None else {"date": coming.date, "week": int(coming.week)},
+            "game_of_week": game_of_the_week(view, by_week[chosen]),
+            "favorite": view.meta.settings.nfl_team,
             "note": view.note(), "seasons": view.seasons()}
 
 
@@ -334,6 +372,7 @@ def game_report(conn: Connection, game_id: int) -> dict[str, Any]:
                 "record": records.get(t.key)}
 
     zero = dict.fromkeys(TEAM_STAT_KEYS, 0)
+    again = game_id in replays.kept(conn, int(row.season))
     tie = row.home_score == row.away_score
     return {
         "version": 1, "key": row.key, "seed": meta.seed, "season": int(row.season),
@@ -343,7 +382,8 @@ def game_report(conn: Connection, game_id: int) -> dict[str, Any]:
         "winner": None if tie else "home" if row.home_score > row.away_score else "away",
         "team_stats": {"home": stats.get(home.id, zero), "away": stats.get(away.id, zero)},
         "players": {"home": lines[home.id], "away": lines[away.id]},
-        "scoring": [], "drives": [], "plays": [], "injuries": [], "watchable": False,
+        "scoring": [], "drives": [], "plays": [], "injuries": [], "watchable": again,
+        "watch_note": None if again else replays.why_not(row, meta.season),
     }
 
 
@@ -450,7 +490,9 @@ def around(conn: Connection) -> dict[str, Any] | None:
                         "team": teams.by_id[int(champ.team_id)].brief(),
                         "name": nfl_calendar(int(champ.season)).super_bowl_name}
     calendar = nfl_calendar(view.season)
+    fav = view.teams.by_key.get(view.meta.settings.nfl_team or "")
     return {"season": view.season, "label": label, "date": last_day,
+            "favorite": None if fav is None else favorite_card(view, fav),
             "results": [view.line(r) for r in results][:8],
             "next_date": next_day, "upcoming": [view.line(r) for r in upcoming][:4],
             "power": power(view)[:5], "champion": champion_out,
@@ -458,3 +500,27 @@ def around(conn: Connection) -> dict[str, Any] | None:
             "today": view.meta.game_date, "note": view.note(),
             "started": bool(results) or date.fromisoformat(view.meta.game_date)
             >= calendar.kickoff}
+
+
+def favorite_card(view: NflView, t: NflTeam) -> dict[str, Any]:
+    """The user's favourite team on the Around the NFL card: its record and place, last result and
+    next game."""
+    rows = sorted(view.games(or_(nfl_game.c.home_id == t.id, nfl_game.c.away_id == t.id)),
+                  key=lambda r: r.date)
+    played = [r for r in rows if r.status == "final"]
+    ahead = [r for r in rows if r.status != "final"]
+    place = view.standings().division_order(t.division).index(t.key) + 1
+    return {"team": view.side(t, None),
+            "place": f"{PLACES.get(place, f'{place}th')} in the {t.division}" if played else None,
+            "last": view.line(played[-1]) if played else None,
+            "next": view.line(ahead[0]) if ahead else None}
+
+
+def favorite_choice(conn: Connection) -> dict[str, Any]:
+    """Settings' favourite team: the one picked and the 32 to pick from, by city."""
+    if not has_nfl(conn):
+        raise NoNfl("this career's world has no NFL")
+    meta = read_career(conn)
+    teams = load_nfl_teams(conn, meta.season)
+    return {"team": meta.settings.nfl_team if favorite.favorite(conn, meta) else None,
+            "teams": [t.brief() for t in sorted(teams.by_key.values(), key=lambda t: t.name)]}

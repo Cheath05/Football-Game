@@ -30,6 +30,17 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.38"
+  date: "2026-12-22"
+  title: "Watch NFL games, and pick a favorite NFL team"
+  changes:
+    - "Watch any game of the NFL's coming game day live, from the sideline or from above. The result is the one the season would have had."
+    - "Watch a finished NFL game again, from this season or last. Games with quick results, and games played before this update, can't be, and the page says why."
+    - "NFL rules on screen: the new kickoff, the two-minute warning, the extra point from the 15, timed overtime with who still needs the ball, and ties."
+    - "Pick a favorite NFL team in Settings: its last and next games are on Home, its news gets a star, and its games are always played in full."
+    - "Sim to the Super Bowl or to your NFL team's next game, and see the game of the week on NFL Scores."
+    - "Fixes: the scoreboard no longer shows a score before the play happens, the clock stops at 2:00 for the two-minute break, teams in similar colors are easy to tell apart from above, and the LA and New York NFL teams are named in full."
+
 - version: "1.37"
   date: "2026-12-21"
   title: "The NFL season: games, standings, playoffs and the Super Bowl"

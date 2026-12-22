@@ -34,7 +34,7 @@ const MODES: { value: LiveMode; label: string }[] = [
 // A game watched live (docs/LIVE.md, "Viewer"): the scorebug, the field (drawn by the director, a
 // frame at a time), the controls (pause, speed, mode, a timeout, finish), the call sheet when the user
 // owes a call, and the box score, play log and drives so far. When it's over, the final report;
-// a career game then goes on with Continue. Field view (the default on a phone) is the field alone,
+// a career game then goes on with Continue (an NFL game back to the NFL's scores). Field view (the default on a phone) is the field alone,
 // filling the screen; the user's own game starts with the pre-game sheet.
 
 const COMPACT = '(max-width: 47.99em), (max-height: 31em)' // a phone, either way up
@@ -112,10 +112,10 @@ export default function LivePage() {
                   size="md"
                   onClick={() => {
                     void client.invalidateQueries()
-                    void navigate({ to: career ? '/' : '/exhibition' })
+                    void navigate({ to: view.nfl ? '/nfl' : career ? '/' : '/exhibition' })
                   }}
                 >
-                  {career ? 'Continue' : 'Back to the exhibition'}
+                  {view.nfl ? 'Back to the NFL' : career ? 'Continue' : 'Back to the exhibition'}
                 </Button>
               </div>
             </>

@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { useRanks } from '../api/hooks'
 import type { TeamBrief } from '../api/types'
 import { briefColors } from '../lib/games'
+import { placeName } from '../lib/nfl'
 import TeamCrest from './TeamCrest'
 
 /** A team in a table or list: its crest, "#12" when it is in the AP top 25, and its school, linking
@@ -17,7 +18,7 @@ export default function TeamCell({ team, rank, link = true }: { team: TeamBrief;
       <TeamCrest abbr={team.abbr} colors={briefColors(team)} size={26} />
       <span className="cc-tc-name">
         {shown ? <span className="cc-tc-rank">#{shown}</span> : null}
-        {team.school}
+        {placeName(team)}
       </span>
     </>
   )

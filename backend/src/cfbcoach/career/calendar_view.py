@@ -2,8 +2,8 @@
 opponent's rank going into them, the key dates of the season (from the season calendar, the
 draft's day from history.yaml) and the "Sim to" targets still ahead.
 
-A ``date`` advance (career/loop.py) reaches any day after today up to National Signing Day; the
-draft and the rollover come with Next season.
+A ``date`` advance (career/loop.py) reaches any day after today up to National Signing Day, or the
+Super Bowl while the NFL's season is on; the draft and the rollover come with Next season.
 """
 
 from datetime import date
@@ -11,10 +11,15 @@ from typing import Any
 
 from sqlalchemy import Connection, or_
 
-from cfbcoach.career.meta import calendar_format_season
+from cfbcoach.career.loop import last_stop
+from cfbcoach.career.meta import CareerMeta, calendar_format_season
 from cfbcoach.career.queries import View, game_day_game
 from cfbcoach.defs.season import load_season_config
 from cfbcoach.history.config import load_history
+from cfbcoach.nfl import favorite
+from cfbcoach.nfl.calendar import nfl_calendar
+from cfbcoach.nfl.season import super_bowl_day
+from cfbcoach.nfl.state import read_state
 from cfbcoach.persistence.schema import game
 from cfbcoach.season.calendar import SeasonCalendar, season_calendar
 
@@ -54,6 +59,33 @@ def key_dates(cal: SeasonCalendar) -> list[dict[str, Any]]:
     return sorted(out, key=lambda e: (e["start"], e["end"]))
 
 
+def _with_super_bowl(conn: Connection, season: int, dates: list[dict[str, Any]]
+                     ) -> list[dict[str, Any]]:
+    """The key dates with the Super Bowl among them, in a season the NFL plays."""
+    state = read_state(conn, season)
+    if state is None or not state.scheduled:
+        return dates
+    nfl = nfl_calendar(season)
+    day = nfl.super_bowl.isoformat()
+    at = next((i for i, d in enumerate(dates) if d["start"] > day), len(dates))
+    return [*dates[:at], {"key": "super-bowl", "label": nfl.super_bowl_name, "kind": "bowls",
+                          "start": day, "end": day}, *dates[at:]]
+
+
+def _nfl_targets(conn: Connection, meta: CareerMeta) -> list[tuple[str, str, str | None]]:
+    """The NFL's "Sim to" days: the favourite team's next game and the Super Bowl. Sim to stops
+    on the morning, so the day's games can be watched."""
+    out: list[tuple[str, str, str | None]] = []
+    fav = favorite.favorite(conn, meta)
+    if fav is not None:
+        out.append(("nfl-team", f"{fav.nickname}' next game",
+                    favorite.next_date(conn, meta, fav.id)))
+    final = super_bowl_day(conn, meta)
+    if final is not None:
+        out.append(("super-bowl", final[1], final[0].isoformat()))
+    return out
+
+
 def calendar(conn: Connection, season: int | None = None) -> dict[str, Any]:
     """docs/SEASON.md's CalendarOut."""
     view = View(conn, season)
@@ -71,21 +103,23 @@ def calendar(conn: Connection, season: int | None = None) -> dict[str, Any]:
             ranks[week] = view.ap_ranks(week)  # the poll going into the game
         lines.append(view.line(row, ranks[week], records))
     today = date.fromisoformat(meta.game_date)
-    last_stop = cal.signing_day if current else None
+    stop = last_stop(conn, meta)[0] if current else None
     targets: list[dict[str, Any]] = []
-    if current and last_stop is not None:
+    if current and stop is not None:
         upcoming = sorted(line["date"] for line in lines
                           if line["status"] == "scheduled" and line["date"] > meta.game_date)
         wanted = [("next-game", "My next game day", upcoming[0] if upcoming else None),
                   ("early-signing", "Early signing period", cal.early_signing.start.isoformat()),
                   ("selection", "Selection day", cal.selection_day.isoformat()),
                   ("portal", "Transfer portal opens", cal.portal.start.isoformat()),
-                  ("signing-day", "National Signing Day", cal.signing_day.isoformat())]
+                  ("signing-day", "National Signing Day", cal.signing_day.isoformat()),
+                  *_nfl_targets(conn, meta)]
         targets = sorted(({"key": k, "label": label, "date": d} for k, label, d in wanted
-                          if d is not None and today.isoformat() < d <= last_stop.isoformat()),
+                          if d is not None and today.isoformat() < d <= stop.isoformat()),
                          key=lambda t: (t["date"], t["key"]))
     return {"season": view.season, "today": meta.game_date, "phase": meta.phase,
             "start": cal.season_start.isoformat(), "end": cal.rollover.isoformat(),
-            "last_stop": last_stop.isoformat() if last_stop is not None else None,
+            "last_stop": stop.isoformat() if stop is not None else None,
             "game_day": game_day_game(conn) if current else None,
-            "games": lines, "dates": key_dates(cal), "targets": targets}
+            "games": lines, "dates": _with_super_bowl(conn, view.season, key_dates(cal)),
+            "targets": targets}

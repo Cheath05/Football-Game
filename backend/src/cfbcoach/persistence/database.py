@@ -9,7 +9,7 @@ from sqlalchemy import Engine, create_engine, event, select
 from sqlalchemy.engine.interfaces import DBAPIConnection
 from sqlalchemy.pool import ConnectionPoolEntry
 
-from cfbcoach.persistence.schema import SCHEMA_VERSION, game_meta, metadata
+from cfbcoach.persistence.schema import BULK, SCHEMA_VERSION, game_meta, metadata
 
 
 def _set_pragmas(dbapi_conn: DBAPIConnection, _record: ConnectionPoolEntry) -> None:
@@ -66,5 +66,6 @@ def write_meta(engine: Engine, values: dict[str, Any]) -> None:
 
 def read_meta(engine: Engine) -> dict[str, Any]:
     with engine.connect() as conn:
-        rows = conn.execute(select(game_meta.c.key, game_meta.c.value)).all()
+        rows = conn.execute(select(game_meta.c.key, game_meta.c.value)
+                            .where(game_meta.c.key.not_like(f"{BULK}%"))).all()
     return {key: json.loads(value) for key, value in rows}

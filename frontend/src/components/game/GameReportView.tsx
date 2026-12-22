@@ -30,7 +30,7 @@ function hasTab(report: GameReport, tab: ResultTab): boolean {
   return true
 }
 
-export default function GameReportView({ report, tab: asked, onTab, side, onSide, playbookName, actions, busy = false }: {
+export default function GameReportView({ report, tab: asked, onTab, side, onSide, playbookName, actions, boxNote, busy = false }: {
   report: GameReport
   tab: ResultTab
   onTab: (tab: ResultTab) => void
@@ -38,6 +38,7 @@ export default function GameReportView({ report, tab: asked, onTab, side, onSide
   onSide: (side: Side) => void
   playbookName: (kind: 'offense' | 'defense', key: string) => string
   actions?: ReactNode
+  boxNote?: string // said when there's only a box score
   busy?: boolean // a new game is on its way: this one is dimmed
 }) {
   const tabs = TABS.filter((t) => hasTab(report, t.value))
@@ -51,7 +52,7 @@ export default function GameReportView({ report, tab: asked, onTab, side, onSide
       <div className="cc-game-tabs">
         <Segmented label="Game report" options={tabs} value={tab} onChange={onTab} grow />
       </div>
-      {boxOnly && <p className="cc-stat-empty">The box score only: the play-by-play is kept for your own games.</p>}
+      {boxOnly && <p className="cc-stat-empty">{boxNote ?? 'The box score only: the play-by-play is kept for your own games.'}</p>}
       <div className="cc-game-tab" data-tab={tab}>
         {tab === 'box' && <TeamStats report={report} playbookName={playbookName} />}
         {tab === 'players' && <PlayerStats report={report} side={side} onSide={onSide} />}
