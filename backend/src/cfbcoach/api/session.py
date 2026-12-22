@@ -13,7 +13,7 @@ from sqlalchemy.engine.interfaces import DBAPIConnection
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.pool import ConnectionPoolEntry, QueuePool
 
-from cfbcoach.career.meta import CareerMeta, CareerMode, CareerSettings, read_career
+from cfbcoach.career.meta import CareerError, CareerMeta, CareerMode, CareerSettings, read_career
 from cfbcoach.career.new import START_STAGES, start_career
 from cfbcoach.career.sim import Simulator
 from cfbcoach.core.paths import data_dir, saves_dir
@@ -214,10 +214,13 @@ class CareerSession:
             base = self.base_world_engine()
         except (NoWorld, SchemaMismatch):
             return
-        add_nfl(engine, base)
-        with engine.connect() as conn:
-            if nfl_ensure(conn, read_career(conn)):
-                conn.commit()
+        try:
+            add_nfl(engine, base)
+            with engine.connect() as conn:
+                if nfl_ensure(conn, read_career(conn)):
+                    conn.commit()
+        except CareerError:  # not a career's save: left to the checks that refuse it
+            return
 
     def new_career(self, slot: int, *, mode: CareerMode, team: str, coach: str, seed: int,
                    settings: CareerSettings | None = None,

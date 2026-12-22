@@ -39,6 +39,7 @@ class FakeSim:
         # team key -> (player id, weeks): that player is hurt in his team's next game
         self.injuries = dict(injuries or {})
         self.unavailable: list[frozenset[int]] = []  # each load_teams call's, in order
+        self.nfl_unavailable: list[frozenset[int]] = []  # ...and the NFL game days'
         self.played: list[str] = []  # game keys, in order
         self.depth: list[dict[str, Depth]] = []  # what each load_teams call was given
         self.coordinators: list[dict[str, Coordinators]] = []
@@ -50,13 +51,16 @@ class FakeSim:
                    plans: Mapping[str, Plan] | None = None,
                    coordinators: Mapping[str, Coordinators] | None = None,
                    ) -> Mapping[str, object]:
-        self.unavailable.append(unavailable)
-        self.depth.append(dict(depth or {}))
-        self.coordinators.append(dict(coordinators or {}))
-        self.plans.append(dict(plans or {}))
         wanted = list(keys)
-        rows = conn.execute(select(team.c.id, team.c.key, team.c.prestige)
+        rows = conn.execute(select(team.c.id, team.c.key, team.c.prestige, team.c.league)
                             .where(team.c.key.in_(wanted))).all()
+        if rows and all(r.league == "nfl" for r in rows):  # an NFL game day (N2b): apart
+            self.nfl_unavailable.append(unavailable)
+        else:
+            self.unavailable.append(unavailable)
+            self.depth.append(dict(depth or {}))
+            self.coordinators.append(dict(coordinators or {}))
+            self.plans.append(dict(plans or {}))
         by_id = {r.id: r.key for r in rows}
         roster: dict[str, list[int]] = defaultdict(list)
         for pid, tid in conn.execute(select(player.c.id, player.c.team_id)
