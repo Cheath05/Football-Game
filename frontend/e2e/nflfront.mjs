@@ -15,7 +15,7 @@ import path from 'node:path'
 
 import { chromium, devices } from 'playwright'
 
-import { target } from './target.mjs'
+import { freeSlot, target } from './target.mjs'
 
 const [baseArg, outArg] = process.argv.slice(2).filter((a) => !a.startsWith('--'))
 const base = await target(baseArg || 'http://127.0.0.1:8472')
@@ -33,8 +33,8 @@ if (!world.built || !world.teams_nfl) {
   console.log('the world has no NFL (cfbcoach build-world): skipping')
   process.exit(0)
 }
-const free = (await api('/saves')).slots.find((s) => !s.has_save) ?? { slot: 3 }
-await post('/career/new', { slot: free.slot, mode: 'classic', team: 'ohio-state', coach: 'Riley Shaw' })
+const slot = await freeSlot(base)
+await post('/career/new', { slot, mode: 'classic', team: 'ohio-state', coach: 'Riley Shaw' })
 await put('/settings/quick-results', { on: true, followed: [] })
 
 const errors = []

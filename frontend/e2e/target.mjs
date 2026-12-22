@@ -27,6 +27,18 @@ export async function target(arg) {
   return base
 }
 
+// A slot to start a career in: the first empty one, else slot 3 once its career is deleted. Only a
+// throwaway server's career is ever deleted: with the override above, full slots are an error.
+export async function freeSlot(base) {
+  const { slots } = await (await fetch(new URL('/api/saves', base))).json()
+  const empty = slots.find((s) => !s.has_save)
+  if (empty) return empty.slot
+  if (process.env.CFBCOACH_E2E_ALLOW_REAL_SAVES === '1') throw new Error('every save slot has a career')
+  const response = await fetch(new URL('/api/saves/3', base), { method: 'DELETE' })
+  if (!response.ok) throw new Error(`could not free slot 3: ${response.status}`)
+  return 3
+}
+
 function refuse(base, why) {
   console.error(
     `Refusing to run against ${base}: ${why}. Use a throwaway server on :8465 with a temporary ` +

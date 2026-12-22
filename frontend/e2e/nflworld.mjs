@@ -5,7 +5,7 @@
 // - an NFL team's page: its division in the banner, a roster with Age, Exp and College in place of Class
 //   and Hometown, and its season (N2b: record, place, schedule) where a college team has its seasons;
 // - a pro's page: his age and experience, his college (a link to the school's page when it is one of
-//   the world's teams, which opens), and a note that his NFL stats by season come later;
+//   the world's teams, which opens), and his contract;
 // - the header's search finds NFL teams by name and nickname ("niners", "chiefs"), and still puts a
 //   college team first on a tie ("miami");
 // - on the phone, nothing wider than the screen and every tap target at least 44 px.
@@ -18,7 +18,7 @@ import path from 'node:path'
 
 import { chromium, devices } from 'playwright'
 
-import { target } from './target.mjs'
+import { freeSlot, target } from './target.mjs'
 
 const [baseArg, outArg] = process.argv.slice(2).filter((a) => !a.startsWith('--'))
 const base = await target(baseArg)
@@ -36,18 +36,17 @@ const check = (ok, problem) => ok || errors.push(problem)
 const text = (locator) => locator.evaluate((el) => el.textContent ?? '') // as written, not as styled (upper case)
 
 // A career, for the header's search.
-const free = (await (await fetch(new URL('/api/saves', base))).json()).slots.find((s) => !s.has_save) ?? { slot: 3 }
+const slot = await freeSlot(base)
 const started = await fetch(new URL('/api/career/new', base), {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ slot: free.slot, mode: 'classic', team: 'ohio-state', coach: 'Jordan Avery' }),
+  body: JSON.stringify({ slot, mode: 'classic', team: 'ohio-state', coach: 'Jordan Avery' }),
 })
 if (!started.ok) {
   console.error(`couldn't start a career: ${started.status} ${await started.text()}`)
   process.exit(1)
 }
 const shots = []
-const LATER = 'A pro’s NFL stats by season arrive in a later update.'
 let stage = 'starting' // where a walk is, for its errors
 
 async function open(size, options) {
@@ -149,7 +148,7 @@ async function walk(page, size, phone) {
     const headText = await text(page.locator('.cc-player-head'))
     check(new RegExp(`Age ${linked.age}`).test(headText), `${size}: his page doesn't give his age (${linked.age})`)
     check(/EXPERIENCE/i.test(headText) && /Madden NFL 27/.test(headText), `${size}: his page doesn't give his experience and Madden ratings`)
-    check(await page.getByText(LATER).isVisible(), `${size}: a pro's page doesn't say the season comes later`)
+    await page.getByTestId('nfl-contract').getByText('Contract', { exact: true }).waitFor()
     await at('a pro')
     await shoot(page, `${size}-player`)
     await page.getByTestId('player-college').click()

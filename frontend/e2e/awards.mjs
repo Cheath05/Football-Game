@@ -2,7 +2,7 @@
 // the server has loaded if a season of it has finished; otherwise starts a Classic career at FIU
 // in slot 3 and sims a whole season and the rollover (the draft) through the API.
 // Then on a computer (1400×900) and a phone (375×812, touch):
-// - History: the four honours links;
+// - History: the six honours links;
 // - Awards: the Heisman winner and vote (as the API has them), every national award's winner, the
 //   All-America teams (first and second), a conference's players of the year;
 // - NFL Draft: the year, round 1's 32 picks and the last round's, the school's picks and history;
@@ -102,7 +102,7 @@ async function history(page, size, phone) {
   await page.goto(new URL('/history', base).href)
   const links = page.getByRole('navigation', { name: 'Honours' }).getByRole('link')
   await links.first().waitFor()
-  check((await links.count()) === 4, `${size}, history: ${await links.count()} honours links`)
+  check((await links.count()) === 6, `${size}, history: ${await links.count()} honours links`)
   const h = await api('/history')
   const tiles = page.getByRole('list', { name: 'Your program' }).getByRole('listitem')
   check((await tiles.count()) === 6, `${size}, history: ${await tiles.count()} program tiles`)
