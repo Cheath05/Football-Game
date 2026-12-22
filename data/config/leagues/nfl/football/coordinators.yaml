@@ -32,6 +32,9 @@ two_point:
 tempo:
   used: [39.0, 37.0, 30.0]
 
+# The 4th-down chart (yards to go worth going for, by yard line): NFL coaches go less in their own
+# end and a little more from midfield to the red zone than college ones.
 fourth_down:
-  go: [[0, -1.5], [25, -0.6], [35, 0.4], [45, 2.4], [55, 3.6], [62, 4.0], [68, 3.7], [75, 2.6], [85, 2.0], [94, 1.85], [99, 1.5]]
+  go: [[0, -1.5], [25, -0.6], [35, 0.4], [45, 2.4], [55, 3.6], [62, 4.0], [68, 3.7], [75, 2.6],
+       [85, 2.0], [94, 1.85], [99, 1.5]]
   fg_min: 0.70          # a field goal is tried when the kicker makes it at least this often
