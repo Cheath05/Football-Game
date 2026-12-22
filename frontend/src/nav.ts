@@ -20,6 +20,7 @@ export const NAV = [
   { to: '/scoreboard', label: 'Scoreboard', icon: 'scoreboard', tab: false },
   { to: '/standings', label: 'Standings', icon: 'standings', tab: false },
   { to: '/rankings', label: 'Rankings', icon: 'rankings', tab: false },
+  { to: '/nfl', label: 'NFL', icon: 'nfl', tab: false },
   { to: '/world', label: 'Teams', icon: 'teams', tab: false },
   { to: '/exhibition', label: 'Exhibition', icon: 'exhibition', tab: false },
   { to: '/playbook', label: 'Playbook', icon: 'playbook', tab: false },

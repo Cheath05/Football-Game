@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { errorText } from '../api/client'
 import { useDashboard, useHeismanWatch, usePostseason, usePractice, useSetPractice } from '../api/hooks'
 import type { DashboardOut, GameLine, RankedTeam } from '../api/types'
+import AroundNflCard from '../components/AroundNflCard'
 import CoachCard from '../components/CoachCard'
 import ContinueButton from '../components/ContinueButton'
 import WatchButton from '../components/WatchButton'
@@ -104,6 +105,7 @@ export default function HomePage() {
           )}
         </section>
       </div>
+      <AroundNflCard />
       <section className="cc-stat-section" aria-labelledby="home-news">
         <h3 className="cc-stat-title" id="home-news">
           News

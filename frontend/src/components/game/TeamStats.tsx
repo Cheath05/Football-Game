@@ -97,21 +97,25 @@ export default function TeamStats({ report, playbookName }: {
             </tr>
           </thead>
           <tbody>
-            <SectionRow title="Playbooks" />
-            <tr>
-              <td className="cc-box-val cc-box-text">{playbookName('offense', report.away.offense)}</td>
-              <th scope="row" className="cc-box-label">
-                Offense
-              </th>
-              <td className="cc-box-val cc-box-text">{playbookName('offense', report.home.offense)}</td>
-            </tr>
-            <tr>
-              <td className="cc-box-val cc-box-text">{playbookName('defense', report.away.defense)}</td>
-              <th scope="row" className="cc-box-label">
-                Defense
-              </th>
-              <td className="cc-box-val cc-box-text">{playbookName('defense', report.home.defense)}</td>
-            </tr>
+            {(report.home.offense || report.away.offense) && (
+              <>
+                <SectionRow title="Playbooks" />
+                <tr>
+                  <td className="cc-box-val cc-box-text">{playbookName('offense', report.away.offense)}</td>
+                  <th scope="row" className="cc-box-label">
+                    Offense
+                  </th>
+                  <td className="cc-box-val cc-box-text">{playbookName('offense', report.home.offense)}</td>
+                </tr>
+                <tr>
+                  <td className="cc-box-val cc-box-text">{playbookName('defense', report.away.defense)}</td>
+                  <th scope="row" className="cc-box-label">
+                    Defense
+                  </th>
+                  <td className="cc-box-val cc-box-text">{playbookName('defense', report.home.defense)}</td>
+                </tr>
+              </>
+            )}
           </tbody>
           {SECTIONS.map((section) => (
             <tbody key={section.title}>

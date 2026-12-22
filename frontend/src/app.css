@@ -2717,3 +2717,25 @@ a.cc-honour:focus-visible { outline: 2px solid var(--cc-accent); outline-offset:
 }
 .cc-follow-chip[data-on] { background: var(--cc-accent); border-color: var(--cc-accent); color: var(--cc-ink); font-weight: 600; }
 .cc-fold > .cc-trophy-list { padding: 4px 14px 12px; }
+
+/* The NFL's pages (N2b): their tabs, the college/NFL switch, the standings' marks, the bracket. */
+.cc-nfl-tabs, .cc-league-switch { display: flex; flex-wrap: wrap; gap: 8px; }
+.cc-nfl-tab, .cc-league-switch .cc-follow-chip { display: inline-flex; align-items: center; text-decoration: none; }
+.cc-nfl-mark { margin-left: 4px; font-size: 0.75rem; font-weight: 700; color: var(--cc-accent); }
+.cc-nfl-note { font-size: 0.9rem; }
+.cc-nfl-bracket { display: grid; gap: 14px; }
+.cc-nfl-round h4 { margin: 0 0 8px; font-size: 1rem; }
+.cc-nfl-seeds { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.cc-nfl-seeds li { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.cc-nfl-seed { min-width: 1.6em; font-weight: 700; text-align: right; }
+.cc-nfl-around summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+.cc-nfl-power { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.cc-nfl-power li { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.cc-nfl-move { min-width: 2.5em; font-size: 0.8rem; color: var(--cc-dim, inherit); }
+@media (min-width: 48em) {
+  .cc-nfl-bracket { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.cc-kv { display: grid; gap: 6px; margin: 0; }
+.cc-kv > div { display: flex; justify-content: space-between; gap: 12px; min-height: 32px; align-items: center; border-bottom: 1px solid var(--cc-border); }
+.cc-kv dt { color: var(--cc-dim); }
+.cc-kv dd { margin: 0; font-weight: 600; }

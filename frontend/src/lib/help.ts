@@ -65,7 +65,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       '#12 before a team is its AP Top 25 rank. On a game it is the rank the team had going into that week; before a season’s first poll, last season’s final poll is shown.',
       'Pages remember their tab, filters, sort, week and season, so Back returns you to the same view. Schedule, Scoreboard, Standings and Rankings have a Season menu for past seasons.',
       'Standings, the Scoreboard and the teams list have buttons for your conference and the Power Four; type in All conferences to find any other by name or abbreviation (mwc, b1g).',
-      'The NFL is in the world too: on Teams, switch FBS / FCS / NFL to see its 32 teams by division, and the search finds them by name or nickname (chiefs, niners, bucs). An NFL roster shows each player’s age, experience (R for a rookie) and college; his page links that college when it is one of the game’s schools. The NFL season itself arrives in a later update.',
+      'The NFL is in the world too: on Teams, switch FBS / FCS / NFL to see its 32 teams by division, and the search finds them by name or nickname (chiefs, niners, bucs). An NFL roster shows each player’s age, experience (R for a rookie) and college; his page links that college when it is one of the game’s schools. Its season is under NFL in the menu (see The NFL season).',
     ],
   },
   {
@@ -328,6 +328,23 @@ export const HELP_TOPICS: HelpTopic[] = [
       'A team page’s Recent moves lists its transfers in and out, signed recruits, draft declarations and coaching changes, newest first.',
       'Leaders (from History, or the Heisman watch on Home) lists the FBS’s leaders in passing, rushing, receiving and defense for any season, across the FBS or one conference. The Heisman watch opens after week 2 and ranks the candidates the way the voters will, with a line on why each is there; it closes when the Heisman is presented and shows the vote instead.',
       'Trophy games (the Little Brown Jug, Floyd of Rosedale, the Old Oaken Bucket and the rest) show the trophy, who holds it and the series in this career on your schedule and the game’s page. History’s Trophies section lists the ones you hold and the ones you have won each season.',
+    ],
+  },
+  {
+    id: 'nfl',
+    title: 'The NFL season',
+    summary: 'NFL scores, standings, ties, the playoffs, the Super Bowl, awards and leaders.',
+    blocks: [
+      'The NFL plays its season alongside yours every year, on the same calendar: Continue plays its Thursday, Sunday and Monday games along with college football’s (after the day’s college games). The 2026 schedule is the real one, kicking off Wednesday, September 9; later seasons are made by the NFL’s formula, from each team’s place the season before.',
+      [
+        'NFL in the menu (under More on a phone) has four tabs: Scores (any week’s games and the teams on a bye; a final game opens its box score), Standings (each division in order, and the weekly power rankings), Playoffs and Awards. The Scoreboard and Standings pages have a College / NFL switch, and so does Leaders.',
+        'A regular-season game can end in a tie after overtime; a tie counts as half a win in the standings. Teams level on their record are split the NFL’s way: head-to-head, then the division record, common games, the conference record, strength of victory, strength of schedule and, last, a coin toss. z marks a team that has won its division, x one that is in the playoffs.',
+        'The playoffs: seven teams from each conference (the four division winners, then three wild cards). Only the top seed has a bye; after the Wild Card round the teams are reseeded, so the top seed plays the lowest left. The conference champions meet in the Super Bowl at a neutral site in February (Super Bowl LXI is at SoFi Stadium on February 14, 2027), after your college season has ended; Continue in the offseason plays the NFL’s games, and Next season plays whatever is left before the new year starts.',
+        'Awards: the All-Pro teams come out after the regular season, and the MVP, Offensive and Defensive Player of the Year and the two Rookie of the Year awards at NFL Honors, the Thursday before the Super Bowl. The Super Bowl MVP is named after the game.',
+        'An NFL team’s page shows its record, its place in the division, its schedule and results, its stats and leaders. Home has a folded Around the NFL card, and the news has an NFL section.',
+        'Quick results (Settings) covers the NFL’s regular season too unless you pick NFL among the leagues you follow; its playoffs are always played out in full.',
+      ],
+      'NFL rosters carry over from season to season as they are for now: aging, contracts, the draft into NFL teams and free agency come in a later update. A career saved before the NFL gets it when it loads; if the NFL season was already under way, it joins with the next season.',
     ],
   },
   {

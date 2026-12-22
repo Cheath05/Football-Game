@@ -1,9 +1,61 @@
-// The NFL's pages (docs/NFL.md, N1): its teams by division, and a pro's age, experience and
-// college where a college player shows his class.
-import type { Conference, Level } from '../api/types'
+// The NFL's pages (docs/NFL.md, N1 and N2b): its teams by division, a pro's age, experience and
+// college where a college player shows his class, and the season's results, standings and bracket.
+import type { NflGame, NflPlayoffsOut } from '../api/nfl'
+import type { Conference, Level, Side } from '../api/types'
 
-/** Shown where a page would otherwise be empty for the NFL (no schedule, no stats yet). */
-export const NFL_LATER = 'The NFL season arrives in a later update.'
+/** Shown where a pro's page would otherwise be empty (his NFL stats come with his career). */
+export const NFL_LATER = 'A pro’s NFL stats by season arrive in a later update.'
+
+/** The NFL pages' tabs, as /nfl/… addresses. */
+export const NFL_TABS = [
+  { to: '/nfl', label: 'Scores' },
+  { to: '/nfl/standings', label: 'Standings' },
+  { to: '/nfl/playoffs', label: 'Playoffs' },
+  { to: '/nfl/awards', label: 'Awards' },
+] as const
+
+/** A final NFL game's winner, "tie" when it ended level (regular-season games can), or null while
+ * it is to come. */
+export function nflWinner(game: { status: string; home: { score: number | null }; away: { score: number | null } }): Side | 'tie' | null {
+  if (game.status !== 'final' || game.home.score === null || game.away.score === null) return null
+  if (game.home.score === game.away.score) return 'tie'
+  return game.home.score > game.away.score ? 'home' : 'away'
+}
+
+/** A game's notes under its teams: a division game, a neutral site (with its stadium). */
+export function nflNotes(game: Pick<NflGame, 'division_game' | 'neutral' | 'site' | 'kind'>): string[] {
+  const out: string[] = []
+  if (game.kind === 'regular' && game.division_game) out.push('Division')
+  if (game.neutral) out.push(game.site ? `At ${game.site}` : 'Neutral site')
+  return out
+}
+
+/** The standings' mark for a clinch: z a division title, x a playoff spot. */
+export function clinchMark(clinched: string | null | undefined): '' | 'x' | 'z' {
+  return clinched === 'division' ? 'z' : clinched === 'playoffs' ? 'x' : ''
+}
+
+/** A winning percentage as the NFL prints it: .647, 1.000. */
+export function pctText(pct: number): string {
+  const s = pct.toFixed(3)
+  return s.startsWith('0') ? s.slice(1) : s
+}
+
+/** A round's games by conference for the bracket (AFC, NFC, then the Super Bowl's own column). */
+export function bracketColumns(round: NflPlayoffsOut['rounds'][number]): { conference: string; games: NflGame[] }[] {
+  const by = new Map<string, NflGame[]>()
+  for (const game of round.games) {
+    const conf = round.key === 'super-bowl' ? 'nfl' : game.home.conference
+    by.set(conf, [...(by.get(conf) ?? []), game])
+  }
+  return ['afc', 'nfc', 'nfl'].filter((c) => by.has(c)).map((conference) => ({ conference, games: by.get(conference) ?? [] }))
+}
+
+/** A power-rankings move since last week: "▲3", "▼1", or "" (new or unchanged). */
+export function powerMove(rank: number, previous: number | null): string {
+  if (previous === null || previous === rank) return ''
+  return previous > rank ? `▲${previous - rank}` : `▼${rank - previous}`
+}
 
 /** The /world address's level (`?level=fcs`, `?level=nfl`) as a Level; FBS by default. */
 export function levelFrom(param: string | undefined): Level {

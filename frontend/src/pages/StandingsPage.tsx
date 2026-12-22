@@ -3,6 +3,7 @@ import { useNavigate, useSearch } from '@tanstack/react-router'
 
 import { useCareer, useStandings } from '../api/hooks'
 import ConferencePicker from '../components/ConferencePicker'
+import { LeagueSwitch } from '../components/NflNav'
 import QueryProblem from '../components/QueryProblem'
 import SeasonPicker from '../components/SeasonPicker'
 import StandingsTable from '../components/StandingsTable'
@@ -31,6 +32,7 @@ export default function StandingsPage() {
         <Title order={2}>Standings</Title>
         <SeasonPicker value={search.season} onChange={(season) => void navigate({ search: (s) => ({ ...s, season }), replace: true })} />
       </div>
+      <LeagueSwitch league="college" college="/standings" nfl="/nfl/standings" />
       {!standings.data ? (
         <Skeleton h={420} radius="lg" />
       ) : (

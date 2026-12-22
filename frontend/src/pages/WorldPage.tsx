@@ -9,6 +9,7 @@ import ConferencePicker from '../components/ConferencePicker'
 import SearchBox from '../components/SearchBox'
 import Segmented from '../components/Segmented'
 import TeamCrest from '../components/TeamCrest'
+import { NflTabs } from '../components/NflNav'
 import { WorldProblem } from '../components/WorldProblem'
 import { careerTeam } from '../lib/career'
 import { rankPrefix } from '../lib/games'
@@ -92,6 +93,7 @@ export default function WorldPage() {
         />
         <SearchBox label="Search teams" value={query} onChange={setQuery} />
       </div>
+      {level === 'NFL' && !inShell && totals.NFL > 0 && <NflTabs />}
       {inLevel.length > 1 && <ConferencePicker conferences={inLevel} value={picked} mine={own} onChange={setConference} />}
 
       {data.error ? (

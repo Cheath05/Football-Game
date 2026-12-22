@@ -15,7 +15,8 @@ import ThinWarnings from '../components/ThinWarnings'
 import { WorldProblem } from '../components/WorldProblem'
 import { useDevice } from '../lib/device'
 import { DRAFT_WATCH } from '../lib/draftWatch'
-import { NFL_LATER, experience, experienceWords, isPro } from '../lib/nfl'
+import NflTeamSeason from '../components/NflTeamSeason'
+import { experience, experienceWords, isPro } from '../lib/nfl'
 import { usePageHeader } from '../lib/pageHeader'
 import { injuryTag, injuryText, moraleColor, moraleWord } from '../lib/management'
 import { count, height, hometown, ratingColor, weight } from '../lib/players'
@@ -84,9 +85,7 @@ export function TeamView({ teamKey, filter, onFilter, own = false, view = 'playe
         <Roster team={t} filter={filter} onFilter={setFilter} view={own ? view : 'players'} onView={own ? onView : undefined} />
       )}
       {t.level === 'NFL' ? (
-        <Text size="sm" c="dimmed">
-          {NFL_LATER}
-        </Text>
+        <NflTeamSeason teamKey={t.key} />
       ) : (
         <>
           <RecentMoves teamKey={t.key} />
