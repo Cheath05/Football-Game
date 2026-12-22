@@ -1,6 +1,6 @@
 """The rules (rules.yaml: college football's, or a league's override, ``engine/leagues.py``): the
-clock, downs, scoring, possession, tries, kickoffs, the two-minute timeout and overtime. Functions that move a ``Game`` on; ``game.py`` decides what is
-called and resolves the snaps.
+clock, downs, scoring, possession, tries, kickoffs, the two-minute timeout and overtime.
+Functions that move a ``Game`` on; ``game.py`` decides what is called and resolves the snaps.
 
 - **The clock.** Between plays it runs off the play clock unless it stopped; it stops at 2:00
   of each half for the two-minute timeout; a period ends when it reaches 0:00 (a play that's
@@ -51,9 +51,9 @@ def oob_until_snap(g: "Game") -> bool:
     if st.ot:
         return False
     if st.period == q // 2:
-        return st.clock <= r.oob_until_snap[0]
+        return bool(st.clock <= r.oob_until_snap[0])
     if st.period == q or st.period > q:
-        return st.clock <= r.oob_until_snap[1]
+        return bool(st.clock <= r.oob_until_snap[1])
     return False
 
 

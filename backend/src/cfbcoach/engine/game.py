@@ -40,7 +40,6 @@ from cfbcoach.engine.config import (
     PenaltyDef,
     load_football,
 )
-from cfbcoach.engine.leagues import league_of_levels
 from cfbcoach.engine.config import Play as PlayDef
 from cfbcoach.engine.coordinator import (
     CALL_DRAWS,
@@ -79,6 +78,7 @@ from cfbcoach.engine.coordinator import (
 )
 from cfbcoach.engine.injuries import hurt, injure
 from cfbcoach.engine.inputs import GamePlan, GameSetup
+from cfbcoach.engine.leagues import league_of_levels
 from cfbcoach.engine.lineup import CompositeSpec, Man, Roster
 from cfbcoach.engine.matchup import set_cap
 from cfbcoach.engine.report import (

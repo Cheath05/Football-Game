@@ -178,7 +178,8 @@ def _play(teams: dict[str, TeamInput], home: str, away: str, key: str, seed: int
     seconds = time.perf_counter() - start
     snaps = sum(1 for p in game.log if p.kind in SNAP_KINDS)
     big20 = sum(1 for p in game.log if p.kind in ("run", "pass", "scramble") and p.yards >= 20)
-    drives = (sum(1 for d in game.drives if d.team == 0), sum(1 for d in game.drives if d.team == 1))
+    drives = (sum(1 for d in game.drives if d.team == 0),
+              sum(1 for d in game.drives if d.team == 1))
     kicks = (sum(1 for p in game.log if p.kind == "kickoff" and p.offense == 0),
              sum(1 for p in game.log if p.kind == "kickoff" and p.offense == 1))
     return GameRecord(home, away, float(h.rating or 0), float(a.rating or 0), h.level, a.level,
