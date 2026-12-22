@@ -17,18 +17,6 @@ from cfbcoach.career.new import start_career
 from cfbcoach.career.teams import load_teams_info
 from cfbcoach.history.draft import board
 from cfbcoach.persistence.schema import player, team
-from cfbcoach.world.build import build_world
-
-
-@pytest.fixture(scope="module")
-def college_world(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """The same generated world as ``generated_world``, without the NFL."""
-    folder = tmp_path_factory.mktemp("college-world")
-    with pytest.MonkeyPatch.context() as mp:
-        mp.setenv("CFBCOACH_DATA_DIR", str(folder))
-        build_world(generated=True, path=folder / "base-2026.sqlite", log=lambda _line: None,
-                    nfl=False)
-    return folder / "base-2026.sqlite"
 
 
 def _start(world: Path, folder: Path) -> Engine:

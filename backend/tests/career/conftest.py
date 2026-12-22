@@ -155,6 +155,17 @@ def generated_world(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return folder / "base-2026.sqlite"
 
 
+@pytest.fixture(scope="session")
+def college_world(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The same generated world as ``generated_world``, without the NFL."""
+    folder = tmp_path_factory.mktemp("college-world")
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv("CFBCOACH_DATA_DIR", str(folder))
+        build_world(generated=True, path=folder / "base-2026.sqlite", log=lambda _line: None,
+                    nfl=False)
+    return folder / "base-2026.sqlite"
+
+
 def open_copy(world: Path, folder: Path) -> Engine:
     """A working copy of ``world`` (as SaveManager makes one), migrated."""
     working = SaveManager(folder).new_career(1, world)
