@@ -3,9 +3,9 @@
 // - Teams' league switch: FBS / FCS / NFL, kept in the address (?level=nfl); the NFL's 32 teams in eight
 //   division cards (AFC East … NFC West), with the AFC / NFC picker;
 // - an NFL team's page: its division in the banner, a roster with Age, Exp and College in place of Class
-//   and Hometown, and "The NFL season arrives in a later update" where a college team has its seasons;
+//   and Hometown, and its season (N2b: record, place, schedule) where a college team has its seasons;
 // - a pro's page: his age and experience, his college (a link to the school's page when it is one of
-//   the world's teams, which opens), and the same note for his seasons;
+//   the world's teams, which opens), and a note that his NFL stats by season come later;
 // - the header's search finds NFL teams by name and nickname ("niners", "chiefs"), and still puts a
 //   college team first on a tie ("miami");
 // - on the phone, nothing wider than the screen and every tap target at least 44 px.
@@ -47,7 +47,7 @@ if (!started.ok) {
   process.exit(1)
 }
 const shots = []
-const LATER = 'The NFL season arrives in a later update.'
+const LATER = 'A pro’s NFL stats by season arrive in a later update.'
 let stage = 'starting' // where a walk is, for its errors
 
 async function open(size, options) {
@@ -117,7 +117,8 @@ async function walk(page, size, phone) {
   await page.waitForURL((url) => url.pathname === '/teams/kansas-city-chiefs')
   await page.locator('a.cc-roster-row').first().waitFor()
   check((await text(page.locator('.cc-team-banner-eyebrow'))).includes('AFC West · NFL'), `${size}: the Chiefs' banner doesn't say AFC West · NFL`)
-  check(await page.getByText(LATER).isVisible(), `${size}: the Chiefs' page doesn't say the season comes later`)
+  await page.getByRole('heading', { name: /^2026 season: / }).waitFor()
+  check(await page.getByRole('region', { name: 'Schedule' }).isVisible(), `${size}: the Chiefs' page has no NFL schedule`)
   const head = (await text(page.locator('.cc-roster-cols'))).toUpperCase()
   if (!phone) {
     check(head.includes('AGE') && head.includes('EXP') && head.includes('COLLEGE') && !head.includes('CLASS') && !head.includes('HOMETOWN'), `${size}: the roster's columns are ${head.replace(/\s+/g, ' ')}`)

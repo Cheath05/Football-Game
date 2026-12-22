@@ -46,7 +46,7 @@ export default function NflPlayoffsPage() {
                 {data.mvp[0] && (
                   <Text size="sm">
                     Super Bowl MVP: {data.mvp[0].player.position}{' '}
-                    <Link to="/players/$id" params={{ id: String(data.mvp[0].player.id) }}>
+                    <Link className="cc-nfl-link" to="/players/$id" params={{ id: String(data.mvp[0].player.id) }}>
                       {data.mvp[0].player.name}
                     </Link>
                     {data.mvp[0].line ? `, ${data.mvp[0].line}` : ''}
@@ -93,7 +93,7 @@ export default function NflPlayoffsPage() {
                   <li key={h.season}>
                     <span className="cc-nfl-seed">{h.season}</span>
                     <TeamCell team={h.champion} rank={null} />
-                    <Link to="/nfl/games/$id" params={{ id: String(h.game_id) }}>
+                    <Link className="cc-nfl-link" to="/nfl/games/$id" params={{ id: String(h.game_id) }}>
                       {h.score} over {h.runner_up.abbr}
                     </Link>
                   </li>

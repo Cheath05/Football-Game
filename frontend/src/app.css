@@ -2739,3 +2739,4 @@ a.cc-honour:focus-visible { outline: 2px solid var(--cc-accent); outline-offset:
 .cc-kv > div { display: flex; justify-content: space-between; gap: 12px; min-height: 32px; align-items: center; border-bottom: 1px solid var(--cc-border); }
 .cc-kv dt { color: var(--cc-dim); }
 .cc-kv dd { margin: 0; font-weight: 600; }
+.cc-nfl-link { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }

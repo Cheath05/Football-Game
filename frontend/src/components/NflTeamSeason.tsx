@@ -26,11 +26,11 @@ export default function NflTeamSeason({ teamKey }: { teamKey: string }) {
             {clinch}
           </Text>
           <Text size="sm">
-            <Link to="/nfl/standings" search={s.team.conference === 'nfc' ? { conference: 'nfc' } : {}}>
+            <Link className="cc-nfl-link" to="/nfl/standings" search={s.team.conference === 'nfc' ? { conference: 'nfc' } : {}}>
               Standings
             </Link>
             {' · '}
-            <Link to="/nfl/playoffs">Playoffs</Link>
+            <Link className="cc-nfl-link" to="/nfl/playoffs">Playoffs</Link>
           </Text>
         </Stack>
       </Card>
@@ -56,7 +56,7 @@ export default function NflTeamSeason({ teamKey }: { teamKey: string }) {
             {s.leaders.map((l) => (
               <li key={l.group}>
                 <span className="cc-dim">{l.group}</span>
-                <Link to="/players/$id" params={{ id: String(l.player.id) }}>
+                <Link className="cc-nfl-link" to="/players/$id" params={{ id: String(l.player.id) }}>
                   {l.player.name}
                 </Link>
                 <span className="cc-dim">{l.line}</span>

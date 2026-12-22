@@ -92,7 +92,7 @@ export default function NflAwardsPage() {
 
 function PlayerLink({ entry }: { entry: NflAwardEntry }) {
   return (
-    <Link to="/players/$id" params={{ id: String(entry.player.id) }}>
+    <Link className="cc-nfl-link" to="/players/$id" params={{ id: String(entry.player.id) }}>
       {entry.player.name}
     </Link>
   )

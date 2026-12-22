@@ -65,7 +65,7 @@ export default function AroundNflCard() {
           </>
         )}
         <p className="cc-stat-note">
-          <Link to="/nfl">Scores</Link> · <Link to="/nfl/standings">Standings</Link> · <Link to="/nfl/playoffs">Playoffs</Link>
+          <Link className="cc-nfl-link" to="/nfl">Scores</Link> · <Link className="cc-nfl-link" to="/nfl/standings">Standings</Link> · <Link className="cc-nfl-link" to="/nfl/playoffs">Playoffs</Link>
         </p>
       </div>
     </details>
