@@ -1762,7 +1762,7 @@ export interface Chance {
   standing: number | null // where the user stands with him; null: not recruiting him
 }
 
-export type NewsSection = 'team' | 'conference' | 'recruiting' | 'national'
+export type NewsSection = 'team' | 'conference' | 'recruiting' | 'national' | 'nfl'
 
 // --- The roster's tools: comparing two people, thin positions next season (api/roster_tools.py) ---
 

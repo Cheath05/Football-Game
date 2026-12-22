@@ -1,5 +1,5 @@
-"""The NFL season's tables (schema v12, docs/NFL.md "What's built"), on the save's shared ``metadata``
-(persistence/schema.py imports this module, so a new world or career has them).
+"""The NFL season's tables (schema v12, docs/NFL.md "What's built"), on the save's shared
+``metadata`` (persistence/schema.py imports this module, so a new world or career has them).
 
 The NFL's games live apart from college football's (``game``): nothing a college process reads
 can see them, so a college season plays exactly the same with or without the NFL season running.

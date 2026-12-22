@@ -422,7 +422,8 @@ def season_end(conn: Connection, meta: CareerMeta, teams: Teams, state: Postseas
     kinds: dict[str, str] = {"national": national, **titles}
     if fcs is not None and fcs.champion is not None:
         kinds["fcs"] = fcs.champion
-    conn.execute(champion.delete().where(champion.c.season == meta.season))
+    conn.execute(champion.delete().where(champion.c.season == meta.season,
+                                         champion.c.kind != "nfl"))  # the Super Bowl's stays
     conn.execute(champion.insert(), [{"season": meta.season, "kind": k,
                                       "team_id": teams.by_key[t].id}
                                      for k, t in sorted(kinds.items())])

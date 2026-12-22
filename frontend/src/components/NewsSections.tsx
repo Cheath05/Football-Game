@@ -10,6 +10,7 @@ const SECTIONS: readonly { key: NewsSection; title: string }[] = [
   { key: 'conference', title: 'Your conference' },
   { key: 'recruiting', title: 'Recruiting' },
   { key: 'national', title: 'College football' },
+  { key: 'nfl', title: 'NFL' },
 ]
 const FOLDED = 3 // a long section shows this many on a phone until it is opened
 

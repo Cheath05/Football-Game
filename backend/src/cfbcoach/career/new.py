@@ -150,6 +150,9 @@ def start_career(conn: Connection, *, mode: CareerMode, team: str, coach: str, s
     from cfbcoach.career.goals import announce
 
     announce(conn, meta, teams, desk)  # the athletic director's goals for the season
+    from cfbcoach.nfl.season import schedule_season
+
+    schedule_season(conn, meta)  # the NFL's season alongside (N2b), when the world has the NFL
     return meta
 
 

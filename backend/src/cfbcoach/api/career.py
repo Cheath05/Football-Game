@@ -158,7 +158,7 @@ class NewsItem(BaseModel):
     kind: str
     # Home's section (career/news.py's section_of): the user's team, his conference, recruiting
     # (and the portal) or the rest of college football
-    section: Literal["team", "conference", "recruiting", "national"] = "national"
+    section: Literal["team", "conference", "recruiting", "national", "nfl"] = "national"
     headline: str
     body: str
 

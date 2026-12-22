@@ -456,7 +456,8 @@ def drift_prestige(conn: Connection, done: int, dev: DevelopmentDef) -> None:
     """FBS programs' prestige moves a little with the season just played."""
     p = dev.prestige
     titles: set[int] = set(conn.execute(select(champion.c.team_id).where(
-        champion.c.season == done, champion.c.kind != "national", champion.c.kind != "fcs"))
+        champion.c.season == done, champion.c.kind != "national", champion.c.kind != "fcs",
+        champion.c.kind != "nfl"))
         .scalars())
     national: set[int] = set(conn.execute(select(champion.c.team_id).where(
         champion.c.season == done, champion.c.kind == "national")).scalars())

@@ -1,5 +1,5 @@
-"""An NFL season's schedule: the real one, imported from nflverse's games.csv when it has the season,
-or one made by the NFL's formula (docs/NFL.md, "The 2026 season"):
+"""An NFL season's schedule: the real one, imported from nflverse's games.csv when it has the
+season, or one made by the NFL's formula (docs/NFL.md, "The 2026 season"):
 
 - 6 division games (home and away against each division rival);
 - 4 against a same-conference division (season.yaml's 3-year ``intra`` cycle);
@@ -148,12 +148,12 @@ def rounds(season: int, places: Mapping[str, Sequence[str]],
     out.append(Round("place", tuple(second)))
     later = defs.inter_for(season + 2)
     nfc_home = (season % 2 == 0) == defs.seventeenth_nfc_home_even
-    games = []
+    last: list[Game] = []
     for d, n in enumerate(later):
-        for p in range(4):
-            a, b = places[afc[d]][p], places[nfc[n]][p]
-            games.append((b, a) if nfc_home else (a, b))
-    out.append(Round("seventeenth", tuple(games)))
+        for place in range(4):
+            ours, theirs = places[afc[d]][place], places[nfc[n]][place]
+            last.append((theirs, ours) if nfc_home else (ours, theirs))
+    out.append(Round("seventeenth", tuple(last)))
     return out
 
 

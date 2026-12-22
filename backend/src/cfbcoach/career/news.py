@@ -14,10 +14,11 @@ from cfbcoach.season.rankings import Ranking
 
 UPSET_TOP = 10  # an upset: a team ranked this high or better loses to a lower or unranked one
 
-# Home's news sections, in order (docs/SEASON.md, "News in sections"): recruiting and the portal
-# by their kind, the rest by the team the item is about.
-SECTIONS = ("team", "conference", "recruiting", "national")
+# Home's news sections, in order (docs/SEASON.md, "News in sections"): recruiting and the portal,
+# and the NFL (nfl/news.py), by their kind, the rest by the team the item is about.
+SECTIONS = ("team", "conference", "recruiting", "national", "nfl")
 RECRUITING_KINDS = frozenset({"recruiting", "portal"})
+NFL_KIND = "nfl"
 
 
 def section_of(kind: str, team_id: int | None, user_id: int,
@@ -25,6 +26,8 @@ def section_of(kind: str, team_id: int | None, user_id: int,
     """The section a news item goes under."""
     if kind in RECRUITING_KINDS:
         return "recruiting"
+    if kind == NFL_KIND:
+        return "nfl"
     if team_id == user_id:
         return "team"
     if team_id is not None and team_id in conference_ids:

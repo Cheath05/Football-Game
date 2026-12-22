@@ -161,7 +161,8 @@ def season_finances(conn: Connection, season: int, done: int | None) -> None:
     titles: dict[int, set[str]] = defaultdict(set)
     if done is not None:
         for tid, kind in conn.execute(select(champion.c.team_id, champion.c.kind)
-                                      .where(champion.c.season == done)):
+                                      .where(champion.c.season == done,
+                                             champion.c.kind != "nfl")):
             titles[int(tid)].add("national" if kind == "national" else "conference")
     n = m.nil
     rows = []

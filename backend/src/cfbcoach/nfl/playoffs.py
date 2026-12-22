@@ -48,18 +48,17 @@ def next_round(round_key: str, seeds: Mapping[str, Sequence[str]],
         return [Matchup(round_key, c, i, h, a, hs, as_)
                 for i, (c, h, a, hs, as_) in enumerate(raw, start=1)]
     if round_key == "divisional":
-        raw = []
-        top = []
+        pairs: list[tuple[str, str, str]] = []
+        top: list[tuple[str, str, str]] = []
         for conf in CONFERENCES:
             alive = sorted(winners[conf], key=lambda t: _seed(seeds[conf], t))
             if len(alive) != 4:
                 raise ValueError(f"{conf}: the Divisional round needs 4 teams, not {len(alive)}")
             # Reseeded: #1 (the best left) meets the lowest left; the other two meet.
             top.append((conf, alive[0], alive[3]))
-            raw.append((conf, alive[1], alive[2]))
-        games = raw + top
+            pairs.append((conf, alive[1], alive[2]))
         return [Matchup(round_key, c, i, h, a, _seed(seeds[c], h), _seed(seeds[c], a))
-                for i, (c, h, a) in enumerate(games, start=1)]
+                for i, (c, h, a) in enumerate(pairs + top, start=1)]
     if round_key == "conference":
         for i, conf in enumerate(CONFERENCES, start=1):
             alive = sorted(winners[conf], key=lambda t: _seed(seeds[conf], t))

@@ -47,7 +47,11 @@ COLLEGE_ONLY = {
     "membership": "team_id IN (SELECT id FROM team WHERE league = 'ncaa')",
     "player": "years_pro IS NULL",
     "player_attr": "player_id IN (SELECT id FROM player WHERE years_pro IS NULL)",
+    "champion": "kind != 'nfl'",  # the Super Bowl's
+    "news": "kind != 'nfl'",  # the NFL's news section
 }
+# Columns left out: news ids (the NFL's items are numbered among college football's).
+SKIP_COLUMNS = {"news": ("id",)}
 
 
 def _college_dump(engine: Engine) -> dict[str, list[tuple[object, ...]]]:
@@ -57,11 +61,18 @@ def _college_dump(engine: Engine) -> dict[str, list[tuple[object, ...]]]:
             "ORDER BY name"))]
         out = {}
         for name in names:
+            if name.startswith("nfl_"):  # the NFL season's own tables
+                continue
             where = COLLEGE_ONLY.get(name)
             if name == "game_meta":
-                where = "key != 'world'"  # the build's record: it counts the NFL too
-            query = f'SELECT * FROM "{name}"' + (f" WHERE {where}" if where else "")
-            out[name] = [tuple(r) for r in conn.execute(text(query + " ORDER BY 1"))]
+                # the build's record (it counts the NFL too) and the NFL seasons' progress
+                where = "key != 'world' AND key NOT LIKE 'nfl-%'"
+            columns = "*"
+            if name in SKIP_COLUMNS:
+                have = [r[1] for r in conn.execute(text(f'PRAGMA table_info("{name}")'))]
+                columns = ", ".join(c for c in have if c not in SKIP_COLUMNS[name])
+            query = f'SELECT {columns} FROM "{name}"' + (f" WHERE {where}" if where else "")
+            out[name] = sorted((tuple(r) for r in conn.execute(text(query))), key=repr)
         return out
 
 
