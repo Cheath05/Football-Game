@@ -201,6 +201,32 @@ def test_an_old_save_gains_the_nfl_and_its_season(generated_world: Path, college
     base.dispose()
 
 
+def test_a_save_from_before_v11_takes_the_nfl_in_spite_of_its_old_unique_ids(
+        generated_world: Path, college_world: Path, tmp_path: Path) -> None:
+    """Migrated saves keep a UNIQUE on EA's ids alone, and Madden's overlap College Football's."""
+    engine = _start(college_world, tmp_path / "old")
+    base = open_copy(generated_world, tmp_path / "base")
+    with engine.connect() as conn:
+        conn.execute(text("CREATE UNIQUE INDEX old_team ON team (ea_team_id)"))
+        conn.execute(text("CREATE UNIQUE INDEX old_player ON player (ea_id)"))
+        conn.execute(text("UPDATE player SET ea_id = 77 WHERE id = (SELECT MIN(id) FROM player)"))
+        conn.commit()
+        college = set(conn.execute(select(team.c.ea_team_id).where(
+            team.c.ea_team_id.is_not(None))).scalars())
+    with base.connect() as conn:
+        conn.execute(text("UPDATE player SET ea_id = 77 WHERE id = (SELECT MAX(id) FROM player)"))
+        conn.commit()
+        assert college & set(conn.execute(select(team.c.ea_team_id).where(
+            team.c.league == "nfl")).scalars())  # they do overlap
+    assert add_nfl(engine, base)
+    with engine.connect() as conn:
+        assert conn.execute(select(func.count()).select_from(team).where(
+            team.c.league == "nfl")).scalar() == 32
+        assert conn.execute(text("SELECT COUNT(*) FROM player WHERE ea_id = 77")).scalar() == 1
+    engine.dispose()
+    base.dispose()
+
+
 def test_an_old_save_met_mid_season_starts_the_nfl_next_season(
         generated_world: Path, college_world: Path, tmp_path: Path) -> None:
     engine = _start(college_world, tmp_path / "old")

@@ -30,6 +30,17 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.37"
+  date: "2026-12-21"
+  title: "The NFL season: games, standings, playoffs and the Super Bowl"
+  changes:
+    - "The NFL now plays alongside college football in every career, on the real 2026 schedule and dates, through a 14-team playoff to Super Bowl LXI at SoFi Stadium on February 14, 2027."
+    - "A new NFL page: scores and box scores, standings with the league's tiebreakers, weekly power rankings, the playoff picture and bracket, past Super Bowls, and awards (MVP, Offensive and Defensive Player and Rookie of the Year, All-Pro teams, Super Bowl MVP)."
+    - "NFL games are played by NFL rules: the clock runs after first downs, a two-minute warning, extra points from the 15, the new kickoff, and overtime where a regular-season game can end in a tie."
+    - "Scoreboard, Standings and Leaders have a College / NFL switch, NFL team pages show their season, and Home has an Around the NFL card and an NFL news section."
+    - "Careers you already started gain the NFL when you open them. If its season is already under way, it begins the next year."
+    - "NFL games use quick results unless you follow the NFL in Settings, so Continue stays fast."
+
 - version: "1.19"
   date: "2026-12-21"
   title: "The NFL arrives: all 32 teams and their rosters"

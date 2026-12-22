@@ -37,6 +37,15 @@ def _columns(table: Any, row: Mapping[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in row.items() if k in table.c}
 
 
+def _without_clashes(conn: Connection, column: Any,
+                     rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """``rows`` with the EA ids the save already uses left out: Madden's ids overlap College
+    Football's, and a save from before v11 still has its column UNIQUE on them (migrations.py,
+    v11). Nothing in a career reads them; they only say where a world's row came from."""
+    used: set[int] = set(conn.execute(select(column).where(column.is_not(None))).scalars())
+    return [{**r, column.name: None} if r[column.name] in used else r for r in rows]
+
+
 def add_nfl(save: Engine, base: Engine) -> bool:
     """Bring the NFL into ``save`` from ``base`` when the save has no NFL and the base world has
     one. True when it did (committed)."""
@@ -53,8 +62,9 @@ def add_nfl(save: Engine, base: Engine) -> bool:
     with save.connect() as conn:
         if has_nfl(conn) or not teams:
             return False
-        meta = read_career(conn)
-        season = meta.season
+        season = read_career(conn).season
+        teams = _without_clashes(conn, team.c.ea_team_id, teams)
+        pros = _without_clashes(conn, player.c.ea_id, pros)
         start = _next_id(conn, conference.c.id)
         conf_map = {int(c["id"]): start + i for i, c in enumerate(confs)}
         start = _next_id(conn, team.c.id)

@@ -446,3 +446,10 @@ The NFL joins the world as a second league (`docs/NFL.md`, "What's built").
   - the search finds NFL teams (chiefs, niners).
 - **Not yet:** NFL games, seasons, contracts and the front office (N2–N4).
 
+### N2 — The NFL season (built 21 Dec 2026)
+The NFL plays alongside college football in every career (`docs/NFL.md`, "What's built", N2a and N2b).
+- **NFL rules in the shared engine** (`docs/ENGINE.md`, "League rules"), calibrated over 1,000 games; college results unchanged.
+- **Season:** the real 2026 schedule (then the NFL's formula), ties, tiebreakers, the 14-team reseeded playoffs, the Super Bowl,
+  awards, news and power rankings. Schema v12. Continue is about 17% slower in a game week.
+- **Existing careers** gain the NFL when opened (checked with careers made by version 1.11).
+- **Not yet:** watching an NFL game live, contracts, free agency, trades and the draft into NFL teams (N3), an NFL career (N4).

@@ -340,6 +340,8 @@ Agents do the work in parallel where the pieces don't overlap. Only one heavy jo
   loads (`nfl/upgrade.py`: conferences, teams, players and free agents, renumbered after the save's
   own rows), once; its season is scheduled if the date allows, else it starts next season and the
   scoreboard and news say so.
+  EA ids the save already uses are left blank on the NFL's rows: a save from before v11 still has its
+  UNIQUE on the id alone, and Madden's ids overlap College Football's.
 - **The rollover:** the NFL season is always finished first; NFL rosters carry over as they are
   (`nfl.season.new_season` is the hook for N3's aging, contracts and draft).
 - **API** (`api/nfl.py`): `GET /api/nfl/scoreboard`, `/standings`, `/playoffs`, `/teams/{key}`,
