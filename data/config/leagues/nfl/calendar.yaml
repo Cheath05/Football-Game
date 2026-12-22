@@ -32,6 +32,7 @@ dates:
   conference: {ref: week18, weeks: 3}                  # Sun Jan 31, 2027
   super_bowl: {ref: conference, weeks: 2}              # Sun Feb 14, 2027
   honors: {ref: super_bowl, days: -3}                  # Thu Feb 11, 2027
+  final_cutdown: {ref: week1, days: -12}               # Tue Sep 1, 2026: 53 players
   franchise_tag_opens: {ref: super_bowl, days: 3}      # Feb 17, 2027
   franchise_tag_closes: {ref: franchise_tag_opens, weeks: 2}  # Mar 3, 2027
   free_agency: {ref: super_bowl, weeks: 3, days: 4}    # Mar 11, 2027

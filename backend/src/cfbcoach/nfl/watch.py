@@ -6,7 +6,8 @@ one, and watching a finished one again.
   career's date (as the user's own game can be watched any time in its week). The game's day is
   the NFL's next event in every way that matters to it, and nothing of college football's touches
   the NFL, so the game is the one the season loop would play that day.
-- **Before it:** the week's injury clocks drop with its first game (``season.start_week``).
+- **Before it:** the week's injury clocks drop and the clubs make their moves with its first game
+  (``season.start_week``).
   ``start`` does it in a transaction it rolls back, so a game left unfinished changes nothing;
   ``finish`` does it again.
 - **After it:** the rest of the day is left for the advance, which plays only games still
@@ -98,7 +99,7 @@ def start(conn: Connection, game_id: int, sim: Simulator) -> NflWatch:
         state = _up_to(conn, meta, sim, date.fromisoformat(row.date))
         teams = load_nfl_teams(conn, meta.season)
         home, away = teams.by_id[row.home_id].key, teams.by_id[row.away_id].key
-        nfl_season.start_week(conn, state, int(row.week))
+        nfl_season.start_week(conn, meta, state, int(row.week), date.fromisoformat(row.date))
         loaded = nfl_season.load_day(conn, sim, meta.season, [home, away],
                                      nfl_season.injured(conn))
     finally:
@@ -132,7 +133,7 @@ def finish(conn: Connection, w: NflWatch, report: dict[str, Any], sim: Simulator
                                 "isn't stored")
         day = date.fromisoformat(w.day)
         state = _up_to(conn, meta, sim, day)
-        nfl_season.start_week(conn, state, int(row.week))
+        nfl_season.start_week(conn, meta, state, int(row.week), day)
         played = played_of(report)
         nfl_season.store_result(conn, row, played)
         replays.keep(conn, w.game_id, w.setup)

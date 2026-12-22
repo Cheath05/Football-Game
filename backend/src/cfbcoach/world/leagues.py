@@ -47,6 +47,8 @@ def nfl_team() -> ColumnElement[bool]:
 
 def next_college_player_id(conn: Connection) -> int:
     """The id for the next college player a career makes: after the highest college id (the
-    NFL's ids, far above, don't move it)."""
-    top = conn.execute(select(func.max(player.c.id)).where(college_player())).scalar()
+    NFL's ids, far above, don't move it; a college player who turned pro keeps his, which stays
+    taken)."""
+    top = conn.execute(select(func.max(player.c.id)).where(
+        college_player() | (player.c.id < NFL_PLAYER_BASE))).scalar()
     return int(top or 0) + 1

@@ -30,6 +30,18 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.40"
+  date: "2026-12-22"
+  title: "NFL front offices: contracts, free agency, trades and the draft"
+  changes:
+    - "NFL teams now run themselves all year: contracts under a salary cap, 53-man rosters, practice squads, injured reserve, trades and a trade deadline."
+    - "NFL players age, improve, decline and retire."
+    - "A real NFL offseason: re-signings, the franchise tag, free agency from March 11, trades and the draft."
+    - "One NFL Draft for both leagues: the worst teams pick first, and your drafted players join their NFL teams."
+    - "New NFL tabs: Moves, Free agents, Draft, and Your players, which follows everyone you coached into the NFL."
+    - "NFL team pages show the cap, every contract and draft picks, and a pro's page shows his contract, NFL seasons and honors."
+    - "Careers you already started get all of this when you open them."
+
 - version: "1.39"
   date: "2026-12-22"
   title: "NFL games spread out like real ones"

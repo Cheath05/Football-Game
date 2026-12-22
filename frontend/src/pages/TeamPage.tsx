@@ -15,8 +15,9 @@ import ThinWarnings from '../components/ThinWarnings'
 import { WorldProblem } from '../components/WorldProblem'
 import { useDevice } from '../lib/device'
 import { DRAFT_WATCH } from '../lib/draftWatch'
+import NflClubBooks from '../components/NflClubBooks'
 import NflTeamSeason from '../components/NflTeamSeason'
-import { experience, experienceWords, isPro } from '../lib/nfl'
+import { dollars, experience, experienceWords, isPro, slotTag } from '../lib/nfl'
 import { usePageHeader } from '../lib/pageHeader'
 import { injuryTag, injuryText, moraleColor, moraleWord } from '../lib/management'
 import { count, height, hometown, ratingColor, weight } from '../lib/players'
@@ -72,6 +73,7 @@ export function TeamView({ teamKey, filter, onFilter, own = false, view = 'playe
       {!own && <PageBack parent={parent} />}
       <Banner team={t} />
       <Ratings team={t} />
+      {t.level === 'NFL' && <NflClubBooks teamKey={t.key} />}
       {t.level === 'FCS' ? (
         <Card withBorder padding="lg">
           <Stack gap={6}>
@@ -185,6 +187,7 @@ function Roster({ team, filter, onFilter, view, onView }: { team: TeamDetail; fi
   const missing = filtering ? [] : POSITIONS.filter((p) => (filter === 'all' || p.unit === filter) && !team.position_counts[p.key])
   const pro = team.level === 'NFL' // age, experience and college in place of class and hometown
   const career = !pro && team.roster.some((p) => p.morale !== null && p.morale !== undefined) // a career's: fit, morale, injuries
+  const paid = pro && team.roster.some((p) => p.contract) // contracts (docs/NFL.md, N3)
   const scouted = team.roster.some((p) => p.potential) // a career's: the staff's view of potential
   const tiers = usePotentialTiers(scouted).data?.tiers
   const sorted = sortRoster(shown.flatMap((g) => g.players), sort)
@@ -297,7 +300,7 @@ function Roster({ team, filter, onFilter, view, onView }: { team: TeamDetail; fi
         </>
       ) : (
         <>
-      <div className="cc-roster" data-career={career || undefined} data-scouted={scouted || undefined} data-pro={pro || undefined}>
+      <div className="cc-roster" data-career={career || undefined} data-scouted={scouted || undefined} data-pro={pro || undefined} data-paid={paid || undefined}>
         <div className="cc-roster-row cc-roster-cols" aria-hidden="true">
           <span>#</span>
           <span>Name</span>
@@ -314,6 +317,11 @@ function Roster({ team, filter, onFilter, view, onView }: { team: TeamDetail; fi
           )}
           <span className="cc-wide">Size</span>
           <span className="cc-wide">{pro ? 'College' : 'Hometown'}</span>
+          {paid && (
+            <span className="cc-wide" title="His contract: the average a year, and the last season it covers">
+              Contract
+            </span>
+          )}
           {career && (
             <>
               <span className="cc-wide cc-num-col" title="Scheme fit: how well he suits the team's playbook (0-100)">
@@ -334,7 +342,7 @@ function Roster({ team, filter, onFilter, view, onView }: { team: TeamDetail; fi
         {sorted && (
           <div role="group" aria-label={`Sorted by ${sort}`}>
             {sorted.map((p) => (
-              <RosterRow key={p.id} player={p} career={career} scouted={scouted} onOpen={remember} pick={pickFor(p.id)} own={own} />
+              <RosterRow key={p.id} player={p} career={career} scouted={scouted} paid={paid} onOpen={remember} pick={pickFor(p.id)} own={own} />
             ))}
           </div>
         )}
@@ -345,7 +353,7 @@ function Roster({ team, filter, onFilter, view, onView }: { team: TeamDetail; fi
               <span className="cc-roster-group-count">{players.length}</span>
             </div>
             {players.map((p) => (
-              <RosterRow key={p.id} player={p} career={career} scouted={scouted} onOpen={remember} pick={pickFor(p.id)} own={own} />
+              <RosterRow key={p.id} player={p} career={career} scouted={scouted} paid={paid} onOpen={remember} pick={pickFor(p.id)} own={own} />
             ))}
           </div>
         ))}
@@ -382,7 +390,7 @@ function Position({ player: p }: { player: RosterPlayer }) {
   )
 }
 
-function RosterRow({ player: p, career, scouted, onOpen, pick, own = false }: { player: RosterPlayer; career: boolean; scouted: boolean; onOpen: () => void; pick?: { picked: boolean; onPick: () => void }; own?: boolean }) {
+function RosterRow({ player: p, career, scouted, paid = false, onOpen, pick, own = false }: { player: RosterPlayer; career: boolean; scouted: boolean; paid?: boolean; onOpen: () => void; pick?: { picked: boolean; onPick: () => void }; own?: boolean }) {
   const name = `${p.first_name} ${p.last_name}`
   const leaving = own ? leavingWhy(p) : null
   const open = (e: MouseEvent) => {
@@ -423,7 +431,13 @@ function RosterRow({ player: p, career, scouted, onOpen, pick, own = false }: { 
       <span className="cc-roster-name">
         <span className="cc-roster-player">
           {name}
-          {p.injury && (
+          {slotTag(p.slot) && (
+            <span className="cc-injury" title={p.slot === 'practice' ? 'Practice squad' : 'Injured reserve'}>
+              {' '}
+              {slotTag(p.slot)}
+            </span>
+          )}
+          {p.injury && p.slot !== 'reserve' && (
             <span className="cc-injury" title={hurt ?? undefined}>
               {' '}
               {injuryTag(p.injury_weeks, p.season_ending)}
@@ -438,6 +452,7 @@ function RosterRow({ player: p, career, scouted, onOpen, pick, own = false }: { 
         </span>
         <span className="cc-roster-sub cc-narrow">
           <Position player={p} /> · {classText}
+          {p.contract && ` · ${dollars(p.contract.average)} to ${p.contract.end}`}
           {traitWord(p.potential) && p.potential?.trait !== 'normal' && (
             <>
               {' · '}
@@ -471,6 +486,7 @@ function RosterRow({ player: p, career, scouted, onOpen, pick, own = false }: { 
         {height(p.height_in)} {weight(p.weight_lb)}
       </span>
       <span className="cc-wide cc-dim cc-ellipsis">{(pro ? p.college : town) ?? '–'}</span>
+      {paid && <span className="cc-wide cc-num">{p.contract ? `${dollars(p.contract.average)} to ${p.contract.end}` : '–'}</span>}
       {career && (
         <>
           <span className="cc-wide cc-num cc-num-col" style={{ color: fit === null ? 'var(--cc-dim)' : ratingColor(fit) }}>

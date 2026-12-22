@@ -31,7 +31,7 @@ import sqlite3
 from collections import Counter, defaultdict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from statistics import mean
 from typing import Any
@@ -312,6 +312,12 @@ def _write(path: Path, rows: dict[str, list[dict[str, Any]]], meta: dict[str, An
                 if rows[table.name]:
                     conn.execute(table.insert(), rows[table.name])
         write_meta(engine, {"world": meta})
+        if "nfl" in meta:  # its contracts, cap and draft picks (N3)
+            from cfbcoach.nfl.setup import ensure_front_office
+
+            with engine.begin() as conn:
+                ensure_front_office(conn, seed=int(meta["seed"]), season=int(meta["season"]),
+                                    day=date(int(meta["season"]), 7, 1))
     finally:
         engine.dispose()
     db = sqlite3.connect(building)

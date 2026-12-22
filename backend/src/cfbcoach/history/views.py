@@ -23,6 +23,7 @@ from cfbcoach.history.tables import (
     hall_of_fame,
     record_entry,
 )
+from cfbcoach.nfl.front_queries import picked_by
 from cfbcoach.persistence.schema import game, player, staff
 from cfbcoach.season.calendar import season_calendar
 
@@ -195,11 +196,12 @@ def _watch(conn: Connection) -> dict[str, Any]:
                         for i, c in enumerate(leaders)]}
 
 
-def _pick(r: Any, people: dict[int, dict[str, Any]], teams: Teams) -> dict[str, Any]:
+def _pick(r: Any, people: dict[int, dict[str, Any]], teams: Teams,
+          clubs: dict[int, dict[str, Any]]) -> dict[str, Any]:
     return {"overall": int(r.overall), "round": int(r.round), "round_pick": int(r.round_pick),
             "player": people[int(r.player_id)], "team": _brief(teams, r.team_id),
             "position": r.position, "grade": round(float(r.grade), 1),
-            "declared": bool(r.declared)}
+            "declared": bool(r.declared), "nfl_team": clubs.get(int(r.player_id))}
 
 
 def draft(conn: Connection, year: int | None, team: str | None) -> dict[str, Any]:
@@ -222,17 +224,18 @@ def draft(conn: Connection, year: int | None, team: str | None) -> dict[str, Any
     upcoming = bool(entries) and meta.season + 1 not in years
     people = _players(conn, {int(r.player_id) for r in picks + history_rows}
                       | ({int(e.player_id) for e in entries[:64]} if upcoming else set()))
+    clubs = picked_by(conn, [int(r.player_id) for r in picks + history_rows])
     rounds: dict[int, list[dict[str, Any]]] = defaultdict(list)
     for r in picks:
-        rounds[int(r.round)].append(_pick(r, people, teams))
+        rounds[int(r.round)].append(_pick(r, people, teams, clubs))
     by_year: dict[int, list[dict[str, Any]]] = defaultdict(list)
     for r in history_rows:
-        by_year[int(r.year)].append(_pick(r, people, teams))
+        by_year[int(r.year)].append(_pick(r, people, teams, clubs))
     return {
         "year": which, "years": years,
         "rounds": [{"round": n, "picks": p} for n, p in sorted(rounds.items())],
         "team": school.brief(),
-        "mine": [p for p in (_pick(r, people, teams) for r in picks) if p["team"]
+        "mine": [p for p in (_pick(r, people, teams, clubs) for r in picks) if p["team"]
                  and p["team"]["key"] == school.key],
         "history": [{"year": y, "count": len(p),
                      "first_round": sum(1 for x in p if x["round"] == 1), "picks": p}

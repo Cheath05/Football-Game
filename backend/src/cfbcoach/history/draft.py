@@ -6,10 +6,12 @@ underclassmen who went undrafted leave their schools.
 
 A draft grade is the overall rating, plus the position's value, the potential still to come, and
 speed and size against the position's norm (history.yaml). The board's order adds a scout's view
-(a stream per player and draft). The picks name no NFL teams: just the round and the pick.
+(a stream per player and draft). In a world with the NFL its clubs make the picks (nfl/draft.py):
+the same players, in the order the clubs take them.
 """
 
 from collections import Counter
+from collections.abc import Mapping
 from datetime import date
 from typing import Any
 
@@ -17,11 +19,11 @@ from sqlalchemy import Connection, select, update
 
 from cfbcoach.career.meta import CareerMeta
 from cfbcoach.career.news import NewsDesk
-from cfbcoach.career.teams import Teams
+from cfbcoach.career.teams import Teams, load_teams_info
 from cfbcoach.core.rng import chance, derive_random, normal
 from cfbcoach.history.config import DeclareDef, DraftDef, load_history
 from cfbcoach.history.tables import draft_entry, draft_pick
-from cfbcoach.persistence.schema import player, player_attr, portal_entry
+from cfbcoach.persistence.schema import news, player, player_attr, portal_entry
 
 
 def grade(cfg: DraftDef, position: str, overall: int, potential: int, speed: int,
@@ -115,17 +117,20 @@ def declarations(conn: Connection, meta: CareerMeta, teams: Teams, desk: NewsDes
     return sum(1 for e in entries if e["declared"])
 
 
-def run_draft(conn: Connection, meta: CareerMeta, teams: Teams, desk: NewsDesk) -> set[int]:
-    """The draft after the season ``meta.season``: the picks, and the players who leave (drafted,
-    and declared underclassmen who weren't). Returns the drafted players' ids."""
+def draft_board(conn: Connection, meta: CareerMeta) -> tuple[list[Any], list[tuple[float, Any]]]:
+    """The class of the draft after ``meta.season`` (set now if it never was), and the scouts'
+    board: (each prospect's grade as they see it, his row), best first. The players still in it:
+    active, and not in the transfer portal. The first as many as there are picks are drafted,
+    whoever takes them (nfl/draft.py)."""
     cfg = load_history().draft
     season, year = meta.season, meta.season + 1
     if conn.execute(select(draft_entry.c.player_id).where(draft_entry.c.season == season)
                     .limit(1)).first() is None:
-        declarations(conn, meta, teams, desk, f"{year}-01-15")
+        declarations(conn, meta, load_teams_info(conn, season), NewsDesk(conn, season),
+                     f"{year}-01-15")
     entries = list(conn.execute(
         select(draft_entry, player.c.key, player.c.position, player.c.first_name,
-               player.c.last_name, player.c.status)
+               player.c.last_name, player.c.status, player.c.overall)
         .join(player, player.c.id == draft_entry.c.player_id)
         .where(draft_entry.c.season == season)))
     portal = _in_portal(conn, season)
@@ -135,22 +140,82 @@ def run_draft(conn: Connection, meta: CareerMeta, teams: Teams, desk: NewsDesk) 
         rng = derive_random(meta.seed, "draft-board", year, e.key)
         return float(e.grade) + normal(rng, 0, cfg.noise)
 
-    board = sorted(entries, key=lambda e: (-seen(e), int(e.player_id)))
-    picks: list[dict[str, Any]] = []
-    overall = 0
-    for rnd, size in enumerate(cfg.rounds, start=1):
+    return entries, sorted(((seen(e), e) for e in entries),
+                           key=lambda x: (-x[0], int(x[1].player_id)))
+
+
+def _plain_order(board: list[tuple[float, Any]]) -> list[dict[str, Any]]:
+    """The picks straight down the board: a world without the NFL."""
+    out: list[dict[str, Any]] = []
+    for rnd, size in enumerate(load_history().draft.rounds, start=1):
         for k in range(size):
-            if overall >= len(board):
-                break
-            e = board[overall]
-            overall += 1
-            picks.append({"year": year, "overall": overall, "round": rnd, "round_pick": k + 1,
-                          "player_id": int(e.player_id), "team_id": int(e.team_id),
-                          "position": e.position, "grade": float(e.grade),
-                          "declared": bool(e.declared)})
+            if len(out) < len(board):
+                out.append({"overall": len(out) + 1, "round": rnd, "round_pick": k + 1,
+                            "player_id": int(board[len(out)][1].player_id), "nfl_team_id": None})
+    return out
+
+
+def store_draft(conn: Connection, year: int, entries: list[Any],
+                made: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """``draft_pick``: the college side of a draft's picks (nfl/draft.py's, or straight down the
+    board)."""
+    by_id = {int(e.player_id): e for e in entries}
+    picks = [{"year": year, "overall": m["overall"], "round": m["round"],
+              "round_pick": m["round_pick"], "player_id": m["player_id"], "team_id": int(e.team_id),
+              "position": e.position, "grade": float(e.grade), "declared": bool(e.declared)}
+             for m in made if (e := by_id.get(m["player_id"])) is not None]
     conn.execute(draft_pick.delete().where(draft_pick.c.year == year))
     if picks:
         conn.execute(draft_pick.insert(), picks)
+    return picks
+
+
+def draft_stories(desk: NewsDesk, meta: CareerMeta, teams: Teams, entries: list[Any],
+                  picks: list[dict[str, Any]], stamp: str,
+                  clubs: Mapping[int, str] | None = None) -> None:
+    """The draft in the news: its first pick, and the user's players (``clubs``: who took each
+    player, when the world has the NFL)."""
+    year = meta.season + 1
+    names = {int(e.player_id): f"{e.first_name} {e.last_name}" for e in entries}
+    user = teams.by_key[meta.team]
+    if not picks:
+        return
+    first = picks[0]
+    t = teams.by_id[first["team_id"]]
+    schools = Counter(teams.by_id[p["team_id"]].school for p in picks if p["round"] == 1)
+    most = schools.most_common(1)[0] if schools else None
+    taken = "" if clubs is None else f" to the {clubs[first['player_id']]}"
+    desk.post(stamp, "draft", t, f"{t.school} {first['position']} {names[first['player_id']]} goes "
+                                 f"first{taken} in the {year} NFL Draft",
+              f"{len(picks)} players were drafted in {len(load_history().draft.rounds)} rounds."
+              + (f" {most[0]} had the most first-rounders ({most[1]})." if most else ""))
+    mine = [p for p in picks if p["team_id"] == user.id]
+    if not mine:
+        return
+    best = mine[0]
+    headline = f"{len(mine)} {user.school} {'player' if len(mine) == 1 else 'players'} drafted"
+    if clubs is None:
+        desk.post(stamp, "draft", user, headline,
+                  f"The first was {names[best['player_id']]}, pick {best['overall']} "
+                  f"(round {best['round']}).")
+        return
+    lines = [f"{p['position']} {names[p['player_id']]} to the {clubs[p['player_id']]} (round "
+             f"{p['round']}, pick {p['overall']})" for p in mine]
+    desk.post(stamp, "draft", user, f"{headline}: {names[best['player_id']]} goes to the "
+                                    f"{clubs[best['player_id']]}", "; ".join(lines) + ".")
+
+
+def run_draft(conn: Connection, meta: CareerMeta, teams: Teams, desk: NewsDesk) -> set[int]:
+    """The draft after the season ``meta.season``: the picks, and the players who leave (drafted,
+    and declared underclassmen who weren't). Returns the drafted players' ids. When the NFL held
+    it (nfl/draft.py, in late April) the picks are the ones its clubs made."""
+    from cfbcoach.nfl.draft import college_picks
+
+    cfg = load_history().draft
+    year = meta.season + 1
+    entries, board = draft_board(conn, meta)
+    held = college_picks(conn, year)
+    picks = store_draft(conn, year, entries, held or _plain_order(board))
     drafted = {p["player_id"] for p in picks}
     leaving_early = [int(e.player_id) for e in entries
                      if e.declared and int(e.player_id) not in drafted]
@@ -160,25 +225,10 @@ def run_draft(conn: Connection, meta: CareerMeta, teams: Teams, desk: NewsDesk) 
     if leaving_early:
         conn.execute(update(player).where(player.c.id.in_(leaving_early))
                      .values(status="departed", team_id=None))
-
-    stamp = date.fromisoformat(f"{year}-{cfg.day}").isoformat()
-    names = {int(e.player_id): (f"{e.first_name} {e.last_name}", e.position, int(e.team_id))
-             for e in entries}
-    if picks:
-        first = picks[0]
-        name, pos, tid = names[first["player_id"]]
-        t = teams.by_id[tid]
-        schools = Counter(teams.by_id[p["team_id"]].school for p in picks if p["round"] == 1)
-        most = schools.most_common(1)[0] if schools else None
-        desk.post(stamp, "draft", t, f"{t.school} {pos} {name} goes first in the {year} NFL Draft",
-                  f"{len(picks)} players were drafted in {len(cfg.rounds)} rounds."
-                  + (f" {most[0]} had the most first-rounders ({most[1]})." if most else ""))
-    user = teams.by_key[meta.team]
-    mine = [p for p in picks if p["team_id"] == user.id]
-    if mine:
-        best = mine[0]
-        desk.post(stamp, "draft", user,
-                  f"{len(mine)} {user.school} {'player' if len(mine) == 1 else 'players'} drafted",
-                  f"The first was {names[best['player_id']][0]}, pick {best['overall']} "
-                  f"(round {best['round']}).")
+    if held:  # the news came on the night: it moves on to the new season's
+        conn.execute(update(news).where(news.c.season == meta.season, news.c.kind == "draft",
+                                        news.c.date >= f"{year}-04-01").values(season=year))
+    else:
+        draft_stories(desk, meta, teams, entries, picks,
+                      date.fromisoformat(f"{year}-{cfg.day}").isoformat())
     return drafted

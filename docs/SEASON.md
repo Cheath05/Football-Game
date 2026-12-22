@@ -1444,7 +1444,13 @@ season plays the same with or without it.
 - **Jan–Feb overlap:** the NFL's playoffs run after the CFP final. In the offseason, its events run
   before each portal step; once the portal is done, Continue plays one NFL game day at a time, and
   `next_season` plays what is left (`finish_season`) before the rollover, then schedules the next
-  season (`new_season`, N3's hook).
+  season (`new_season`).
+- **The front offices (N3):** their steps (`nfl/offseason.py`) are NFL events like the game days: the
+  final cutdown and the trade deadline in the season; retirements, the tag window, free agency and its
+  waves, trades and the draft in the offseason, where Continue stops after the tag window, the start of
+  free agency and the draft. The college game picks who is drafted; the NFL's clubs pick the order. On
+  1 July those players become pros and the college rollover never sees them again.
 - **API and pages:** `GET /api/nfl/*`; the NFL pages (`/nfl`, `/nfl/standings`, `/nfl/playoffs`,
-  `/nfl/awards`, `/nfl/games/$id`), Home's Around the NFL and its NFL news section.
+  `/nfl/awards`, `/nfl/games/$id`, `/nfl/transactions`, `/nfl/free-agents`, `/nfl/draft`, `/nfl/former`),
+  Home's Around the NFL and its NFL news section.
 

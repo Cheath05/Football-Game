@@ -114,6 +114,8 @@ export interface RosterPlayer {
   age?: number | null // on July 1 of the season (in a career, on its date)
   years_pro?: number | null // NFL seasons before this one (0: a rookie)
   college?: string | null // where he played in college
+  contract?: { average: number; end: number; hit: number; kind: string } | null // dollars (docs/NFL.md, N3)
+  slot?: 'active' | 'practice' | 'reserve' // the active roster, the practice squad, injured reserve
 }
 
 /** GET /api/teams/{key} */
@@ -185,6 +187,9 @@ export interface PlayerDetail {
   overall_start?: number | null // his overall as the season began (a career's)
   seasons?: PlayerSeason[] // oldest first: a line per season and school
   career_stats?: PlayerCareerStats | null // every season's totals; null: no stats yet
+  nfl_seasons?: PlayerSeason[] // a pro's NFL regular seasons, oldest first
+  nfl_career?: PlayerCareerStats | null
+  nfl_honours?: string[] // newest first
   draft_watch?: DraftWatch | null // the user's own players who may leave early for the draft
   stay?: StayPitch | null // asking him to stay: the user's likely leavers
   // A pro's (absent or null for college players):
@@ -1450,6 +1455,7 @@ export interface DraftPick {
   position: string
   grade: number
   declared: boolean // an underclassman
+  nfl_team?: TeamBrief | null // the club that took him (none in drafts from before the NFL shared them)
 }
 
 /** GET /api/draft?year=&team= */

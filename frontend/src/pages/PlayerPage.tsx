@@ -6,6 +6,7 @@ import { errorText } from '../api/client'
 import { useAskToStay, usePlaybooks, usePlayer, useTeam } from '../api/hooks'
 import type { AttributeGroup, PlayerDetail } from '../api/types'
 import CompareLink from '../components/CompareLink'
+import NflContractCard from '../components/NflContractCard'
 import PageBack from '../components/PageBack'
 import { DraftTag, OverallChange } from '../components/PlayerBits'
 import PlayerSeasons from '../components/PlayerSeasons'
@@ -13,7 +14,7 @@ import RankTag from '../components/RankTag'
 import TeamCrest from '../components/TeamCrest'
 import { WorldProblem } from '../components/WorldProblem'
 import { DRAFT_WATCH } from '../lib/draftWatch'
-import { NFL_LATER, experienceWords, isPro } from '../lib/nfl'
+import { experienceWords, isPro } from '../lib/nfl'
 import { usePageHeader } from '../lib/pageHeader'
 import { injuryText, moraleColor, moraleWord, playerFitWord } from '../lib/management'
 import { className, height, hometown, ratingColor, weight } from '../lib/players'
@@ -57,14 +58,37 @@ export default function PlayerPage() {
       </div>
       <CareerState player={p} />
       {isPro(p) ? (
-        <Text size="sm" c="dimmed">
-          {NFL_LATER}
-        </Text>
+        <ProCareer player={p} />
       ) : (
         <PlayerSeasons position={p.position} seasons={p.seasons ?? []} career={p.career_stats ?? null} inCareer={p.morale !== null && p.morale !== undefined} />
       )}
       <Ratings player={p} />
     </Stack>
+  )
+}
+
+/** A pro's contract, honours and seasons: his NFL ones, then the college ones he played in the
+ * career. */
+function ProCareer({ player: p }: { player: PlayerDetail }) {
+  const honours = p.nfl_honours ?? []
+  const nfl = p.nfl_seasons ?? []
+  const college = p.seasons ?? []
+  return (
+    <>
+      <NflContractCard id={p.id} />
+      {honours.length > 0 && (
+        <section className="cc-stat-section" aria-label="NFL honours">
+          <h3 className="cc-stat-title">NFL honours</h3>
+          <ul className="cc-nfl-plain">
+            {honours.map((h) => (
+              <li key={h}>{h}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <PlayerSeasons position={p.position} seasons={nfl} career={p.nfl_career ?? null} inCareer title="NFL seasons" empty="No NFL stats in this career yet." />
+      {college.length > 0 && <PlayerSeasons position={p.position} seasons={college} career={p.career_stats ?? null} inCareer title="College seasons" />}
+    </>
   )
 }
 
@@ -112,7 +136,7 @@ function Header({ player: p }: { player: PlayerDetail }) {
           </Link>
         ) : (
           <Text size="sm" c="dimmed">
-            {pro ? 'NFL free agent' : 'Not on a roster'}
+            {pro ? (p.free_agent === false ? 'Retired' : 'NFL free agent') : 'Not on a roster'}
           </Text>
         )}
       </div>

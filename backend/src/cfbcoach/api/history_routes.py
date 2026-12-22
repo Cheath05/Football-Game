@@ -125,6 +125,7 @@ class Pick(BaseModel):
     position: str
     grade: float
     declared: bool  # an underclassman
+    nfl_team: TeamBrief | None = None  # the club that took him (none before the NFL shared it)
 
 
 class DraftRound(BaseModel):

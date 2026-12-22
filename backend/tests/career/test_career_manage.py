@@ -129,7 +129,8 @@ def test_news_sections() -> None:
 def test_the_dashboard_news_has_sections(season: dict[str, Any]) -> None:
     for items in (season["mid_news"], season["news"]):
         assert items
-        assert {n["section"] for n in items} <= {"team", "conference", "recruiting", "national"}
+        assert {n["section"] for n in items} <= {"team", "conference", "recruiting", "national",
+                                              "nfl"}
         for section in {n["section"] for n in items}:
             assert sum(1 for n in items if n["section"] == section) <= 8
         dates = [n["date"] for n in items]
@@ -146,7 +147,7 @@ def test_the_alumni(season: dict[str, Any]) -> None:
     assert ids <= {a["player"]["id"] for a in after}  # nobody drops off
     assert all(a["first_season"] == 2026 and a["line"] for a in after)
     assert {a["now"]["status"] for a in after} <= {"roster", "transferred", "drafted",
-                                                   "declared", "graduated", "left"}
+                                                   "declared", "graduated", "left", "nfl"}
     # Where he is now follows him: out of eligibility, or at another school.
     client: TestClient = season["client"]
     session = client.app.state.session  # type: ignore[attr-defined]
@@ -161,7 +162,7 @@ def test_the_alumni(season: dict[str, Any]) -> None:
     assert now[second]["status"] == "transferred" and now[second]["team"]["key"] == "texas"
     for a in after:
         if a["drafted"]:
-            assert a["now"]["status"] in ("drafted", "roster", "transferred")
+            assert a["now"]["status"] in ("drafted", "nfl", "roster", "transferred")
             assert 1 <= a["drafted"]["round"] <= 7
     assert not any(a["favourite"] for a in after)
 

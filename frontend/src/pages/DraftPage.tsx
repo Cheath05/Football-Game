@@ -1,5 +1,5 @@
 import { Button, NativeSelect, Skeleton, Stack, Text, Title } from '@mantine/core'
-import { useNavigate, useSearch } from '@tanstack/react-router'
+import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { useState } from 'react'
 
 import { useDraft } from '../api/hooks'
@@ -9,6 +9,7 @@ import PageBack from '../components/PageBack'
 import QueryProblem from '../components/QueryProblem'
 import Segmented from '../components/Segmented'
 import Tag from '../components/game/Tag'
+import { clubName } from '../lib/nfl'
 import { usePageHeader } from '../lib/pageHeader'
 
 // The NFL Draft (M9): the coming class once the season is over (who declared), then the draft
@@ -29,6 +30,9 @@ export default function DraftPage() {
       <PageBack parent="/history" />
       <div className="cc-section-head">
         <Title order={2}>{d.year ? `${d.year} NFL Draft` : 'NFL Draft'}</Title>
+        <Link className="cc-nfl-link" to="/nfl/draft">
+          By NFL team
+        </Link>
         {d.years.length > 1 && (
           <NativeSelect
             className="cc-select cc-season-pick"
@@ -60,7 +64,7 @@ function PickRow({ pick, mine }: { pick: DraftPick; mine: string }) {
       lead={pick.overall}
       player={pick.player}
       team={pick.team}
-      line={`Round ${pick.round}, pick ${pick.round_pick}`}
+      line={`Round ${pick.round}, pick ${pick.round_pick}${pick.nfl_team ? ` · ${clubName(pick.nfl_team)}` : ''}`}
       figure={pick.grade.toFixed(1)}
       figureLabel="grade"
       tags={pick.declared ? <Tag tone="plain">Underclassman</Tag> : undefined}

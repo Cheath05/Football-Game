@@ -33,7 +33,7 @@ from cfbcoach.history.tables import (
     hall_of_fame,
     record_entry,
 )
-from cfbcoach.persistence.schema import news, player, player_game_stat
+from cfbcoach.persistence.schema import news, player, player_game_stat, team
 
 
 def _rows(conn: Connection, table: Any, *where: Any) -> list[Any]:
@@ -67,7 +67,13 @@ def _snapshot(conn: Connection) -> dict[str, Any]:
 def honours(generated_world: Path, tmp_path_factory: pytest.TempPathFactory
             ) -> Iterator[dict[str, Any]]:
     """A season to its end (checked there), then the rollover."""
-    engine = _career(generated_world, tmp_path_factory.mktemp("honours"))
+    with pytest.MonkeyPatch.context() as mp:  # no real NFL schedule, as in the tests themselves
+        mp.setenv("CFBCOACH_DATA_DIR", str(tmp_path_factory.mktemp("honours-data")))
+        yield from _honours(generated_world, tmp_path_factory.mktemp("honours"))
+
+
+def _honours(world: Path, folder: Path) -> Iterator[dict[str, Any]]:
+    engine = _career(world, folder)
     out: dict[str, Any] = {"engine": engine}
     with engine.connect() as conn:
         advance(conn, "week", sim=FakeSim())
@@ -187,12 +193,16 @@ def test_the_draft(honours: dict[str, Any]) -> None:
     with honours["engine"].connect() as conn:
         drafted = [p.player_id for p in picks]
         rows = {int(r.id): r for r in _rows(conn, player, player.c.id.in_(drafted))}
+        # Drafted players are rookies in the NFL now (cut, some of them), and never at a college.
+        pros: set[int] = set(conn.execute(
+            select(team.c.id).where(team.c.league == "nfl")).scalars())
         wrong = [(p, rows[p].status, rows[p].team_id) for p in drafted
-                 if rows[p].status != "drafted" or rows[p].team_id is not None]
+                 if rows[p].years_pro != 0 or rows[p].team_id not in {None, *pros}]
         assert not wrong, wrong[:5]
         undrafted_early = [e.player_id for e in entries
                            if e.declared and e.player_id not in drafted]
-        assert all(r.team_id is None for r in _rows(conn, player, player.c.id.in_(undrafted_early)))
+        assert all(r.team_id in {None, *pros}
+                   for r in _rows(conn, player, player.c.id.in_(undrafted_early)))
         assert conn.execute(select(func.count()).select_from(news).where(
             news.c.kind == "draft", news.c.season == 2027)).scalar()
 

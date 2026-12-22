@@ -2010,6 +2010,8 @@ a.cc-honour:focus-visible { outline: 2px solid var(--cc-accent); outline-offset:
 @media (min-width: 48em) {
   .cc-roster[data-pro] .cc-roster-row { grid-template-columns: 34px minmax(0, 2fr) 104px 44px 44px 104px minmax(0, 1.6fr) 44px; }
   .cc-roster[data-pro][data-scouted] .cc-roster-row { grid-template-columns: 34px minmax(0, 2fr) 96px 44px 44px 96px minmax(0, 1.3fr) 44px 60px; }
+  .cc-roster[data-paid] .cc-roster-row { grid-template-columns: 34px minmax(0, 2fr) 92px 36px 36px 92px minmax(0, 1.2fr) 118px 44px; }
+  .cc-roster[data-paid][data-scouted] .cc-roster-row { grid-template-columns: 34px minmax(0, 2fr) 84px 36px 36px 88px minmax(0, 1fr) 118px 44px 56px; }
 }
 
 .cc-potential-range { font-size: 0.85rem; color: var(--cc-dim); font-weight: 600; }
@@ -2747,4 +2749,19 @@ a.cc-honour:focus-visible { outline: 2px solid var(--cc-accent); outline-offset:
 .cc-kv dt { color: var(--cc-dim); }
 .cc-kv dd { margin: 0; font-weight: 600; }
 .cc-nfl-link { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
+/* The front offices (N3): the cap, contracts, moves, the draft. */
+.cc-nfl-cap { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.cc-nfl-money { margin-top: 4px; font-family: var(--cc-heading); font-weight: 700; font-size: 1.4rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.cc-tile[data-tone='over'] .cc-nfl-money { color: #ff8a8a; }
+.cc-nfl-cap-bar { display: block; height: 8px; }
+.cc-nfl-fold { display: grid; gap: 12px; padding: 4px 12px 14px; min-width: 0; }
+.cc-nfl-plain { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 0.9rem; overflow-wrap: anywhere; }
+.cc-nfl-pager { display: flex; justify-content: space-between; gap: 12px; }
+.cc-nfl-pager .mantine-Button-root { min-height: 44px; flex: 1; max-width: 220px; }
+.cc-nfl-trade { display: block; }
+.cc-nfl-ovr { font-size: 1.2rem; width: 30px; text-align: center; }
+.cc-nfl-honours { color: var(--cc-accent-text); }
+.cc-nfl-pick { display: grid; grid-template-columns: auto 30px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 6px 14px; }
+.cc-nfl-pick[data-mine] { box-shadow: inset 3px 0 0 var(--cc-accent); }
+.cc-nfl-pick-name { font-weight: 700; }
 .cc-nfl-round .cc-game-grid { grid-template-columns: minmax(0, 1fr); }

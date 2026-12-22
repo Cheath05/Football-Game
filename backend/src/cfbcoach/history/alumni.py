@@ -20,6 +20,7 @@ from cfbcoach.career.teams import TeamRow, load_teams_info
 from cfbcoach.history.config import load_history
 from cfbcoach.history.stats import add_line, flat, line_text, production
 from cfbcoach.history.tables import all_team, award, draft_entry, draft_pick, hall_of_fame
+from cfbcoach.nfl.teams import NflTeams, load_nfl_teams
 from cfbcoach.persistence.schema import (
     STAT_GROUPS,
     alumni_favourite,
@@ -119,7 +120,8 @@ def alumni(conn: Connection) -> dict[str, Any]:
     ids = sorted(totals)
     people = {int(r.id): r for r in conn.execute(select(
         player.c.id, player.c.first_name, player.c.last_name, player.c.position,
-        player.c.team_id, player.c.status, player.c.last_season).where(player.c.id.in_(ids)))}
+        player.c.team_id, player.c.status, player.c.last_season,
+        player.c.years_pro).where(player.c.id.in_(ids)))}
     honours, awards, america = _honours(conn, ids, me.id)
     picks = {int(r.player_id): r for r in conn.execute(
         select(draft_pick).where(draft_pick.c.player_id.in_(ids)))}
@@ -129,6 +131,8 @@ def alumni(conn: Connection) -> dict[str, Any]:
         hall_of_fame.c.player_id.in_(ids)))}
     favourites = {int(pid) for (pid,) in conn.execute(select(alumni_favourite.c.player_id))}
     weights = load_history().awards
+    pros = load_nfl_teams(conn, meta.season) \
+        if any(p.years_pro is not None for p in people.values()) else None
     out: list[dict[str, Any]] = []
     for pid in ids:
         p = people.get(pid)
@@ -147,7 +151,8 @@ def alumni(conn: Connection) -> dict[str, Any]:
             "drafted": None if pick is None else {
                 "year": int(pick.year), "round": int(pick.round), "pick": int(pick.round_pick),
                 "overall": int(pick.overall)},
-            "now": _now(p, me, teams, pick, pid in declared, meta.season),
+            "now": _now(p, me, teams, pick, pid in declared, meta.season)
+            if pros is None or p.years_pro is None else _pro_now(p, pros, pick),
             "great": _great(f, games[pid], awards[pid], america[pid], pid in hall,
                             None if pick is None else int(pick.round)),
             "favourite": pid in favourites,
@@ -173,6 +178,18 @@ def _now(p: Any, me: TeamRow, teams: Any, pick: Any, declared: bool,
     if int(p.last_season) <= season:
         return {"status": "graduated", "text": "Out of eligibility", "team": None}
     return {"status": "left", "text": "Left college football", "team": None}
+
+
+def _pro_now(p: Any, pros: NflTeams, pick: Any) -> dict[str, Any]:
+    """A pro's: his NFL club, a free agent, or retired; and where he was drafted."""
+    how = "undrafted" if pick is None else f"drafted {pick.year}, round {pick.round}, pick " \
+                                           f"{pick.round_pick}"
+    club = pros.by_id.get(int(p.team_id)) if p.team_id is not None else None
+    if club is not None:
+        return {"status": "nfl", "text": f"NFL: {club.name} ({how})", "team": club.brief()}
+    word = "retired" if p.status == "retired" else "free agent"
+    return {"status": "drafted" if pick is not None else "nfl", "text": f"NFL: {word} ({how})",
+            "team": None}
 
 
 def set_favourite(conn: Connection, player_id: int, on: bool) -> None:

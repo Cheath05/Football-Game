@@ -1,5 +1,6 @@
-"""The NFL season's tables (schema v12, docs/NFL.md "What's built"), on the save's shared
-``metadata`` (persistence/schema.py imports this module, so a new world or career has them).
+"""The NFL season's tables (schema v12; the front office's, v13, are at the end; docs/NFL.md
+"What's built"), on the save's shared ``metadata`` (persistence/schema.py imports this module, so a
+new world or career has them).
 
 The NFL's games live apart from college football's (``game``): nothing a college process reads
 can see them, so a college season plays exactly the same with or without the NFL season running.
@@ -19,6 +20,7 @@ The season's progress (playoff seeds, the steps done) is the ``game_meta`` row `
 """
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     Column,
     ForeignKey,
@@ -103,3 +105,119 @@ nfl_award = Table(
 )
 
 NFL_TABLES = (nfl_game, nfl_team_game_stat, nfl_player_game_stat, nfl_player_state, nfl_award)
+
+# --- The front office (v13, N3): contracts, the cap, picks, transactions and season totals ------
+#
+# Money is in whole US dollars. A league year is named by its season: the 2027 league year opens in
+# March 2027. The front office's own progress (its league year, the league's talent levels) is the
+# game_meta row "nfl-front" (nfl/office.py).
+
+# A player's deals, one row each: his current one is ``active``. ``base`` and ``bonus`` are JSON
+# lists, a year each from ``start``: the base salary, and the part of the signing bonus that counts
+# that year. ``guaranteed`` (JSON too) is the part of each base salary he is paid even if cut.
+nfl_contract = Table(
+    "nfl_contract",
+    metadata,
+    Column("id", Integer, primary_key=True),
+    Column("player_id", Integer, ForeignKey("player.id"), nullable=False),
+    Column("team_id", Integer, ForeignKey("team.id"), nullable=False),
+    # veteran, minimum, rookie (drafted), udfa, tag, option or practice (the practice squad)
+    Column("kind", Text, nullable=False),
+    Column("signed", Text, nullable=False),  # date
+    Column("start", Integer, nullable=False),  # its first league year
+    Column("years", SmallInteger, nullable=False),
+    Column("signing_bonus", BigInteger, nullable=False, default=0),
+    Column("base", Text, nullable=False),
+    Column("bonus", Text, nullable=False),
+    Column("guaranteed", Text, nullable=False),
+    Column("pick", SmallInteger),  # a rookie deal's overall pick
+    Column("status", Text, nullable=False, default="active"),  # active, expired, cut, traded, ended
+)
+Index("ix_nfl_contract_player", nfl_contract.c.player_id)
+Index("ix_nfl_contract_team", nfl_contract.c.team_id, nfl_contract.c.status)
+
+# Cap charges for players a club no longer has (bonus money that speeds up, guarantees still owed).
+nfl_dead_money = Table(
+    "nfl_dead_money",
+    metadata,
+    Column("id", Integer, primary_key=True),
+    Column("season", Integer, nullable=False),  # the league year it counts in
+    Column("team_id", Integer, ForeignKey("team.id"), nullable=False),
+    Column("player_id", Integer, ForeignKey("player.id")),  # NULL: gone before the career began
+    Column("amount", BigInteger, nullable=False),
+    Column("reason", Text, nullable=False),  # cut, traded, retired or earlier
+)
+Index("ix_nfl_dead_money_team", nfl_dead_money.c.team_id, nfl_dead_money.c.season)
+
+# A club's cap in a league year: the league's, and the room it carried over from the last.
+nfl_cap = Table(
+    "nfl_cap",
+    metadata,
+    Column("season", Integer, nullable=False),
+    Column("team_id", Integer, ForeignKey("team.id"), nullable=False),
+    Column("cap", BigInteger, nullable=False),
+    Column("rollover", BigInteger, nullable=False, default=0),
+    PrimaryKeyConstraint("season", "team_id"),
+)
+
+# Draft picks, from the years ahead (no ``overall`` until the order is set) to the players taken.
+nfl_pick = Table(
+    "nfl_pick",
+    metadata,
+    Column("id", Integer, primary_key=True),
+    Column("year", Integer, nullable=False),  # the draft's
+    Column("round", SmallInteger, nullable=False),
+    Column("original_id", Integer, ForeignKey("team.id"), nullable=False),  # whose pick it was
+    Column("team_id", Integer, ForeignKey("team.id"), nullable=False),  # who holds it
+    Column("compensatory", Boolean, nullable=False, default=False),
+    Column("round_pick", SmallInteger),
+    Column("overall", SmallInteger),
+    Column("player_id", Integer, ForeignKey("player.id")),  # who was taken
+)
+Index("ix_nfl_pick_year", nfl_pick.c.year, nfl_pick.c.overall)
+Index("ix_nfl_pick_player", nfl_pick.c.player_id)
+
+# Everything a front office did: the Transactions page.
+nfl_transaction = Table(
+    "nfl_transaction",
+    metadata,
+    Column("id", Integer, primary_key=True),
+    Column("season", Integer, nullable=False),  # the league year
+    Column("date", Text, nullable=False),
+    # signed, resigned, tagged, option, released, waived, claimed, traded, drafted, undrafted,
+    # practice, promoted, reserve, activated, restructured or retired
+    Column("kind", Text, nullable=False),
+    Column("team_id", Integer, ForeignKey("team.id")),
+    Column("other_id", Integer, ForeignKey("team.id")),  # the other club (his last, a trade's)
+    Column("player_id", Integer, ForeignKey("player.id")),
+    Column("years", SmallInteger),
+    Column("amount", BigInteger),  # a deal's average a year
+    Column("detail", Text, nullable=False, default=""),
+    Column("minor", Boolean, nullable=False, default=False),  # roster churn: pruned after a year
+)
+Index("ix_nfl_transaction_season", nfl_transaction.c.season, nfl_transaction.c.id)
+Index("ix_nfl_transaction_player", nfl_transaction.c.player_id)
+
+# A pro who isn't on his club's active roster in the season: practice squad or injured reserve.
+nfl_slot = Table(
+    "nfl_slot",
+    metadata,
+    Column("player_id", Integer, ForeignKey("player.id"), primary_key=True),
+    Column("slot", Text, nullable=False),  # practice or reserve
+)
+
+# A pro's regular-season totals for a club, kept when his game lines are pruned.
+nfl_season_stat = Table(
+    "nfl_season_stat",
+    metadata,
+    Column("season", Integer, nullable=False),
+    Column("player_id", Integer, ForeignKey("player.id"), nullable=False),
+    Column("team_id", Integer, ForeignKey("team.id"), nullable=False),
+    Column("games", SmallInteger, nullable=False),
+    *(Column(group, Text) for group in STAT_GROUPS),
+    PrimaryKeyConstraint("season", "player_id", "team_id"),
+)
+Index("ix_nfl_season_stat_player", nfl_season_stat.c.player_id)
+
+NFL_FRONT_TABLES = (nfl_contract, nfl_dead_money, nfl_cap, nfl_pick, nfl_transaction, nfl_slot,
+                    nfl_season_stat)

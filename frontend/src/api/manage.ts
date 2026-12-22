@@ -62,7 +62,7 @@ export function useDeletePlan() {
 
 // --- Program alumni ----------------------------------------------------------------------------------
 
-export type WhereNowStatus = 'roster' | 'transferred' | 'drafted' | 'declared' | 'graduated' | 'left'
+export type WhereNowStatus = 'roster' | 'transferred' | 'drafted' | 'declared' | 'graduated' | 'left' | 'nfl'
 
 export interface Alumnus {
   player: { id: number; name: string; position: string }

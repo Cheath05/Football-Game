@@ -744,8 +744,8 @@ def offseason(conn: Connection, meta: CareerMeta, sim: Simulator, desk: NewsDesk
                 desk.headlines.extend(nfl_season.run_event(conn, meta, sim, *pro))
                 meta = _nfl_moved_on(conn, read_career(conn), pro[0])
                 ran = True
-                if not steps and to in ("week", "next_event") and pro[1] == "nfl_games":
-                    break  # Continue: one NFL game day at a time once the portal is done
+                if not steps and to in ("week", "next_event") and pro[1] in nfl_season.STOPS:
+                    break  # Continue: an NFL game day (or its spring's big days) at a time
                 continue
             elif not steps:  # Next event's key morning comes first
                 arrive(conn, meta, next_morning(meta, calendar) or pro[0])

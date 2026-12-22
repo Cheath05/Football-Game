@@ -108,9 +108,10 @@ class DraftSpot(BaseModel):
 
 
 class WhereNow(BaseModel):
-    status: Literal["roster", "transferred", "drafted", "declared", "graduated", "left"]
+    status: Literal["roster", "transferred", "drafted", "declared", "graduated", "left",
+                    "nfl"]
     text: str  # "Transferred to Texas"
-    team: TeamBrief | None  # where he transferred to
+    team: TeamBrief | None  # where he transferred to, or his NFL club
 
 
 class Alumnus(BaseModel):

@@ -64,6 +64,77 @@ def test_the_nfl_pages(api: TestClient) -> None:
                for n in news)
 
 
+def test_the_front_office_pages(api: TestClient) -> None:
+    _start(api)
+    books = api.get("/api/nfl/teams/kansas-city-chiefs/books").json()
+    assert books["season"] == 2026 and books["cap"]["limit"] >= 301_200_000
+    assert len(books["players"]) == books["roster"]["active"]
+    assert len(books["picks"]) == 21
+    assert api.get("/api/nfl/teams/ohio-state/books").status_code == 404
+    star = books["players"][0]["player"]["id"]
+    deal = api.get(f"/api/nfl/players/{star}/contract").json()
+    assert deal["contract"]["hit"] == books["players"][0]["contract"]["hit"]
+    assert [y["season"] for y in deal["years"]] == list(range(deal["contract"]["start"],
+                                                              deal["contract"]["end"] + 1))
+    team = api.get("/api/teams/kansas-city-chiefs").json()
+    on_page = next(p for p in team["roster"] if p["id"] == star)
+    assert on_page["contract"]["hit"] == deal["contract"]["hit"]
+    page = api.get(f"/api/players/{star}").json()
+    assert page["nfl_seasons"] == [] and page["nfl_honours"] == []
+    college = api.get("/api/teams/ohio-state").json()["roster"][0]
+    assert college["contract"] is None
+    assert api.get(f"/api/nfl/players/{college['id']}/contract").json() is None
+    assert api.get("/api/nfl/players/99999999/contract").status_code == 404
+    agents = api.get("/api/nfl/free-agents").json()
+    assert agents["total"] == sum(agents["counts"].values())
+    position = agents["players"][0]["player"]["position"]
+    few = api.get("/api/nfl/free-agents", params={"position": position}).json()
+    assert few["total"] == agents["counts"][position]
+    assert api.get("/api/nfl/draft").json()["year"] is None  # its order comes in March
+    assert api.get("/api/nfl/draft", params={"year": 2030}).status_code == 404
+    api.post("/api/career/advance", json={"to": "date", "date": "2026-09-08"})
+    moves = api.get("/api/nfl/transactions", params={"everything": True}).json()
+    assert moves["total"] >= len(moves["moves"]) > 0
+    cuts = api.get("/api/nfl/transactions", params={"group": "cuts"}).json()
+    assert all(m["kind"] in ("released", "waived") for m in cuts["moves"])
+    assert api.get("/api/nfl/transactions", params={"group": "nonsense"}).status_code == 404
+    former = api.get("/api/nfl/former").json()
+    assert [s["key"] for s in former["schools"]] == [USER]
+
+
+def test_every_page_answers_once_drafted_players_are_pros(api: TestClient) -> None:
+    """After a draft and the rollover, the user's drafted players are pros under their old ids:
+    every page that lists players still answers (Alumni and the Draft name their NFL clubs)."""
+    _start(api)
+    moved = api.post("/api/career/advance", json={"to": "next_season"})
+    assert moved.status_code == 200, moved.text
+    paths = api.get("/openapi.json").json()["paths"]
+    plain = [p for p, how in sorted(paths.items()) if "get" in how and "{" not in p
+             and not any(q.get("required") for q in how["get"].get("parameters", []))]
+    assert len(plain) > 40
+    for path in plain:
+        got = api.get(path)
+        assert got.status_code < 500, (path, got.text)
+    picks = [p for r in api.get("/api/draft", params={"year": 2027}).json()["rounds"]
+             for p in r["picks"]]
+    assert len(picks) == 257 and all(p["nfl_team"]["level"] == "NFL" for p in picks)
+    ours = {p["player"]["id"] for p in picks if p["team"] and p["team"]["key"] == USER}
+    of_player = [p for p, how in sorted(paths.items()) if "get" in how
+                 and p.count("{") == 1 and "{player_id}" in p]
+    assert of_player
+    for pid in [p["player"]["id"] for p in picks[:3]] + sorted(ours)[:2]:
+        assert api.get(f"/api/players/{pid}").json()["years_pro"] == 0
+        for path in of_player:
+            got = api.get(path.replace("{player_id}", str(pid)))
+            assert got.status_code < 500, (path, got.text)
+    alumni = {a["player"]["id"]: a for a in api.get("/api/alumni").json()["alumni"]}
+    assert ours
+    for pid in ours & set(alumni):
+        assert alumni[pid]["now"]["text"].startswith("NFL: ")
+    former = api.get("/api/nfl/former").json()["players"]
+    assert ours <= {p["player"]["id"] for p in former if p["yours"]}
+
+
 def test_quick_results_offer_the_nfl(api: TestClient) -> None:
     _start(api)
     quick = api.get("/api/settings/quick-results").json()

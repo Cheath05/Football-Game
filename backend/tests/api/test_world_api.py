@@ -305,6 +305,7 @@ def test_a_team_and_its_roster(client: TestClient, world: Path) -> None:
     roster = data["roster"]
     assert [p["id"] for p in roster] == [1, 2, 3, 4, 5, 6, 7, 8, 9]
     assert roster[0] == {
+        "contract": None, "slot": "active",  # an NFL player's
         "id": 1, "first_name": "Gunner", "last_name": "Stockton", "position": "QB",
         "ea_position": "QB", "jersey": 14, "class_year": 3, "class_label": "Jr",
         "seasons_left": 3, "redshirted": True, "overall": 90, "height_in": 73,
@@ -356,6 +357,7 @@ def test_a_player_and_his_ratings(client: TestClient, world: Path) -> None:
     assert response.status_code == 200
     data = response.json()
     assert {k: v for k, v in data.items() if k != "attributes"} == {
+        "nfl_career": None, "nfl_honours": [], "nfl_seasons": [],
         "id": 1, "first_name": "Gunner", "last_name": "Stockton", "position": "QB",
         "position_label": "Quarterback", "ea_position": "QB", "jersey": 14,
         "team": {"key": "georgia", "school": "Georgia", "abbr": "UGA",

@@ -11,6 +11,7 @@ potential and development trait stay hidden; in a career the pages get the staff
 
 import json
 from collections import defaultdict
+from collections.abc import Sequence
 from datetime import date
 from typing import Any, Literal
 
@@ -36,6 +37,7 @@ from cfbcoach.domain.attributes import ATTRIBUTES, GROUPS
 from cfbcoach.domain.positions import BY_KEY as POSITIONS
 from cfbcoach.domain.positions import POSITION_KEYS
 from cfbcoach.history.stats import add_line, player_seasons
+from cfbcoach.nfl.front_queries import honours, pro_seasons, roster_contracts
 from cfbcoach.persistence.database import SchemaMismatch
 from cfbcoach.persistence.schema import (
     conference,
@@ -50,7 +52,7 @@ from cfbcoach.persistence.schema import (
 )
 from cfbcoach.world.eligibility import class_year
 from cfbcoach.world.leagues import NCAA, NFL, League, college_player, pro_player
-from cfbcoach.world.nfl import age_on, season_day
+from cfbcoach.world.nfl import FREE_AGENT, age_on, season_day
 from cfbcoach.world.team_ratings import TeamRatings, team_ratings
 
 router = APIRouter(prefix="/api")
@@ -136,6 +138,13 @@ class PotentialOut(BaseModel):
     tier: str | None = None  # roster_tools.yaml's potential tier of ``value`` ("elite")
 
 
+class RosterContractOut(BaseModel):
+    average: int  # dollars a year
+    end: int  # his last season under it
+    hit: int  # this season's cap hit
+    kind: str
+
+
 class RosterPlayerOut(BaseModel):
     id: int
     first_name: str
@@ -166,6 +175,9 @@ class RosterPlayerOut(BaseModel):
     age: int | None = None  # on July 1 of the season
     years_pro: int | None = None  # NFL seasons before this one (0: a rookie)
     college: str | None = None  # where he played in college
+    # An NFL roster's, in a career with front offices (nfl/front_queries.py):
+    contract: RosterContractOut | None = None
+    slot: str = "active"  # active, practice (the practice squad) or reserve (injured reserve)
 
 
 class SchemeFitOut(BaseModel):
@@ -279,6 +291,9 @@ class PlayerOut(BaseModel):
     overall_start: int | None = None  # his overall as the season began
     seasons: list[PlayerSeasonOut] = []  # oldest first: a line per season and school
     career_stats: PlayerCareerOut | None = None  # every season's totals (null: no stats yet)
+    nfl_seasons: list[PlayerSeasonOut] = []  # a pro's regular seasons, oldest first
+    nfl_career: PlayerCareerOut | None = None
+    nfl_honours: list[str] = []  # newest first
     draft_watch: DraftWatchOut | None = None  # the user's own players who may leave early
     stay: StayPitchOut | None = None  # asking him to stay: the user's likely leavers
     # A pro's (null for college players):
@@ -369,6 +384,7 @@ def team_detail(key: str, session: Session) -> TeamOut:
         seen = _potentials(conn, [p.id for p in players])
         starts = _starts(conn, year, [p.id for p in players])
         watch = _watch(conn, row.id)
+        deals = _deals(conn, row.id) if league == NFL else {}
     roster = sorted(players, key=lambda p: (_POSITION_ORDER.get(p.position, len(POSITION_KEYS)),
                                             -p.overall, p.last_name, p.first_name, p.id))
     counts = dict.fromkeys(POSITION_KEYS, 0)
@@ -391,9 +407,9 @@ def team_detail(key: str, session: Session) -> TeamOut:
             scheme_fit=_fit(p, attrs.get(p.id), schemes, brief=True),
             potential=seen.get(p.id), overall_start=starts.get(p.id),
             draft_watch=None if p.id not in watch else watch[p.id].status,
-            **states.get(p.id, {}),
-            **{"seasons_left": max(0, p.last_season - year + 1),
-               **_class(p.enrolled_season, year), **_pro(p, today, brief=True)})
+            **{**states.get(p.id, {}), "seasons_left": max(0, p.last_season - year + 1),
+               **_class(p.enrolled_season, year), **_pro(p, today, brief=True),
+               **deals.get(p.id, {})})
             for p in roster],
         position_counts=counts,
     )
@@ -517,21 +533,12 @@ def _player_career(conn: Connection, p: Any, year: int) -> dict[str, Any]:
     except DBAPIError:
         lines = []
     if lines:
-        clubs = {int(r.id): r for r in conn.execute(
-            select(team.c.id, team.c.key, team.c.school, team.c.abbr, team.c.color_primary,
-                   team.c.color_secondary).where(team.c.id.in_({t for _, t, _, _, _ in lines})))}
-        total: dict[str, dict[str, float]] = {}
-        for _, _, _, groups, _ in lines:
-            add_line(total, groups)
-        out["seasons"] = [PlayerSeasonOut(
-            season=season, games=games, current=current, stats=groups,
-            team=None if (c := clubs.get(tid)) is None else TeamRef(
-                key=c.key, school=c.school, abbr=c.abbr,
-                colors=(c.color_primary, c.color_secondary)))
-            for season, tid, games, groups, current in lines]
-        out["career_stats"] = PlayerCareerOut(
-            seasons=len({season for season, *_ in lines}),
-            games=sum(games for _, _, games, _, _ in lines), stats=total)
+        out["seasons"], out["career_stats"] = _season_lines(conn, lines)
+    if p.years_pro is not None and _in_career(conn):
+        pros = pro_seasons(conn, [int(p.id)], year).get(int(p.id), [])
+        if pros:
+            out["nfl_seasons"], out["nfl_career"] = _season_lines(conn, pros)
+        out["nfl_honours"] = honours(conn, [int(p.id)]).get(int(p.id), [])
     out["overall_start"] = _starts(conn, year, [int(p.id)]).get(int(p.id))
     if p.team_id is None:
         return out
@@ -544,6 +551,35 @@ def _player_career(conn: Connection, p: Any, year: int) -> dict[str, Any]:
         out["stay"] = StayPitchOut(can_ask=asked.can_ask, chance=asked.chance, asked=asked.asked,
                                    reason=asked.reason)
     return out
+
+
+def _season_lines(conn: Connection,
+                  lines: Sequence[tuple[int, int, int, dict[str, dict[str, float]], bool]]
+                  ) -> tuple[list[PlayerSeasonOut], PlayerCareerOut]:
+    """A player's seasons (season, team, games, stats, whether it is being played) and their
+    totals."""
+    clubs = {int(r.id): r for r in conn.execute(
+        select(team.c.id, team.c.key, team.c.school, team.c.abbr, team.c.color_primary,
+               team.c.color_secondary).where(team.c.id.in_({t for _, t, _, _, _ in lines})))}
+    total: dict[str, dict[str, float]] = {}
+    for _, _, _, groups, _ in lines:
+        add_line(total, groups)
+    return [PlayerSeasonOut(
+        season=season, games=games, current=current, stats=groups,
+        team=None if (c := clubs.get(tid)) is None else TeamRef(
+            key=c.key, school=c.school, abbr=c.abbr,
+            colors=(c.color_primary, c.color_secondary)))
+        for season, tid, games, groups, current in lines], PlayerCareerOut(
+            seasons=len({season for season, *_ in lines}),
+            games=sum(games for _, _, games, _, _ in lines), stats=total)
+
+
+def _deals(conn: Connection, team_id: int) -> dict[int, dict[str, Any]]:
+    """An NFL roster's contracts and squads; nothing before the front offices came."""
+    try:
+        return roster_contracts(conn, team_id)
+    except DBAPIError:  # a world from before them
+        return {}
 
 
 def _in_career(conn: Connection) -> bool:
@@ -607,7 +643,7 @@ def _pro(p: Any, today: date, *, brief: bool) -> dict[str, Any]:
     if brief:
         out["seasons_left"] = 0
     else:
-        out |= {"league": NFL, "birth_date": p.birth_date, "free_agent": p.team_id is None,
+        out |= {"league": NFL, "birth_date": p.birth_date, "free_agent": p.status == FREE_AGENT,
                 "seasons_left": 0}
     return out
 

@@ -154,17 +154,22 @@ const first = {
     ),
 }
 
-export default function PlayerSeasons({ position, seasons, career, inCareer }: { position: string; seasons: PlayerSeason[]; career: PlayerCareerStats | null; inCareer: boolean }) {
+export default function PlayerSeasons({ position, seasons, career, inCareer, title = 'Seasons', empty = 'No stats yet: his seasons show here once he plays.' }: {
+  position: string
+  seasons: PlayerSeason[]
+  career: PlayerCareerStats | null
+  inCareer: boolean
+  title?: string // a pro has two: his NFL seasons and his college ones
+  empty?: string
+}) {
   const { phone } = useDevice()
   if (seasons.length === 0) {
     if (!inCareer) return null
     return (
-      <section className="cc-player-seasons" aria-labelledby="seasons-title">
-        <Title order={3} id="seasons-title">
-          Seasons
-        </Title>
+      <section className="cc-player-seasons" aria-label={title}>
+        <Title order={3}>{title}</Title>
         <Text size="sm" c="dimmed" mt={6}>
-          No stats yet: his seasons show here once he plays.
+          {empty}
         </Text>
       </section>
     )
@@ -184,9 +189,9 @@ export default function PlayerSeasons({ position, seasons, career, inCareer }: {
   const note = career ? `${career.seasons} ${career.seasons === 1 ? 'season' : 'seasons'}, ${career.games} ${career.games === 1 ? 'game' : 'games'} with a stat line` : undefined
   if (!phone) {
     return (
-      <section className="cc-player-seasons" aria-label="Seasons" data-testid="player-seasons">
+      <section className="cc-player-seasons" aria-label={title} data-testid="player-seasons">
         <div className="cc-section-head">
-          <Title order={3}>Seasons</Title>
+          <Title order={3}>{title}</Title>
           {note && (
             <Text size="sm" c="dimmed">
               {note}
@@ -198,8 +203,8 @@ export default function PlayerSeasons({ position, seasons, career, inCareer }: {
     )
   }
   return (
-    <section className="cc-player-seasons" aria-label="Seasons" data-testid="player-seasons">
-      <StatTable title="Seasons" note={note} rows={rows} rowKey={(r) => r.key} first={first} columns={[G, ...keyColumns(position)]} empty="None yet." highlight={(r) => r.season === null} />
+    <section className="cc-player-seasons" aria-label={title} data-testid="player-seasons">
+      <StatTable title={title} note={note} rows={rows} rowKey={(r) => r.key} first={first} columns={[G, ...keyColumns(position)]} empty="None yet." highlight={(r) => r.season === null} />
       {tables.length > 0 && (
         <details className="cc-fold cc-seasons-fold">
           <summary>Every stat</summary>

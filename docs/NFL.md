@@ -367,7 +367,7 @@ Agents do the work in parallel where the pieces don't overlap. Only one heavy jo
   EA ids the save already uses are left blank on the NFL's rows: a save from before v11 still has its
   UNIQUE on the id alone, and Madden's ids overlap College Football's.
 - **The rollover:** the NFL season is always finished first; NFL rosters carry over as they are
-  (`nfl.season.new_season` is the hook for N3's aging, contracts and draft).
+  (until N3: `nfl.season.new_season` was its hook).
 - **API** (`api/nfl.py`): `GET /api/nfl/scoreboard`, `/standings`, `/playoffs`, `/teams/{key}`,
   `/games/{id}`, `/awards`, `/leaders`, `/around`; quick results list "NFL".
 - **Pages:** NFL in the menu: Scores, Standings (divisions and power rankings), Playoffs (picture,
@@ -396,6 +396,66 @@ Agents do the work in parallel where the pieces don't overlap. Only one heavy jo
   `/games/{id}` adds `watchable` and `watch_note`; `/around` adds `favorite`; `GET` and `PUT /api/nfl/favorite`.
 - **Tests:** `tests/career/test_nfl_watch.py`, `tests/engine/test_live_nfl.py`, vitest in `lib/nfl.test.ts`,
   `lib/live/bug.test.ts` and `lib/live/draw.test.ts`, and `frontend/e2e/nflwatch.mjs`.
+
+### N3, the front office (22 Dec 2026)
+
+All 32 clubs are run by the AI. Everything a club does is an action the N4 user will share
+(`nfl/office.py`): `office.propose(action)` answers with a `Verdict` (whether, why not, the cap change,
+the dead money, the room after), `office.apply(action)` does it or raises `Refused`. The AI's steps take
+`user`, a club they leave alone (`nfl/offseason.py`'s `USER_TEAM`, None for now).
+
+- **Tunables:** all in `data/config/leagues/nfl/front_office.yaml` (`defs/nfl_front.py`).
+- **Contracts** (`nfl/contracts.py`): yearly salaries, a signing bonus spread over up to five years,
+  guarantees, the cap hit, dead money (a cut before June 1 counts at once, after it over two years; a trade
+  leaves only the bonus; a cut in the season adds the salary already earned), restructures, the rookie scale
+  by pick, minimum salaries by experience. No real contract is copied: every deal comes from per-position
+  market curves by overall, age and experience.
+- **The cap:** $301.2M in 2026, 7% more a year; the 51 biggest hits count until the final cutdown, then
+  everyone; unused room carries over, up to a limit.
+- **The front office** (`nfl/office.py`): the clubs' rosters, contracts, caps and picks in memory, loaded
+  from and saved to the career; actions `Sign`, `ReSign`, `FranchiseTag`, `PickUpOption`, `Release`,
+  `Restructure`, `Claim`, `PracticeSquad`, `Promote`, `InjuredReserve`, `Activate`, `Trade`.
+- **Setup** (`nfl/setup.py`): the world build gives every pro a contract, every club its cap, dead money and
+  three years of picks; a career that has none gets them when it loads (in the season, its rosters settled
+  to 53, a practice squad and injured reserve).
+- **The year** (`nfl/offseason.py`), in date order:
+  - in the season: the final cutdown (12 days before week 1: 53 players, waivers, practice squads of 16),
+    each week's moves (injured reserve, practice-squad call-ups, signings at thin positions) and the
+    trade deadline;
+  - in the spring: retirements, options and re-signings; the franchise tag; the league year and free
+    agency on 11 March (five waves of bids by need, cap, age and winning); trades; the draft; undrafted free
+    agents;
+  - on 1 July: rookies report, a year of aging and growth, the cap put right, camp rosters.
+- **Careers** (`nfl/careers.py`): growth toward potential by age and development trait, faster the further he
+  is from it; decline by position (running backs early, quarterbacks and kickers late); each club develops
+  its players better or worse, for some years at a time; every position's starters are held at the level the
+  career began with, so ratings neither inflate nor collapse. Stars' retirements are in the news.
+- **One draft, two leagues** (`nfl/draft.py`, `history/draft.py`): the college game still decides who is
+  drafted (its board's first 257); the NFL decides where and by whom: the reverse of the standings, playoff
+  teams after by how far they went, traded picks, up to 32 compensatory picks, each pick by value and need,
+  trades up on the night. `draft_pick` (college) and `nfl_pick` (NFL) hold the same picks. On 1 July the
+  drafted players, and about 290 undrafted, become pros under the same player ids: `years_pro` 0, a birth
+  date, their college kept, and their ratings on Madden's scale (a line per position, then the NFL's typical
+  ratings plus most of what set the player apart). The college game is otherwise byte-identical to a world
+  without the NFL.
+- **Trades** (`nfl/trades.py`): picks by a draft chart, players by the years of play left on their deals less
+  what they cost; the AI makes about 20 a year in the spring and 5 to 10 before the deadline.
+  `evaluate_trade(office, offer)` answers a user's offer, with a reason when it is refused.
+- **Save schema v13:** `nfl_contract`, `nfl_dead_money`, `nfl_cap`, `nfl_pick`, `nfl_transaction`,
+  `nfl_slot` (practice squad and injured reserve), `nfl_season_stat`; the front office's progress in
+  `game_meta` (`nfl-front`). A finished season's stats are summed and older game lines dropped, so a long
+  career's save stays small.
+- **API** (`nfl/front_queries.py`, `api/nfl.py`): `GET /api/nfl/teams/{key}/books`,
+  `/players/{id}/contract`, `/transactions`, `/free-agents`, `/draft`, `/former`.
+- **Pages:** Moves, Free agents, Draft and Your players under NFL; the cap, contracts and picks on a club's
+  page and a contract column on its roster; a pro's contract, NFL honours and seasons on his page; the
+  college Draft and Alumni pages name the NFL clubs.
+- **Health check:** `cfbcoach nfl-health --seasons 10` (`nfl/health.py`; `--quick` for the score model) plays
+  a career and reports each year: legal clubs at five points of the year, cap use, ratings and ages by
+  position, retirements, contracts, trades, the draft classes and parity.
+- **Tests:** `tests/unit/test_nfl_contracts.py`, `tests/career/test_nfl_front.py`,
+  `tests/career/test_career_nfl.py` (college unchanged; only players done with college turn pro), vitest, and
+  `frontend/e2e/nflfront.mjs`.
 
 ## Research (21 Dec 2026; sources in the research notes, summarised)
 

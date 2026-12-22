@@ -11,6 +11,7 @@ from cfbcoach.persistence.schema import game_meta
 
 CAREER_KEY = "career"
 CareerMode = Literal["classic", "coach"]
+League = Literal["ncaa", "nfl"]
 Phase = Literal["preseason", "regular", "postseason", "offseason"]
 CfpFormat = Literal["auto", "12", "24"]
 
@@ -41,6 +42,9 @@ class CareerMeta(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     mode: CareerMode
+    # The league he coaches in: college football, or the NFL (``team`` is then the key of the club
+    # he runs as head coach and general manager; nfl/user.py). It can change with his job.
+    league: League = "ncaa"
     team: str  # the user's team key
     school: str
     abbr: str

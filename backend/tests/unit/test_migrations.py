@@ -6,6 +6,7 @@ import pytest
 from sqlalchemy import Connection, inspect, text
 
 from cfbcoach.history.tables import HISTORY_M9_TABLES
+from cfbcoach.nfl.tables import NFL_FRONT_TABLES
 from cfbcoach.persistence import migrations
 from cfbcoach.persistence.database import (
     SchemaMismatch,
@@ -255,4 +256,22 @@ def test_a_v10_world_gets_the_leagues(tmp_path: Path) -> None:
         assert team_indexes["ux_team_ea"]["column_names"] == ["league", "ea_team_id"]
     assert read_meta(engine)["schema_version"] == SCHEMA_VERSION
     assert migrations.migrate(engine) == SCHEMA_VERSION  # again: nothing to do
+    engine.dispose()
+
+
+def test_a_v12_career_gets_the_nfls_front_offices(tmp_path: Path) -> None:
+    """v13 (N3): contracts, dead money, caps, picks, transactions, squads and past seasons' stats;
+    run twice, it changes nothing."""
+    engine = create_database(tmp_path / "n2.sqlite")
+    with engine.begin() as conn:
+        for table in reversed(NFL_FRONT_TABLES):
+            table.drop(conn)
+    write_meta(engine, {"schema_version": 12})
+    assert migrations.migrate(engine) == 12
+    with engine.connect() as conn:
+        names = set(inspect(conn).get_table_names())
+    assert {t.name for t in NFL_FRONT_TABLES} <= names
+    write_meta(engine, {"schema_version": 12})
+    assert migrations.migrate(engine) == 12
+    assert read_meta(engine)["schema_version"] == SCHEMA_VERSION
     engine.dispose()

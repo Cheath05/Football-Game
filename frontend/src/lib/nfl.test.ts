@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { Conference, TeamSummary } from '../api/types'
 import type { NflGame } from '../api/nfl'
-import { bestFirst, bracketColumns, clinchMark, divisionCards, experience, experienceWords, isPro, levelFrom, levelParam, nflNotes, nflWinner, pctText, placeName, powerMove } from './nfl'
+import { bestFirst, bracketColumns, clinchMark, clubName, divisionCards, dollars, experience, experienceWords, isPro, levelFrom, levelParam, nflNotes, nflWinner, pctText, placeName, powerMove, slotTag } from './nfl'
 
 const team = (key: string, division: string | null): TeamSummary => ({
   key,
@@ -102,6 +102,23 @@ describe('the NFL season', () => {
       ['nfc', 1],
     ])
     expect(bracketColumns({ ...round, key: 'super-bowl', games: [g('nfc')] }).map((c) => c.conference)).toEqual(['nfl'])
+  })
+})
+
+describe('the front office', () => {
+  it('writes money short', () => {
+    expect(dollars(14_249_000)).toBe('$14.2M')
+    expect(dollars(885_000)).toBe('$885K')
+    expect(dollars(999_600)).toBe('$1.0M')
+    expect(dollars(0)).toBe('$0K')
+    expect(dollars(-3_500_000)).toBe('−$3.5M')
+  })
+  it('names a club in full and marks who isn’t on the active roster', () => {
+    expect(clubName({ school: 'New York', nickname: 'Giants' })).toBe('New York Giants')
+    expect(slotTag('practice')).toBe('PS')
+    expect(slotTag('reserve')).toBe('IR')
+    expect(slotTag('active')).toBe('')
+    expect(slotTag(undefined)).toBe('')
   })
 })
 

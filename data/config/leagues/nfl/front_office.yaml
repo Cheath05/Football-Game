@@ -1,0 +1,223 @@
+# The NFL's front office (docs/NFL.md, N3; defs/nfl_front.py): the cap, contracts, the market, rosters,
+# the offseason's steps, free agency, the draft, trades and pros' careers. Money in whole US dollars.
+#
+# Sources: docs/NFL.md "Research" (the 2026 cap, position top shares, the rookie scale's points, the
+# minimum salaries). Contracts are generated from these curves: no contract data is scraped.
+
+cap:
+  base_season: 2026
+  base: 301200000          # 2026's
+  growth: 0.07             # a year
+  top: 51                  # in the offseason only the highest this many cap hits count in full
+  rollover_max: 0.10       # unused room carried into the next league year, at most this share of the cap
+  june_1: "06-01"          # a cut from this day on leaves this year only its own share of the bonus
+
+# Minimum salary by seasons played (the nearest at or below), in base-season dollars; grows with the cap.
+minimum: {0: 885000, 1: 1005000, 2: 1075000, 3: 1145000, 4: 1215000, 7: 1300000}
+practice_salary: 240000    # a practice-squad season
+
+# What the market pays a year: the cap x the position's top share x the curve at his overall x age.
+# `at` is the overall that earns the top share (Madden rates kickers, snappers and fullbacks lower).
+market:
+  top_share: {QB: 0.21, EDGE: 0.165, WR: 0.14, DT: 0.125, CB: 0.11, OT: 0.10, C: 0.09, S: 0.08, RB: 0.075,
+              OG: 0.075, LB: 0.07, TE: 0.063, K: 0.023, P: 0.014, FB: 0.012, LS: 0.006}
+  at: {QB: 95, EDGE: 95, WR: 95, DT: 95, CB: 95, OT: 95, C: 93, S: 94, RB: 95, OG: 95, LB: 93, TE: 95,
+       K: 86, P: 86, FB: 86, LS: 82}
+  curve: [[72, 0.0], [75, 0.07], [78, 0.16], [81, 0.29], [85, 0.50], [90, 0.78], [95, 1.0], [99, 1.10]]
+  most: 1.12                 # no deal pays more than this much of the position's top share
+  # Young players are paid a little for what is to come: this much of an overall point per point of room
+  # up to his potential, while he is under the age.
+  upside: {per_point: 0.35, until: 26}
+  # From an age on, each year takes this share off.
+  age: {from: 30, per_year: 0.10, positions: {RB: 27, WR: 30, QB: 36, K: 40, P: 40, LS: 40, OT: 32, OG: 32, C: 32}}
+
+contracts:
+  # Years by the deal's share of the cap (the row at or below it): the weights of 1, 2, 3, 4, 5 years.
+  years:
+    - {share: 0.0, weights: [80, 17, 3, 0, 0]}
+    - {share: 0.008, weights: [45, 40, 15, 0, 0]}
+    - {share: 0.02, weights: [15, 35, 38, 12, 0]}
+    - {share: 0.05, weights: [4, 16, 40, 34, 6]}
+    - {share: 0.10, weights: [2, 6, 30, 42, 20]}
+  max_years_by_age: {30: 3, 32: 2, 34: 1}       # from the age on
+  long_age_exempt: [QB, K, P, LS]               # ...a year more for these
+  bonus: [[0.0, 0.0], [0.008, 0.10], [0.03, 0.28], [0.10, 0.36]]        # signing bonus share of the total
+  guaranteed: [[0.0, 0.0], [0.008, 0.18], [0.03, 0.42], [0.10, 0.55]]   # guaranteed share, bonus included
+  escalator: 0.12          # base salaries rise by this much of the first year's, each year
+  restructure: 0.75        # the share of a base salary (over the minimum) a restructure turns into bonus
+
+rookies:
+  years: 4
+  # Average a year by overall pick in the base season; straight lines between the points on a log scale.
+  scale: [[1, 14300000], [10, 7700000], [32, 4200000], [64, 1970000], [100, 1670000], [257, 1125000]]
+  first_year_share: 0.1818   # the first year's cap hit; each later one is 25% of it more
+  guaranteed_picks: 32       # fully guaranteed to here
+  udfa_years: 3
+  udfa_bonus: 20000
+  option_rate: 0.55          # a first-rounder's fifth-year option: this share of the position's top share
+
+# Contracts for a league that has none (a new world, a career from before N3).
+generation:
+  signed_ago_max: 3          # a veteran's deal is up to this many seasons old
+  deal_noise: 0.12           # how far a deal strayed from the market, sd
+  old_deal_discount: 0.06    # a year of age makes a deal this much cheaper against today's market
+  option_share: 0.65         # fifth-year options picked up on first-rounders
+  room_mean: 0.07            # cap room as a share of the cap, across the clubs
+  room_sd: 0.045
+  room: [0.012, 0.20]
+  stretch: 1.3               # a cheap roster's veterans are paid up to this much over the market
+  dead_max: 0.13             # dead money from players already gone, at most (fills a cheap roster's books)
+
+# The 53: what a club carries at each position, then the best of the rest.
+roster:
+  offseason: 90
+  active: 53
+  camp_size: 84              # clubs fill up to this many for camp
+  practice: 16
+  practice_veterans: 6       # players with more than two seasons on the practice squad
+  plan: {QB: 2, RB: 3, FB: 0, WR: 5, TE: 3, OT: 4, OG: 4, C: 2, EDGE: 5, DT: 5, LB: 5, CB: 5, S: 4, K: 1, P: 1, LS: 1}
+  most: {QB: 3, RB: 5, FB: 1, WR: 7, TE: 5, OT: 6, OG: 5, C: 3, EDGE: 7, DT: 7, LB: 7, CB: 7, S: 6, K: 1, P: 1, LS: 1}
+  camp: {QB: 4, RB: 6, FB: 1, WR: 11, TE: 6, OT: 7, OG: 7, C: 4, EDGE: 9, DT: 8, LB: 9, CB: 9, S: 7, K: 2, P: 1, LS: 1}
+  # In season: the healthy players a club must have at a position (else it signs one).
+  thin: {QB: 2, RB: 2, FB: 0, WR: 4, TE: 2, OT: 3, OG: 3, C: 1, EDGE: 3, DT: 3, LB: 4, CB: 4, S: 3, K: 1, P: 1, LS: 1}
+  ir_weeks: 4                # hurt for this many games: injured reserve
+  youth: 0.45                # a point of room to grow is worth this much of an overall point when cutting
+  help: 1_300_000            # the room a club short of players makes for each one, by restructuring
+  claims: 2                  # waiver claims a club makes at the final cutdown, at most
+
+# What a player is to a club: how many start at each position (nickel defense and three receivers).
+starters: {QB: 1, RB: 1, FB: 0, WR: 3, TE: 1, OT: 2, OG: 2, C: 1, EDGE: 2, DT: 2, LB: 3, CB: 3, S: 2, K: 1, P: 1, LS: 1}
+
+careers:
+  # A pro's mean change in overall by age, then by position: `shift` moves the ages (a running back is
+  # older than his years, a quarterback younger).
+  change: {21: 2.6, 22: 2.5, 23: 2.2, 24: 1.6, 25: 1.1, 26: 0.7, 27: 0.4, 28: 0.0, 29: -0.5, 30: -1.1, 31: -1.8,
+           32: -2.5, 33: -3.2, 34: -3.8, 35: -4.4, 36: -5.0}
+  shift: {QB: -5, RB: 2, FB: 0, WR: 0, TE: -1, OT: -2, OG: -2, C: -2, EDGE: 0, DT: -1, LB: 0, CB: 1, S: 0, K: -9, P: -9, LS: -9}
+  trait: {normal: 0.85, impact: 1.15, star: 1.4, elite: 1.7}   # scales growth, not decline
+  sd: 2.0
+  # Clubs develop their players better or worse, for some years at a time: a club's part in each
+  # player's change (sd), and how much of it lasts from a year to the next.
+  club_sd: 1.0
+  club_lasts: 0.75
+  great: 88                  # players this good decline slower: this share of the usual
+  great_decline: 0.5
+  late_bloom: 0.35           # the chance a young player (under 28) at his potential grows past it
+  pull: [0.6, 0.06]          # growth's share: a base, more for each point his potential is above him...
+  pull_range: [0.6, 1.7]     # ...within these
+  # Every position's starters are kept at the level they had when the career met the front office.
+  balance_max: 3
+  retire:
+    # The chance by age (position shift applied), then more for the players nobody needs.
+    base: {30: 0.02, 31: 0.04, 32: 0.08, 33: 0.15, 34: 0.25, 35: 0.38, 36: 0.52, 37: 0.66, 38: 0.8, 39: 0.9}
+    shift: {QB: -4, K: -6, P: -6, LS: -6, OT: -1, OG: -1, C: -1, RB: 1}
+    good: 82                 # a starter this good hangs on: the chance is cut by `good_cut` a point over
+    good_cut: 0.06
+    always: 45
+    # Free agents nobody signed: those out of the best `pool` by value leave the game.
+    pool: 140
+    star: 86                 # news when a player this good at his best (or with honours) retires
+
+# College players into the NFL (docs/ENGINE.md, the two games' scales differ): overall by a straight line
+# per position through (college, NFL) points, give or take sd, then the NFL's typical ratings for the
+# overall with `carry` of what set him apart in college. Physical ratings mean the same in both games.
+rookie_scale:
+  points:
+    default: [[78, 60], [86, 68], [95, 78]]
+    QB: [[78, 57], [86, 64], [95, 74]]
+    C: [[78, 59], [86, 66], [95, 74]]
+    TE: [[78, 60], [86, 68], [95, 77]]
+    K: [[70, 66], [80, 72], [90, 78]]
+    P: [[70, 66], [80, 72], [90, 78]]
+    LS: [[50, 56], [60, 62], [70, 67]]
+    FB: [[60, 58], [70, 63], [88, 71]]
+  sd: 2.2
+  low: 50
+  high: 86
+  carry: 0.6
+  physical: [speed, acceleration, agility, change_of_direction, strength, jumping]
+  physical_carry: 0.9
+  room: {21: 7, 22: 6, 23: 4.5, 24: 3, 25: 2}   # potential over his overall, by age, on average
+  room_sd: 6.5
+  college_room: 0.35         # ...and this much of the room his college staff saw
+
+resign:
+  keep: 0.52                 # how keen a club is on keeping a starter (0-1)
+  need: 0.05                 # ...more for every point he is better than who is behind him
+  age: 0.05                  # ...less for every year past 29
+  # In March a club cuts a veteran who costs this share of the cap more than he is worth, when that saves
+  # at least this share of his cap hit.
+  cut_over: 0.008
+  cut_saves: 0.5
+  extend: 0.45               # the chance to extend a star going into his last season
+  extend_overall: 84
+  tag_overall: 81            # the franchise tag is for players at least this good...
+  tag_value: 0.62            # ...whose market is at least this share of the tag
+  tag_chance: 0.85
+  tag_top: 5                 # the tag is the average of the position's top this many cap hits
+
+free_agency:
+  # Days after free agency opens; the players a wave is for (the market's share of the cap, at least), how
+  # much of a club's room it may spend, and what a player still unsigned asks of his market.
+  waves:
+    - {day: 0, share: 0.03, spend: 0.60, ask: 1.0}
+    - {day: 2, share: 0.012, spend: 0.60, ask: 0.97}
+    - {day: 6, share: 0.006, spend: 0.65, ask: 0.92}
+    - {day: 13, share: 0.003, spend: 0.70, ask: 0.86}
+    - {day: 27, share: 0.0, spend: 0.70, ask: 0.80}
+  min_gain: -4               # a club bids on a player at least this much better than its last starter
+  gain: 0.05                 # its bid, more for each point he improves the position
+  bid: [0.80, 1.15]          # bids stay within these shares of what he asks
+  reserve: 0.03              # cap room a club never spends in free agency
+  noise: 0.09                # sd
+  winning: 0.12              # a player takes this much less (a share) to join a perfect team
+  thrift: 0.10               # ...and up to this much more for a club saving, for three years at a time
+  signings: 4                # a club's signings in a wave, at most
+  carry: 75                  # clubs sign cheap depth up to this many before the draft
+
+draft:
+  rounds: 7
+  future_years: 3
+  day_rounds: [1, 3, 7]      # the last round of each draft day
+  max_compensatory: 4        # a club's compensatory picks
+  # AI picks: the board's order, a club's own view (sd in grade points), what it needs, and how far down the
+  # board it looks.
+  view: 1.3
+  need: 0.55                 # grade points for each point a rookie would add at the position
+  need_max: 5.0
+  qb_need: 3.0               # a club without a quarterback reaches for one
+  repeat: 2.5                # less for a position it has already drafted
+  look: 24
+  swaps: 14                  # trades on draft days, about
+  udfa: 9                    # undrafted free agents a club signs
+  udfa_grade_sd: 2.0
+
+trades:
+  # A pick's worth in points: top x (1 - fall x ln(pick)); a later year's pick is worth less.
+  top: 3000
+  fall: 0.165
+  future: 0.80
+  # A player's worth: the market's price for his play over the years a club controls him (at most this
+  # many, falling with age), less this share of what he costs; points for the whole cap.
+  years: 3
+  cost: 0.62
+  points: 17000
+  resign_years: 0.7          # an expiring deal still counts for a part of a year (its re-signing edge)
+  need: 0.25                 # a club pays up to this much more for a position of need
+  margin: 0.04               # what the other club must gain
+  refuse_star: 90            # a club won't talk about its quarterback this good
+  offseason: 16              # AI trades between free agency and the draft, about
+  deadline: 9                # ...and at the deadline
+  each: 3                    # a club's trades each time, at most
+  attempts: 600
+  min_value: 150
+
+waivers_seasons: 4           # a player with fewer seasons goes through waivers when cut
+
+news:
+  signing_share: 0.055       # a free agent paid at least this share of the cap a year is news
+  resign_share: 0.075
+  trade_overall: 80
+  cut_overall: 82
+  first_round: 10            # picks listed in the draft's story
+  a_step: 4                  # stories from one step of the offseason, at most

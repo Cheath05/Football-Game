@@ -1,6 +1,6 @@
-"""NFL players' stat lines: a season's totals summed from ``nfl_player_game_stat`` (kept for every
-season: the NFL's lines aren't pruned yet), as the college honours sum theirs, and the NFL's own
-passer rating."""
+"""NFL players' stat lines: a season's totals, summed from ``nfl_player_game_stat`` or, for a season
+already put away (nfl/offseason.py's ``put_away``), as they were kept in ``nfl_season_stat``; as the
+college honours sum theirs, and the NFL's own passer rating."""
 
 import json
 from collections import Counter
@@ -9,7 +9,7 @@ from collections.abc import Collection
 from sqlalchemy import Connection, select
 
 from cfbcoach.history.stats import add_line
-from cfbcoach.nfl.tables import nfl_game, nfl_player_game_stat
+from cfbcoach.nfl.tables import nfl_game, nfl_player_game_stat, nfl_season_stat
 from cfbcoach.persistence.schema import STAT_GROUPS
 
 Lines = dict[int, dict[str, dict[str, float]]]
@@ -23,6 +23,17 @@ def season_lines(conn: Connection, season: int, kinds: Collection[str] = ("regul
     totals: Lines = {}
     games: Counter[int] = Counter()
     teams: dict[int, int] = {}
+    if game_ids is None and tuple(kinds) == ("regular",):
+        kept = conn.execute(select(nfl_season_stat).where(
+            nfl_season_stat.c.season == season).order_by(nfl_season_stat.c.player_id)).all()
+        for r in kept:
+            pid = int(r.player_id)
+            games[pid] += int(r.games)
+            teams[pid] = int(r.team_id)
+            add_line(totals.setdefault(pid, {}), {g: json.loads(raw) for g in STAT_GROUPS
+                                                  if (raw := getattr(r, g)) is not None})
+        if kept:
+            return totals, games, teams
     query = select(nfl_player_game_stat).join(
         nfl_game, nfl_game.c.id == nfl_player_game_stat.c.game_id).where(
         nfl_game.c.season == season, nfl_game.c.kind.in_(sorted(kinds)))

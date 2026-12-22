@@ -257,6 +257,22 @@ def _sim_season(args: argparse.Namespace) -> int:
     return 0 if all(run.passed for run in runs) else 1
 
 
+def _nfl_health(args: argparse.Namespace) -> int:
+    from pathlib import Path
+
+    from cfbcoach.nfl.health import health, report, write_report
+
+    world = Path(args.world) if args.world else default_base_world()
+    if not world.exists():
+        print(f"error: no world at {world}: run cfbcoach build-world")
+        return 1
+    years = health(world=world, seed=args.seed, seasons=args.seasons, quick=args.quick,
+                   keep=Path(args.keep) if args.keep else None)
+    print(report(years))
+    print(write_report(years))
+    return 1 if any(y.problems for y in years) else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="cfbcoach")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -359,6 +375,18 @@ def main(argv: list[str] | None = None) -> int:
     season.add_argument("--team", help="the user's team key (default: the top program)")
     season.add_argument("--keep", help="leave the finished save (vacuumed) at this path")
     season.set_defaults(func=_sim_season)
+
+    front = sub.add_parser("nfl-health", help="play a career's seasons in a temporary save and "
+                                              "report on the NFL's front offices: the cap, "
+                                              "rosters, ages, moves and parity "
+                                              "(data/reports/nfl-health-<n>.md)")
+    front.add_argument("--seasons", type=int, default=10, help="seasons to play (default 10)")
+    front.add_argument("--seed", type=int, default=1, help="the career's seed (default 1)")
+    front.add_argument("--quick", action="store_true",
+                       help="games on the score model: faster, for the front offices alone")
+    front.add_argument("--world", help="the base world to start from (default: the built one)")
+    front.add_argument("--keep", help="leave the finished save (vacuumed) at this path")
+    front.set_defaults(func=_nfl_health)
 
     args = parser.parse_args(argv)
     result: int = args.func(args)

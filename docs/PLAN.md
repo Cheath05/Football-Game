@@ -453,4 +453,9 @@ The NFL plays alongside college football in every career (`docs/NFL.md`, "What's
   awards, news and power rankings. Schema v12. Continue is about 17% slower in a game week.
 - **Existing careers** gain the NFL when opened (checked with careers made by version 1.11).
 - **Watching (1.38):** NFL games live and again, a favourite NFL team, Sim to the Super Bowl (`docs/LIVE.md`).
-- **Not yet:** contracts, free agency, trades and the draft into NFL teams (N3), an NFL career (N4).
+- **Not yet:** an NFL career (N4).
+
+### N3 — The NFL front office (built 22 Dec 2026)
+All 32 NFL teams are run all year by the AI (`docs/NFL.md`, "What's built", N3): contracts and the salary cap, rosters and practice
+squads, aging and retirement, re-signings, the franchise tag, free agency, trades and one draft shared with college football.
+Every decision is an action (`nfl/office.py`) the user's NFL team will share in N4. Schema v13; existing careers gain it when opened.

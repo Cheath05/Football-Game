@@ -183,7 +183,8 @@ def test_the_rollover(generated_world: Path, tmp_path: Path) -> None:
                                     player.c.years_pro.is_(None))  # college rosters
                              .group_by(player.c.team_id, player.c.position)).all()
         gone = conn.execute(select(func.count()).select_from(player).where(
-            player.c.id.in_(leaving), player.c.status == "active")).scalar()
+            player.c.id.in_(leaving), player.c.status == "active",
+            player.c.years_pro.is_(None))).scalar()  # not those now in the NFL
         after = {r.id: r.overall for r in conn.execute(select(player.c.id, player.c.overall)
             .where(player.c.id.in_(list(returning))))}
         freshmen = conn.execute(select(func.count()).select_from(player).where(

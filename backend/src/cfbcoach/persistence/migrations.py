@@ -18,7 +18,7 @@ from collections.abc import Callable
 from sqlalchemy import Connection, Engine, inspect, text
 
 from cfbcoach.history.tables import HISTORY_M9_TABLES
-from cfbcoach.nfl.tables import NFL_TABLES
+from cfbcoach.nfl.tables import NFL_FRONT_TABLES, NFL_TABLES
 from cfbcoach.persistence.database import SchemaMismatch, read_meta
 from cfbcoach.persistence.schema import (
     CAREER_TABLES,
@@ -137,6 +137,14 @@ def _v12_nfl_season(conn: Connection) -> None:
         table.create(conn, checkfirst=True)
 
 
+def _v13_nfl_front_office(conn: Connection) -> None:
+    """v13 (N3, docs/NFL.md): the NFL's contracts, cap, draft picks, transactions, practice squads
+    and injured reserve, and pros' season totals, empty to start. (A career's league gets its
+    contracts, picks and squads when it is next opened: nfl/setup.py.)"""
+    for table in NFL_FRONT_TABLES:
+        table.create(conn, checkfirst=True)
+
+
 # Target version -> the step that upgrades from the version before it.
 MIGRATIONS: dict[int, Callable[[Connection], None]] = {
     2: _v2_world_tables,
@@ -150,6 +158,7 @@ MIGRATIONS: dict[int, Callable[[Connection], None]] = {
     10: _v10_season_start,
     11: _v11_leagues,
     12: _v12_nfl_season,
+    13: _v13_nfl_front_office,
 }
 
 

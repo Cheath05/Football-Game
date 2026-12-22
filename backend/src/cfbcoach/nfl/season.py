@@ -17,8 +17,11 @@ college football's every season, on one career date.
 - **Nothing here touches college football's rows**, and every random stream is the NFL's own
   ("nfl-..." game keys, ``nfl-schedule``, ``nfl-quick-tie``, ``nfl-tiebreak``), so a college
   season plays exactly the same with or without it.
-- **The rollover:** the NFL season is always over by then (``finish_season``); its rosters carry
-  over as they are (``new_season``: aging, contracts and the draft into NFL teams come in N3).
+- **The front offices** (N3, nfl/offseason.py): the final cutdown, the week's roster moves, the
+  trade deadline, and the spring's steps after the Super Bowl (retirements, re-signings, tags,
+  free agency, trades, the draft) are events too, in the same order.
+- **The rollover:** the NFL's season and spring are always over by then (``finish_season``);
+  ``new_season`` brings the rookies in, ages the pros and sets up the next season.
 """
 
 import json
@@ -37,20 +40,28 @@ from cfbcoach.core.paths import data_dir
 from cfbcoach.core.rng import chance, derive_random
 from cfbcoach.defs.loader import load_world
 from cfbcoach.defs.nfl_season import load_nfl_calendar, load_nfl_season
-from cfbcoach.nfl import replays
+from cfbcoach.nfl import offseason, replays
 from cfbcoach.nfl.calendar import NflCalendar, nfl_calendar
 from cfbcoach.nfl.playoffs import ROUNDS, Matchup, next_round, round_name
 from cfbcoach.nfl.power import power_rankings
 from cfbcoach.nfl.schedule import NflScheduled, formula_schedule, import_nflverse
+from cfbcoach.nfl.setup import ensure_front_office, under_way
 from cfbcoach.nfl.standings import NflStandings, team_results
 from cfbcoach.nfl.state import NflState, read_state, write_state
-from cfbcoach.nfl.tables import nfl_game, nfl_player_game_stat, nfl_player_state, nfl_team_game_stat
+from cfbcoach.nfl.tables import (
+    nfl_game,
+    nfl_player_game_stat,
+    nfl_player_state,
+    nfl_slot,
+    nfl_team_game_stat,
+)
 from cfbcoach.nfl.teams import NflTeams, has_nfl, load_nfl_teams
 from cfbcoach.persistence.schema import STAT_GROUPS, champion, game_meta, news
 from cfbcoach.world.leagues import NFL
 
 NEWS_KIND = "nfl"  # Home's "NFL" news section
 FOLLOW_KEY = "nfl"  # in the career's followed list (Settings): the NFL's games on the engine
+STOPS = ("nfl_games", *offseason.STOPS)  # Continue stops after these in the offseason
 EVENT_ORDER = 6  # after the day's college games (career/loop.py's _ORDER)
 
 
@@ -175,18 +186,25 @@ def schedule_season(conn: Connection, meta: CareerMeta,
 
 
 def ensure(conn: Connection, meta: CareerMeta) -> bool:
-    """A career saved before the NFL season existed: its season set up now (``schedule_season``).
-    True when something was written."""
-    if read_state(conn, meta.season) is not None or not has_nfl(conn):
+    """A career saved before the NFL season or its front offices existed: its season
+    (``schedule_season``) and its contracts, picks and squads (nfl/setup.py) set up now. True
+    when something was written."""
+    if not has_nfl(conn):
         return False
-    schedule_season(conn, meta)
-    return True
+    wrote = False
+    if read_state(conn, meta.season) is None:
+        schedule_season(conn, meta)
+        wrote = True
+    today = date.fromisoformat(meta.game_date)
+    return ensure_front_office(conn, seed=meta.seed, season=meta.season, day=today,
+                               played=under_way(meta.season, today)) or wrote
 
 
 def new_season(conn: Connection, meta: CareerMeta) -> None:
-    """After the rollover (the career's new season, on its first day). The pros carry over as
-    they are for now: N3's offseason (aging and retirement, contracts and the cap, the draft into
-    NFL teams, free agency) hooks in here, before the schedule."""
+    """After the rollover (the career's new season, on its first day): the front offices' new
+    season (nfl/offseason.py), then the schedule."""
+    if has_nfl(conn):
+        offseason.new_season(conn, meta)
     replays.prune(conn, meta.season)
     schedule_season(conn, meta)
 
@@ -227,10 +245,13 @@ def _regular_left(conn: Connection, season: int) -> int:
 
 def next_event(conn: Connection, meta: CareerMeta) -> tuple[date, str] | None:
     """The NFL's next event this season: (its date, its kind), or None."""
-    state = active_state(conn, meta)
+    state = read_state(conn, meta.season)
     if state is None:
         return None
-    options: list[tuple[date, str]] = []
+    step = offseason.next_step(conn, meta, state)
+    if not state.scheduled or state.done:
+        return step
+    options: list[tuple[date, str]] = [] if step is None else [step]
     first = conn.execute(select(func.min(nfl_game.c.date)).where(
         nfl_game.c.season == meta.season, nfl_game.c.status == "scheduled")).scalar()
     if first is not None:
@@ -255,6 +276,8 @@ def run_event(conn: Connection, meta: CareerMeta, sim: Simulator, day: date,
     summary (the Super Bowl's champion)."""
     from cfbcoach.nfl import awards
 
+    if kind in offseason.KINDS:
+        return offseason.run_step(conn, meta, day, kind)
     state = active_state(conn, meta)
     if state is None:
         return []
@@ -284,9 +307,11 @@ def finish_season(conn: Connection, meta: CareerMeta, sim: Simulator) -> list[st
 
 
 def injured(conn: Connection) -> frozenset[int]:
+    """Who can't play: the injured, and those on a practice squad or injured reserve."""
     ids: list[int] = list(conn.execute(select(nfl_player_state.c.player_id).where(
         nfl_player_state.c.injury_weeks > 0)).scalars())
-    return frozenset(ids)
+    off: list[int] = list(conn.execute(select(nfl_slot.c.player_id)).scalars())
+    return frozenset(ids + off)
 
 
 def _tick(conn: Connection) -> None:
@@ -358,11 +383,15 @@ def quick_games(meta: CareerMeta) -> bool:
     return meta.settings.quick_results and FOLLOW_KEY not in meta.settings.followed
 
 
-def start_week(conn: Connection, state: NflState, week: int) -> None:
-    """The first game of ``week`` is next: the injury clocks drop, once a week."""
+def start_week(conn: Connection, meta: CareerMeta, state: NflState, week: int, day: date) -> None:
+    """The first game of ``week`` is next, on ``day``: the injury clocks drop and the clubs make
+    their moves (nfl/offseason.py), once a week."""
     if week > state.tick_week:
         _tick(conn)
         state.tick_week = week
+        to_come = conn.execute(select(nfl_game.c.home_id, nfl_game.c.away_id).where(
+            nfl_game.c.season == meta.season, nfl_game.c.status == "scheduled")).all()
+        offseason.weekly(conn, meta, day, week, {int(t) for r in to_come for t in r})
 
 
 def load_day(conn: Connection, sim: Simulator, season: int, keys: Sequence[str],
@@ -384,7 +413,7 @@ def play_day(conn: Connection, meta: CareerMeta, sim: Simulator, day: date,
     if not rows:
         return []
     teams = load_nfl_teams(conn, season)
-    start_week(conn, state, max(int(r.week) for r in rows))
+    start_week(conn, meta, state, max(int(r.week) for r in rows), day)
     out = injured(conn)
     favorite = teams.by_key.get(meta.settings.nfl_team or "")
     # Quick results never cover the user's favourite team: its games can be watched again.

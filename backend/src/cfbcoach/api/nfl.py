@@ -1,6 +1,8 @@
 """The NFL's pages (docs/NFL.md "What's built", N2b): its scoreboard, standings and power
 rankings, playoff picture and bracket, a team's season, a game's box score, the awards and
-All-Pro teams, the leaders and Home's "Around the NFL". Shapes: frontend/src/api/nfl.ts."""
+All-Pro teams, the leaders and Home's "Around the NFL"; and the front office's (N3): a club's cap
+and contracts, a pro's contract, transactions, free agents, the draft and the user's former
+players. Shapes: frontend/src/api/nfl.ts and nflFront.ts."""
 
 from typing import Any
 
@@ -9,7 +11,7 @@ from pydantic import BaseModel, ConfigDict
 
 from cfbcoach.api.career import _answers
 from cfbcoach.api.routes import Session
-from cfbcoach.nfl import favorite, queries
+from cfbcoach.nfl import favorite, front_queries, queries
 
 router = APIRouter(prefix="/api/nfl")
 
@@ -92,3 +94,50 @@ def put_favorite(body: FavoriteIn, session: Session) -> dict[str, Any]:
     with session.write() as conn, _answers():
         favorite.choose(conn, body.team)
         return queries.favorite_choice(conn)
+
+
+# --- The front office (N3) ------------------------------------------------------------------------
+
+
+@router.get("/teams/{team_key}/books")
+def club_books(team_key: str, session: Session) -> dict[str, Any]:
+    """A club's cap, every contract, its dead money and its draft picks."""
+    with session.read() as conn, _answers():
+        return front_queries.club_books(conn, team_key)
+
+
+@router.get("/players/{player_id}/contract")
+def player_contract(player_id: int, session: Session) -> dict[str, Any] | None:
+    """A pro's contract by year, his market value and his moves (null for a college player)."""
+    with session.read() as conn, _answers():
+        return front_queries.player_contract(conn, player_id)
+
+
+@router.get("/transactions")
+def transactions(session: Session, season: int | None = None, group: str | None = None,
+                 team: str | None = None, everything: bool = False,
+                 offset: int = 0) -> dict[str, Any]:
+    """The league's moves, newest first, 60 at a time (``everything``: the small ones too)."""
+    with session.read() as conn, _answers():
+        return front_queries.transactions(conn, season, group, team, everything, max(0, offset))
+
+
+@router.get("/free-agents")
+def free_agents(session: Session, position: str | None = None) -> dict[str, Any]:
+    """Pros without a club, the best first, with what each asks."""
+    with session.read() as conn, _answers():
+        return front_queries.free_agents(conn, position)
+
+
+@router.get("/draft")
+def draft(session: Session, year: int | None = None) -> dict[str, Any]:
+    """An NFL Draft by round (the latest by default), or its order before it is held."""
+    with session.read() as conn, _answers():
+        return front_queries.draft(conn, year)
+
+
+@router.get("/former")
+def former_players(session: Session) -> dict[str, Any]:
+    """The pros from the schools the user has coached."""
+    with session.read() as conn, _answers():
+        return front_queries.former_players(conn)

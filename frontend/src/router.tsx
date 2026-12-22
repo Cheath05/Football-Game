@@ -1,6 +1,7 @@
 // Adapted from footsim frontend/src/router.tsx @124b08b
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent } from '@tanstack/react-router'
 
+import type { MoveGroup } from './api/nflFront'
 import type { PollKind, ProspectFilters, RecordKind, RecruitStatus, Side } from './api/types'
 import Layout from './components/Layout'
 import type { ResultTab } from './lib/exhibition'
@@ -12,6 +13,10 @@ import HomePage from './pages/HomePage'
 // The shell (Layout, with the start page) and the career's home load with the app; every other
 // page is its own chunk, fetched when the route is first visited (the router waits for it before
 // it switches pages, so there is no blank frame). Chunks are under /assets beside the main one.
+const NflTransactionsPage = lazyRouteComponent(() => import('./pages/NflTransactionsPage'))
+const NflFreeAgentsPage = lazyRouteComponent(() => import('./pages/NflFreeAgentsPage'))
+const NflDraftPage = lazyRouteComponent(() => import('./pages/NflDraftPage'))
+const NflFormerPage = lazyRouteComponent(() => import('./pages/NflFormerPage'))
 const ExhibitionPage = lazyRouteComponent(() => import('./pages/ExhibitionPage'))
 const GamePage = lazyRouteComponent(() => import('./pages/GamePage'))
 const HistoryPage = lazyRouteComponent(() => import('./pages/HistoryPage'))
@@ -112,6 +117,7 @@ const RECRUITING_TABS: readonly RecruitingTab[] = ['board', 'prospects', 'class'
 type PortalView = 'plan' | 'at-risk' | 'entrants' | 'offers'
 const PORTAL_VIEWS: readonly PortalView[] = ['plan', 'at-risk', 'entrants', 'offers']
 const RECRUIT_STATUSES: readonly RecruitStatus[] = ['open', 'committed', 'signed', 'enrolled', 'gone']
+const MOVE_GROUPS: readonly MoveGroup[] = ['signings', 'trades', 'cuts', 'tags', 'retirements', 'draft', 'roster']
 const position = (value: unknown) => POSITIONS.find((p) => p.key === value)?.key
 
 /** /recruiting?tab=prospects&position=QB&stars=4…: the tab, and the prospect list's filters and sort. */
@@ -297,6 +303,31 @@ const career = [
     validateSearch: (search: Record<string, unknown>): { season?: number } => ({ season: whole(search.season) }),
     component: NflAwardsPage,
   }),
+  // The NFL's front offices (N3): transactions, free agents, the draft and the user's former players.
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/nfl/transactions',
+    validateSearch: (search: Record<string, unknown>): { season?: number; group?: MoveGroup; team?: string; offset?: number } => ({
+      season: whole(search.season),
+      group: MOVE_GROUPS.find((g) => g === search.group),
+      team: text(search.team),
+      offset: whole(search.offset),
+    }),
+    component: NflTransactionsPage,
+  }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/nfl/free-agents',
+    validateSearch: (search: Record<string, unknown>): { position?: string } => ({ position: position(search.position) }),
+    component: NflFreeAgentsPage,
+  }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/nfl/draft',
+    validateSearch: (search: Record<string, unknown>): { year?: number; round?: number } => ({ year: whole(search.year), round: whole(search.round) }),
+    component: NflDraftPage,
+  }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/nfl/former', component: NflFormerPage }),
   createRoute({
     getParentRoute: () => rootRoute,
     path: '/nfl/games/$id',

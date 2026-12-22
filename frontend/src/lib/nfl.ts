@@ -3,15 +3,16 @@
 import type { NflGame, NflPlayoffsOut } from '../api/nfl'
 import type { Conference, Level, Side } from '../api/types'
 
-/** Shown where a pro's page would otherwise be empty (his NFL stats come with his career). */
-export const NFL_LATER = 'A pro’s NFL stats by season arrive in a later update.'
-
 /** The NFL pages' tabs, as /nfl/… addresses. */
 export const NFL_TABS = [
   { to: '/nfl', label: 'Scores' },
   { to: '/nfl/standings', label: 'Standings' },
   { to: '/nfl/playoffs', label: 'Playoffs' },
   { to: '/nfl/awards', label: 'Awards' },
+  { to: '/nfl/transactions', label: 'Moves' },
+  { to: '/nfl/free-agents', label: 'Free agents' },
+  { to: '/nfl/draft', label: 'Draft' },
+  { to: '/nfl/former', label: 'Your players' },
 ] as const
 
 /** A final NFL game's winner, "tie" when it ended level (regular-season games can), or null while
@@ -121,6 +122,23 @@ function ordinal(n: number): string {
   const tens = n % 100
   const suffix = tens >= 11 && tens <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[n % 10] ?? 'th'
   return `${n}${suffix}`
+}
+
+/** Money as the NFL's pages show it: "$14.2M", "$915K". */
+export function dollars(n: number): string {
+  const size = Math.abs(n)
+  const text = size >= 999_500 ? `$${(size / 1_000_000).toFixed(1)}M` : `$${Math.round(size / 1000)}K`
+  return n < 0 ? `−${text}` : text
+}
+
+/** An NFL club's full name ("New York Giants"): the city alone is two clubs'. */
+export function clubName(team: { school: string; nickname: string }): string {
+  return `${team.school} ${team.nickname}`
+}
+
+/** Where a player is when he isn't on the active roster: "PS" (practice squad), "IR". */
+export function slotTag(slot: string | undefined): '' | 'PS' | 'IR' {
+  return slot === 'practice' ? 'PS' : slot === 'reserve' ? 'IR' : ''
 }
 
 /** Whether a roster or player is a pro's (the server sends years_pro only for pros). */

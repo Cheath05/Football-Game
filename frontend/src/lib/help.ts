@@ -337,7 +337,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     blocks: [
       'The NFL plays its season alongside yours every year, on the same calendar: Continue plays its Thursday, Sunday and Monday games along with college football’s (after the day’s college games). The 2026 schedule is the real one, kicking off Wednesday, September 9; later seasons are made by the NFL’s formula, from each team’s place the season before.',
       [
-        'NFL in the menu (under More on a phone) has four tabs: Scores (any week’s games and the teams on a bye; a final game opens its box score), Standings (each division in order, and the weekly power rankings), Playoffs and Awards. The Scoreboard and Standings pages have a College / NFL switch, and so does Leaders.',
+        'NFL in the menu (under More on a phone) has tabs across the top: Scores (any week’s games and the teams on a bye; a final game opens its box score), Standings (each division in order, and the weekly power rankings), Playoffs, Awards, Moves, Free agents, Draft and Your players. The Scoreboard and Standings pages have a College / NFL switch, and so does Leaders.',
         'A regular-season game can end in a tie after overtime; a tie counts as half a win in the standings. Teams level on their record are split the NFL’s way: head-to-head, then the division record, common games, the conference record, strength of victory, strength of schedule and, last, a coin toss. z marks a team that has won its division, x one that is in the playoffs.',
         'The playoffs: seven teams from each conference (the four division winners, then three wild cards). Only the top seed has a bye; after the Wild Card round the teams are reseeded, so the top seed plays the lowest left. The conference champions meet in the Super Bowl at a neutral site in February (Super Bowl LXI is at SoFi Stadium on February 14, 2027), after your college season has ended; Continue in the offseason plays the NFL’s games, and Next season plays whatever is left before the new year starts.',
         'Awards: the All-Pro teams come out after the regular season, and the MVP, Offensive and Defensive Player of the Year and the two Rookie of the Year awards at NFL Honors, the Thursday before the Super Bowl. The Super Bowl MVP is named after the game.',
@@ -348,7 +348,16 @@ export const HELP_TOPICS: HelpTopic[] = [
         'NFL rules you’ll see: kickoffs start with both teams lined up close together and nobody moving until the ball comes down; the extra point is kicked from the 15; there’s a two-minute warning in each half; and overtime is a timed period in which both teams get the ball before the next score wins.',
         'Quick results (Settings) covers the NFL’s regular season too unless you pick NFL among the leagues you follow; its playoffs and your favorite team’s games are always played out in full.',
       ],
-      'NFL rosters carry over from season to season as they are for now: aging, contracts, the draft into NFL teams and free agency come in a later update. A career saved before the NFL gets it when it loads; if the NFL season was already under way, it joins with the next season.',
+      'The 32 teams run themselves all year: contracts under the salary cap ($301.2 million in 2026, more each year), a 53-man roster and a practice squad in the season, trades, and an offseason in the real order. After the Super Bowl players retire and teams re-sign their own; one franchise tag a team; free agency from March 11; the draft from late April. Players age, improve and decline.',
+      [
+        'An NFL team’s page shows its cap (room, used, and the dead money left by players it cut or traded), every contract, its draft picks, and on the roster each player’s pay and the last season of his deal. PS marks the practice squad, IR injured reserve.',
+        'A pro’s page has his contract by season: salary, his share of the signing bonus, the cap hit, and what cutting him would leave on the cap. Below are his NFL seasons, his honours and, if he played college football in your career, his college seasons.',
+        'Moves lists the signings, trades, cuts, tags and retirements, newest first; pick a kind of move, a team or a season. Free agents lists everyone without a team and what he asks.',
+        'There is one NFL Draft. The players who leave college are chosen as before, and the NFL’s teams pick them: the worst records first, the playoff teams last, trades and compensatory picks included. The Draft tab shows it by NFL team and links each college; the college Draft page (from History) shows the same picks. Drafted players join their NFL teams on July 1, and the best of the undrafted sign too.',
+        'Your players lists everyone you coached who is now in the NFL, with his team, stats and honours, then the pros who played for your school before you.',
+        'Continue in the offseason also stops when the tag window closes, when free agency opens and after the draft; draft night’s news says where your players went.',
+      ],
+      'A career saved before the NFL gets it when it loads; if the NFL season was already under way, it joins with the next season. A career that had the NFL without contracts gets them, and its teams’ front offices, when it loads.',
     ],
   },
   {
