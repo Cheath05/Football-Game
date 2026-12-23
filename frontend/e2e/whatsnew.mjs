@@ -7,6 +7,7 @@
 // screenshots of both tabs at each size. Needs no career and no world.
 // Usage: node e2e/whatsnew.mjs [base url] [screenshot dir]
 // (defaults: the throwaway server on :8465, and the system's temporary folder)
+import { readFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
@@ -15,6 +16,7 @@ import { chromium, devices } from 'playwright'
 import { target } from './target.mjs'
 
 const base = await target(process.argv[2])
+const newest = readFileSync(new URL('../../data/changelog.yaml', import.meta.url), 'utf8').match(/^- version: "(\d+\.\d+)"/m)[1]
 const out = process.argv[3] || os.tmpdir()
 const browser = await chromium.launch()
 const errors = []
@@ -85,7 +87,7 @@ async function run(where, contextOptions) {
     const versions = entries.map((text) => text.match(/^v(\d+)\.(\d+)/)).filter(Boolean).map((m) => [Number(m[1]), Number(m[2])])
     check(versions.length === entries.length && entries.length >= 5, `${where}: ${entries.length} entries, ${versions.length} with a version`)
     check(versions.every((v, i) => i === 0 || v[0] < versions[i - 1][0] || (v[0] === versions[i - 1][0] && v[1] < versions[i - 1][1])), `${where}: the entries aren't newest first: ${versions.map((v) => v.join('.')).join(' ')}`)
-    check(entries[0].startsWith('v1.0'), `${where}: the newest entry isn't v1.0: ${entries[0].slice(0, 40)}`)
+    check(versions[0].join('.') === newest, `${where}: the newest entry isn't v${newest}: ${entries[0].slice(0, 40)}`)
     const current = await dialog.locator('[data-testid="changelog-entry"][data-current]').count()
     check(current === 1, `${where}: ${current} entries marked as the running version, not 1`)
     const heading = await dialog.getByText(/^You're on v\d+\.\d+/).innerText()

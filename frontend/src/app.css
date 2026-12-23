@@ -1293,7 +1293,8 @@ a.cc-tc:focus-visible { outline: 2px solid var(--cc-accent); outline-offset: -2p
 .cc-home-record { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-top: 6px; font-size: 0.875rem; }
 .cc-home-record-value { font-family: var(--cc-heading); font-weight: 700; font-size: 1.6rem; line-height: 1; }
 .cc-home-ranks { display: flex; gap: 8px; margin: 0; width: 100%; }
-.cc-home-rank { flex: 1; padding: 6px 8px; border-radius: 12px; background: rgba(11, 15, 20, 0.38); text-align: center; }
+/* Dark on any team's colour, so its text is always light (a bright banner's own text is dark). */
+.cc-home-rank { flex: 1; padding: 6px 8px; border-radius: 12px; background: rgba(11, 15, 20, 0.6); color: #fff; text-shadow: none; text-align: center; }
 .cc-home-rank dt { font-size: 0.66rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.85; }
 .cc-home-rank dd { margin: 0; font-family: var(--cc-heading); font-weight: 700; font-size: 1.5rem; line-height: 1.1; }
 .cc-home-games, .cc-home-grid { display: grid; gap: 16px; }

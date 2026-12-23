@@ -30,6 +30,12 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.43"
+  date: "2026-12-22"
+  title: "Easier to read on bright team colors"
+  changes:
+    - "The rank and rating tiles on Home are easy to read for teams with bright colors, such as Miami or Tennessee."
+
 - version: "1.41"
   date: "2026-12-22"
   title: "Older careers put right, and smaller saves"
