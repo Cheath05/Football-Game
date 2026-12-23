@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
-import type { Anim } from '../../../api/types'
 import { cameraOf } from '../settings'
 import { glyph, textWidth } from './font'
-import { distance, kit, lightness, recolor, skinOf, SLOTS, slotColors, WHITE } from './palette'
-import { catching, celebrating, marks, pickFrame, step, throwing, type PoseInput } from './pose'
+import { distance, kit, lightness, skinOf, WHITE } from './palette'
 import { insertionSort, popFill } from './render'
 import {
   attacksRight,
@@ -17,13 +15,11 @@ import {
   SCENE_H,
   sceneX,
   sceneY,
-  screenFacing,
   SideRig,
   snapScale,
   worldU,
   worldV,
 } from './sideCamera'
-import { ANCHOR_X, ANCHOR_Y, CELL_H, CELL_W, compose, FRAME, FRAME_NAMES, letters, mirror, outline } from './sprites'
 
 describe('the side view’s ends', () => {
   it('has the home team attack right in the 1st and 3rd quarters and overtime, left in the 2nd and 4th', () => {
@@ -46,15 +42,6 @@ describe('the side view’s ends', () => {
     const [x, y] = [12, 40]
     expect(worldU(100 - y, false)).toBe(worldU(y, true))
     expect(worldV(FIELD_WIDTH - x, false)).toBeCloseTo(worldV(x, true))
-  })
-
-  it('faces a player the way he goes along the field on the screen', () => {
-    const up = Math.PI / 2 // toward 110 in the offense frame
-    expect(screenFacing(up, true)).toBe(1)
-    expect(screenFacing(up, false)).toBe(-1)
-    expect(screenFacing(-up, true)).toBe(-1)
-    // straight across the field: no change
-    expect(screenFacing(0, true)).toBe(0)
   })
 })
 
@@ -79,6 +66,8 @@ describe('the side view’s projection and camera', () => {
     const along = (w: number, h: number) => w / pixelScale(w, h, 'normal', 3) / PPY
     expect(along(440, 956)).toBeLessThan(along(956, 440))
     expect(snapScale(2.9, 2)).toBe(3)
+    // the players' finer pixels, two to a native one, are whole device pixels too
+    expect((snapScale(2.4, 3) * 3) % 2).toBeCloseTo(0)
   })
 
   it('keeps the view on the scene, with the ball in the part a panel leaves', () => {
@@ -97,9 +86,9 @@ describe('the side view’s projection and camera', () => {
     const rig = new SideRig()
     const target = { stage: 'set' as const, shot: 'normal' as const, los: 30, ball: [26, 30, 0] as [number, number, number], speed: 0 }
     const right = rig.update(1 / 60, 956, 440, 3, { ...target, right: true }, { bottom: 0, right: 0 }, true)
-    expect(right.left + 956 / 3 / 2).toBeGreaterThan(sceneX(30))
+    expect(right.left + right.width / 2).toBeGreaterThan(sceneX(30))
     const left = rig.update(1 / 60, 956, 440, 3, { ...target, right: false }, { bottom: 0, right: 0 }, true)
-    expect(left.left + 956 / 3 / 2).toBeLessThan(sceneX(70))
+    expect(left.left + left.width / 2).toBeLessThan(sceneX(70))
     // easing: a frame after the ball jumps 30 yards the camera is only part of the way
     const before = rig.cx
     rig.update(1 / 60, 956, 440, 3, { ...target, right: false, stage: 'play', ball: [26, 0, 0] }, { bottom: 0, right: 0 })
@@ -108,85 +97,7 @@ describe('the side view’s projection and camera', () => {
   })
 })
 
-describe('the pixel players', () => {
-  it('builds every frame in its cell, with an outline round the figure', () => {
-    for (const name of FRAME_NAMES) {
-      const rows = compose(name)
-      expect(rows).toHaveLength(CELL_H)
-      for (const r of rows) expect(r).toHaveLength(CELL_W)
-      expect(rows.join('')).toContain('o')
-      // standing on the anchor's row (or just above it)
-      const lowest = rows.reduce((at, r, y) => (/[^.o]/.test(r) ? y : at), -1)
-      expect(lowest).toBeGreaterThanOrEqual(ANCHOR_Y - 4)
-      expect(lowest).toBeLessThanOrEqual(ANCHOR_Y)
-    }
-    expect(outline(['...', '.J.', '...'])).toEqual(['.o.', 'oJo', '.o.'])
-    expect(mirror(['ab.'])).toEqual(['.ba'])
-    expect(letters(FRAME.stand, true)).toEqual(mirror(letters(FRAME.stand, false)))
-    expect(ANCHOR_X).toBeLessThan(CELL_W)
-  })
-
-  it('picks the frame from the figure and what he’s doing', () => {
-    const base: PoseInput = { lie: 0, lieFront: false, dive: false, kick: 0, hands: 0, kneel: false, swing: 0, stride: 0, engaged: false, carrying: false, stance: false, throwing: 0, catching: false, celebrating: false, backpedal: false, tick: 0 }
-    expect(pickFrame(base)).toBe(FRAME.stand)
-    expect(pickFrame({ ...base, stance: true })).toBe(FRAME.stance)
-    expect(pickFrame({ ...base, lie: 1, lieFront: true })).toBe(FRAME.lieFront)
-    expect(pickFrame({ ...base, lie: 1 })).toBe(FRAME.lieBack)
-    expect(pickFrame({ ...base, lie: 0.3 })).toBe(FRAME.fall)
-    expect(pickFrame({ ...base, dive: true })).toBe(FRAME.dive)
-    expect(pickFrame({ ...base, kneel: true, hands: 1 })).toBe(FRAME.kneel)
-    expect(pickFrame({ ...base, kick: -1 })).toBe(FRAME.kickBack)
-    expect(pickFrame({ ...base, kick: 1 })).toBe(FRAME.kickThrough)
-    expect(pickFrame({ ...base, hands: 1 })).toBe(FRAME.handsOut)
-    expect(pickFrame({ ...base, throwing: -1 })).toBe(FRAME.throwBack)
-    expect(pickFrame({ ...base, throwing: 1 })).toBe(FRAME.throwRelease)
-    expect(pickFrame({ ...base, catching: true })).toBe(FRAME.catch)
-    expect([FRAME.cheer0, FRAME.cheer1]).toContain(pickFrame({ ...base, celebrating: true }))
-    expect([FRAME.block0, FRAME.block1]).toContain(pickFrame({ ...base, engaged: true }))
-    // running: the stride's phase steps through the run cycle; with the ball, the carry cycle
-    const run = [0, 1, 2, 3].map((k) => pickFrame({ ...base, swing: 1, stride: (k + 0.5) * (Math.PI / 2) }))
-    expect(run).toEqual([FRAME.run0, FRAME.run1, FRAME.run2, FRAME.run3])
-    expect(pickFrame({ ...base, swing: 1, carrying: true })).toBe(FRAME.carry0)
-    expect(pickFrame({ ...base, carrying: true })).toBe(FRAME.carryStand)
-    expect([FRAME.back0, FRAME.back1]).toContain(pickFrame({ ...base, swing: 0.6, backpedal: true }))
-    expect(step(-0.1, 4)).toBe(3)
-  })
-
-  it('finds the thrower, the catcher and the scorer, and times their poses', () => {
-    const frame = (t: number, carrier: number) => [t, 26, 30, 1, carrier, ...new Array(44).fill(20)]
-    const anim: Anim = {
-      hz: 10,
-      ids: [],
-      roles: [],
-      pre: new Array(44).fill(20),
-      frames: [frame(0, 3), frame(1, 0), frame(2, -1), frame(2.5, 7), frame(3, 7)],
-      events: [
-        { t: 1.95, kind: 'throw' },
-        { t: 2.45, kind: 'catch' },
-        { t: 2.9, kind: 'td', who: 7 },
-      ],
-    }
-    const m = marks(anim)
-    expect(m.thrower).toBe(0)
-    expect(m.catcher).toBe(7)
-    expect(m.scorer).toBe(7)
-    expect(throwing(m, 0, 1.8)).toBe(-1)
-    expect(throwing(m, 0, 2.0)).toBe(1)
-    expect(throwing(m, 0, 2.5)).toBe(0)
-    expect(throwing(m, 1, 1.8)).toBe(0)
-    expect(catching(m, 7, 2.3)).toBe(true)
-    expect(catching(m, 7, 2.8)).toBe(false)
-    const pos = new Array(44).fill(20)
-    pos[2 * 5] = 60 // a teammate far away
-    expect(celebrating(m, pos, 7, 2.95)).toBe(true)
-    expect(celebrating(m, pos, 6, 2.95)).toBe(false) // a beat later
-    expect(celebrating(m, pos, 6, 3.5)).toBe(true)
-    expect(celebrating(m, pos, 5, 3.5)).toBe(false) // too far
-    expect(celebrating(m, pos, 15, 3.5)).toBe(false) // the other team
-  })
-})
-
-describe('the kits and the palette swap', () => {
+describe('the kits', () => {
   it('dresses the home team in its colours and the visitors in white, told apart', () => {
     const home = kit('#ba0c2f', '#000000', true)
     const away = kit('#1e3a8a', '#c9a227', false, home)
@@ -199,14 +110,14 @@ describe('the kits and the palette swap', () => {
     expect(distance(visitors.jersey, white.jersey)).toBeGreaterThan(150)
   })
 
-  it('recolours a sprite’s letters into a kit, leaving the clear pixels clear', () => {
-    const home = kit('#ba0c2f', '#000000', true)
-    const colors = slotColors(home, 2)
-    expect(colors).toHaveLength(SLOTS.length)
-    const px = recolor(['.J', 'Ho'], colors)
-    expect(Array.from(px.slice(0, 4))).toEqual([0, 0, 0, 0])
-    expect(Array.from(px.slice(4, 8))).toEqual([0xba, 0x0c, 0x2f, 255])
-    expect(px[11]).toBe(255)
+  it('tells every pair of these teams apart, the same way whoever has the ball', () => {
+    const all: [string, string][] = [['#241773', '#9e7c0c'], ['#03202f', '#a71930'], ['#e31837', '#ffb81c'], ['#0b162a', '#c83803'], ['#fb4f14', '#002244'], ['#000000', '#a5acaf'], ['#203731', '#ffb612'], ['#125740', '#ffffff'], ['#d3bc8d', '#101820'], ['#003594', '#869397'], ['#ffffff', '#cc0000']]
+    for (const h of all) for (const a of all) {
+      const home = kit(...h, true)
+      const away = kit(...a, false, home)
+      expect(distance(home.jersey, away.jersey)).toBeGreaterThanOrEqual(150)
+      expect(distance(away.jersey, away.trim)).toBeGreaterThanOrEqual(90) // numbers you can read
+    }
   })
 
   it('gives each player the same skin tone every time', () => {

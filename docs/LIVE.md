@@ -55,6 +55,7 @@ the career loop.
                            // bh = ball height (yards), carrier = player index or -1 while the ball is in the air
     events: AnimEvent[]    // snap, handoff, pitch, throw, catch, contact, tackle, td, whistle ...
     down: [number, number, number][]  // [who, from, to]: on the ground (to is at most the last frame's t)
+    blocks?: [number, number, number, number][]  // [blocker, man, from, to]: on each other (indices; to 0.1 s)
     kick?: KickFlight      // kicks only
   }
   interface AnimEvent {
@@ -95,6 +96,23 @@ the career loop.
   the ground just after the hit. The tackler goes down with him for a moment. A man who missed a tackle
   is on the ground briefly while the carrier runs on. A `tackle` with no `on` means the carrier went
   down untouched. `down` lists every such interval, and a player doesn't move while he's down.
+- **Nobody stands and watches while the ball's live** (`Scene.anim`; its numbers are `steer` in
+  `choreo.yaml`). A man off his script steers, gathering speed and slowing as a man does, and keeps a
+  yard or so from his teammates. Under 0.5% of the time does anyone on his feet go 0.7 s without moving
+  (`test_nobody_stands_and_watches`); the exceptions are the holder, a kneeling quarterback, a foul before
+  the snap, and everyone but the kicker until a kickoff is kicked (the NFL's: until it comes down).
+  - **Blocks:** a blocker gets between his man and the ball and stays on him. The man is held up for 1 to
+    2.8 seconds, working across his face, then sheds him. A blocker with nobody doubles the nearest rusher (a
+    pass), climbs to a linebacker (a run), or looks for the nearest free man. On a run the line is moved off
+    the ball by how well it's going; on a pass the rush is paced to close the pocket as the ball goes.
+    `blocks` lists every stretch a blocker is on his man (within 1.5 yards when it starts).
+  - **Tacklers with time** slide across the field with the carrier while they close, then burst to the
+    spot (`Scene.angle`), after a read step (deep men back, the rest up).
+  - **Zone defenders** drop to their landmark, shade with the ball and any receiver near it, then break.
+  - **Waiting** (a quarterback in the pocket, a receiver sitting down, a returner under a kick) is short
+    quick steps, back on the spot by the time it matters. A man whose part is over eases off to a walk.
+  - After an interception the defense turns and blocks for the returner. After a field goal the line
+    releases and covers. The lines clinch on a kneel or a spike.
 - **Receivers never idle while the ball's live:**
   - Off the route against zone, they settle into the window between zone defenders and shuffle there.
   - Against man, they keep running and break back toward the quarterback.
@@ -133,7 +151,7 @@ the career loop.
   - pursuit closes on the ball.
 - **The play must match the result:** the tackle happens at the resolved yardline, by the named tacklers,
   at the resolved time.
-- **Budget:** about 1 ms a snap.
+- **Budget:** about 2 ms a snap.
 - **Review:** `cfbcoach render-play --seed N --snap K` writes an SVG or HTML of a snap's paths, for checking.
 
 ## WebSocket `/api/live/{live_id}/ws` (JSON messages, each `{type, ...}`)
@@ -412,22 +430,36 @@ on the device (`lib/live/settings.ts`, also in Settings' "Watching games").
 
 ## Players
 
-In the coach's view (overhead) each player is a small figure seen from above (`lib/live/bodies.ts` moves them, `lib/live/draw.ts`
-draws them). It's all presentation: the same snaps give the same picture, and nothing goes to the
-server.
+Both views draw the same men. `lib/live/bodies.ts` works out, each frame, which way each player faces and
+what he's doing; `lib/live/rig/` gives him a body. It's all presentation: the same snaps give the same
+picture, and nothing goes to the server.
 
-- **The figure:** shoulder pads in the jersey colour (an oval, wider than deep), a helmet in the team's
-  other colour (or the outline colour when that's too close to the jersey) with a face-mask bar, and the
-  jersey number upright on the back of the pads. The ball carrier keeps his yellow ring. Each look is
-  drawn once into a cached sprite (per team, number, colours and size, at the screen's pixel ratio) and
-  stamped, so 22 figures cost 22 image draws a frame.
-- **Facing:** a player turns (smoothly, the short way round) toward where he's moving when he's running
-  (over 1.2 yd/s). Standing, he squares up to the nearest opponent within 1.4 yards: blockers and
-  rushers face each other when engaged. At the set, the offense faces downfield and the defense faces it.
-- **Running:** the stride wobbles the pads, and the arms and legs swing, by speed. Still, they don't.
-- **Going down** (`anim.down`: `[who, from, to]`): he's drawn lying flat (his body and legs, the helmet
-  at one end), falling the way he was hit (the hit's `dir`; otherwise the way he was going). He stays down
-  after the whistle, then gets up (0.45 s, then 0.5 s to stand). A tackler lunges at the man he's hitting
+- **The body** (`rig/`): a jointed figure in yards. `pose.ts` is where his joints are in each act (a run
+  forward, back or sideways from one stride; stances; the drop, wind-up and throw; blocking; reaching for
+  a ball, high or low; a carry with a stiff arm; kicking, kneeling, diving, falling, getting up,
+  celebrating), `skeleton.ts` puts padded limbs, a jersey and a helmet on it for any camera angle,
+  `raster.ts` paints it with light and depth in one of two finishes (pixels with an outline for the side
+  view, smooth for the coach's), and `kit.ts` colours it from the uniform (`pixel/palette.ts`). The number
+  is on his back and chest. Linemen are built wider than corners (`acts.ts`, `buildOf`).
+- **Pictures** (`rig/sprites.ts`): each of the 22 has a cell in one small canvas, repainted 18 times a
+  second (side view, 16 directions) or 26 (coach's view, any direction), a few men each frame, and at once
+  when he starts something new. About 5 ms a frame for the whole picture on the Mac.
+- **Facing:** a man faces his job, not just where he's moving.
+  - Blockers and the men they block (`anim.blocks`: `[blocker, defender, from, to]`) face each other, even
+    driven back, until one runs off (over 4.4 yd/s, away from the other).
+  - The quarterback faces downfield while he drops, and turns to where he'll throw half a second before.
+  - The ball carrier and anyone running (over 2.3 yd/s) look where they're going; a defender giving ground
+    at under 5 yd/s faces the ball. Slower than that they shuffle, facing the ball.
+  - At the set the offense faces downfield and the defense faces it; in the huddle, its middle. Heads turn
+    toward the ball, up to about 65 degrees.
+- **At the set** they line up by position: linemen with a hand (or two) down, linebackers and backs with
+  hands on knees, receivers with a foot back, the quarterback ready for the ball.
+- **After the whistle** nobody stops dead (`huddle.ts`, `WalkOff`): they ease off, the men on the ground get
+  up, and they walk back toward the huddle; after a touchdown the scorer's team runs to him.
+- **In the coach's view** (`draw.ts`) they're seen from well up behind the play, 1.8 times life size, with
+  shadows on the grass and the carrier's yellow ring at his feet.
+- **Going down** (`anim.down`: `[who, from, to]`): he falls and lies flat, the way he was hit (the hit's `dir`; otherwise the way he was going). He stays down
+  after the whistle, then gets up (from about 0.35 s, over 0.6 s). A tackler lunges at the man he's hitting
   (`on`) just before the moment and dives through it. Without `down` (older pictures), a beaten defender
   on a broken tackle goes down for a second.
 - **Piles:** a run stopped within 2 yards of the line, or a short-yardage run (2 to go or less) that
@@ -510,7 +542,7 @@ the same picture, and nothing goes to the server.
   farther first), and so are the goalposts (the gooseneck behind the end line, the crossbar running
   across the field, the far upright a little toward the field for a hint of perspective).
 - **Pixels:** each frame is drawn into a small native-resolution canvas and scaled up with smoothing off
-  and a whole number of device pixels per native pixel (the canvas uses the full device pixel ratio, up
+  and an even number of device pixels per native pixel (the canvas uses the full device pixel ratio, up
   to 3); the picture scrolls by whole device pixels. The stadium (sky and light towers, the stands with
   the home school's name on the fascia, padded walls with both teams' names, the benches with players
   standing by them, the field) is painted once per game and quarter-orientation; each frame then draws a
@@ -519,20 +551,11 @@ the same picture, and nothing goes to the server.
   (`font.ts`) with arrows toward the nearer goal, hashes, a logo at midfield, the line of scrimmage
   (blue), the first-down line (yellow), the drive's start (a dotted line), and on the near sideline the
   down marker and the chains.
-- **Players** (`sprites.ts`, `palette.ts`, `pose.ts`): hand-drawn sprites about 21 pixels tall, written in
-  code as letters per colour slot, built from parts (a helmet, a torso, arms and legs in a few poses)
-  or drawn whole, with the outline added round the silhouette. Each team's frames are recoloured into
-  its kit once and cached per skin tone and facing: the home team in its primary, the visitors in white
-  with their colours as trim (in colour if the home side is in white); the helmet, stripe, pants and
-  socks from the school colours; a skin tone per player (from the team and jersey number). The frame
-  comes from bodies.ts's figure and the snap: a lineman's stance at the set, a 4-frame run (a carry
-  version with the ball tucked), a backpedal (a defender giving ground before the throw), blocking
-  (squared up to an opponent), the throw (wind-up and release around the `throw` event), the catch (arms
-  up just before `catch`), the dive, falling and getting up, lying face down or up (by the way he fell),
-  the kicker's leg back and through, the punter's hands out, the holder's knee, and a touchdown
-  celebration (the scorer, then teammates near him). They face left or right by where they're going,
-  keeping their facing while running straight across. A shadow under each; a small yellow marker over
-  the ball carrier while the ball's live.
+- **Players** ("Players" above): drawn in pixels half the size of the stadium's (`FINE`), about 45 of them
+  tall, in 16 directions. The home team in its primary, the visitors in white with their colours as trim
+  (in colour if the home side is in white); the helmet, stripe, pants and socks from the school colours; a
+  skin tone per player (from the team and jersey number). A shadow under each; a small yellow marker over
+  the ball carrier while the ball's live. The men by the benches are painted once per game.
 - **The ball:** a small pixel football with its shadow on the grass; a pass spirals and tips nose up or
   down with its arc, a kick tumbles end over end (a long punt spirals), and it's drawn in the carrier's
   arms while he runs with it. A kickoff sits on an orange tee.

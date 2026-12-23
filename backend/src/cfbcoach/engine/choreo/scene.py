@@ -4,7 +4,11 @@ phases and flight (``kick``).
 
 A mover follows its scripted waypoints (timed, at speeds within his own top speed), then steers:
 toward a point, the ball, or a man he is blocking or covering, never faster than his top speed
-allows. The ball is held by a player, in flight on an arc, loose on the ground, or dead.
+allows, gathering speed and slowing as a man does, and keeping off his own teammates. Nobody
+stands and watches while the ball's live: a man who has got where he was going shuffles there on
+his toes, a rusher works his blocker, a held-up defender sheds him after a while, and a man with
+nobody to block looks for someone. The ball is held by a player, in flight on an arc, loose on
+the ground, or dead.
 """
 
 import math
@@ -21,9 +25,14 @@ HASHES = (23.58, 29.75)
 # Steering modes (a phase is (t_start, mode, a, b, frac))
 PT = 0  # to the point (a, b)
 BALL = 1  # pursue the ball carrier (or the ball), stopping ``stop`` yards short
-MARK = 2  # stay at mover a's position plus (0, b): a blocker in front of his man
-STAY = 3  # stand
-DRIFT = 4  # move by (a, b) yards a second (an engaged pair giving ground)
+MARK = 2  # stay at mover a's position plus (0, b): covering him
+STAY = 3  # stand (before the snap, or by rule)
+COAST = 4  # ease off: slow down over a second or so and walk on
+BLOCK = 5  # get between mover a and the ball and stay on him; a = -1: look for a man to block
+RUSH = 6  # to (a, b) through his blocker, there at about ``due``; then keep working
+ZONE = 7  # drop to the landmark (a, b), then shade with the ball and any receiver near it
+
+NEAR = 1.5  # a blocker this close to his man (yards) is on him
 
 
 def clamp_x(x: float) -> float:
@@ -35,14 +44,20 @@ def clamp_y(y: float) -> float:
 
 
 class Mover:
-    __slots__ = ("phases", "rest", "stop", "v", "wp")
+    __slots__ = ("beat", "calm", "due", "near", "phases", "rest", "shed", "stop", "v", "wp")
 
-    def __init__(self, x: float, y: float, v: float) -> None:
+    def __init__(self, x: float, y: float, v: float, beat: float = 0.0, shed: float = 1.5
+                 ) -> None:
         self.v = v  # top speed, yards a second
         self.wp: list[tuple[float, float, float]] = [(0.0, x, y)]
         self.phases: list[tuple[float, int, float, float, float]] = []
         self.stop = 1.2  # how close he closes on the ball carrier when pursuing
         self.rest = 0.0  # on the ground till then: nothing new is scripted before it
+        self.near = 0.0  # how close he goes to a point he's sent to (PT)
+        self.calm = 0.0  # till then, standing is standing (set for the kick, a holder)
+        self.due = 0.0  # when a rusher is to be where he's going
+        self.beat = beat  # where in its beat his footwork starts (radians)
+        self.shed = shed  # how long a blocker holds him up (seconds)
 
     @property
     def end(self) -> float:
@@ -197,7 +212,9 @@ class Scene:
         sp = self.cfg.speed
         k = (speed - sp.low) / (sp.high - sp.low)
         k = 0.0 if k < 0.0 else 1.0 if k > 1.0 else k
-        m = Mover(clamp_x(x), clamp_y(y), sp.slow + (sp.fast - sp.slow) * k)
+        lo, hi = self.cfg.steer.shed
+        m = Mover(clamp_x(x), clamp_y(y), sp.slow + (sp.fast - sp.slow) * k,
+                  2.0 * math.pi * self.rnd(), lo + (hi - lo) * self.rnd())
         self.movers.append(m)
         self.ids.append(pid)
         self.roles.append(role)
@@ -218,17 +235,30 @@ class Scene:
         k = min(1.0, go / d)
         return x + dx * k, y + dy * k
 
-    def angle(self, d: int, x: float, y: float, t: float, frac: float | None = None) -> float:
-        """Mover ``d`` takes his angle to (x, y) to be there at ``t``: if he has time, a read
-        step toward it where he is, then straight at the spot (as fast as he needs, at most
-        ``frac`` of his top speed: the burst). Returns when he gets there."""
+    def angle(self, d: int, x: float, y: float, t: float, frac: float | None = None,
+              on: int = -1) -> float:
+        """Mover ``d`` takes his angle to (x, y) to be there at ``t``. With time to spare he flows
+        with the carrier (``on``) on his way, sliding across the field with him and closing, then
+        bursts to the spot when he has to (as fast as he needs, at most ``frac`` of his top
+        speed). Returns when he gets there."""
         m = self.movers[d]
         frac = self.cfg.speed.burst if frac is None else frac
-        leave = t - m.time_to(x, y, frac)
-        if leave > m.end + 0.15:
+        if on >= 0 and t - m.time_to(x, y, frac) > m.end + 0.15:
+            c, st = self.movers[on], self.cfg.steer
             sx, sy = m.last
-            k = min(0.25, 1.5 / max(1.0, math.hypot(x - sx, y - sy)))
-            m.go_by(sx + (x - sx) * k, sy + (y - sy) * k, leave)
+            t0 = m.end
+            cx0, _ = c.at(t0)
+            while True:
+                tn = m.end + st.flow_step
+                if tn >= t:
+                    break
+                g = st.flow_close * (tn - t0) / (t - t0)
+                slide = st.flow_slide * (c.at(tn)[0] - cx0) * (1.0 - g)
+                nx, ny = clamp_x(sx + (x - sx) * g + slide), sy + (y - sy) * g
+                if tn + math.hypot(x - nx, y - ny) / (m.v * frac) >= t - 0.05:
+                    break
+                if m.go_by(nx, ny, tn) > tn + 1e-6:
+                    break
         return m.go_by(x, y, t)
 
     def event(self, t: float, kind: str, text: str | None = None, who: int = -1,
@@ -298,75 +328,238 @@ class Scene:
             self.ground(who, t + 0.1)
         return e
 
+    def footwork(self, m: Mover, n: int) -> list[tuple[float, float]]:
+        """Mover ``m``'s scripted positions, a frame at a time to the end of his script (``n`` at
+        most): his path with its corners rounded, and short quick steps where it has him wait."""
+        st = self.cfg.steer
+        wp = m.wp
+        last = min(n, math.ceil(wp[-1][0] * HZ - 1e-6) + 1)
+        raw: list[tuple[float, float]] = []
+        j = 0
+        for k in range(last):
+            t = k * DT
+            while j < len(wp) - 2 and wp[j + 1][0] < t:
+                j += 1
+            if j + 1 >= len(wp):
+                raw.append((wp[j][1], wp[j][2]))
+                continue
+            t0, x0, y0 = wp[j]
+            t1, x1, y1 = wp[j + 1]
+            span = t1 - t0
+            q = min(1.0, max(0.0, (t - t0) / span)) if span > 0 else 1.0
+            x, y = x0 + (x1 - x0) * q, y0 + (y1 - y0) * q
+            if span >= 0.4 and t > m.calm:
+                slow = 1.0 - math.hypot(x1 - x0, y1 - y0) / span / st.lively
+                if slow > 0.0:  # waiting (or as good as): on his toes, back on the path by its end
+                    env = slow * min(1.0, (t - max(t0, m.calm)) / 0.25, (t1 - t) / 0.25)
+                    if env > 0.0:
+                        th = m.beat + st.beat * t
+                        x = clamp_x(x + env * st.bounce * math.sin(th))
+                        y += env * st.bounce * 0.5 * math.sin(2.0 * th)
+            raw.append((x, y))
+        out = raw[:]
+        for k in range(1, len(raw) - 1):
+            (ax, ay), (cx, cy), (bx, by) = raw[k - 1], raw[k], raw[k + 1]
+            out[k] = (0.2 * ax + 0.6 * cx + 0.2 * bx, 0.2 * ay + 0.6 * cy + 0.2 * by)
+        return out
+
+    def look(self, i: int, pos: list[list[float]], busy: list[int], down: list[bool],
+             bx: float, by: float) -> int:
+        """Who mover ``i``, with nobody of his own, goes to block: the nearest opponent on his
+        feet nobody else has, those nearer the ball first."""
+        lo = 11 if i < 11 else 0
+        x, y = pos[i]
+        best, score = -1, 30.0
+        for d in range(lo, lo + 11):
+            if down[d] or (busy[d] >= 0 and busy[d] != i):
+                continue
+            q = pos[d]
+            s = abs(q[0] - x) + abs(q[1] - y) + 0.3 * (abs(q[0] - bx) + abs(q[1] - by))
+            if s < score:
+                best, score = d, s
+        return best
+
     def anim(self) -> dict[str, Any]:
         """Sample the scene into the Anim of docs/LIVE.md."""
-        movers = self.movers
+        movers, cfg, st = self.movers, self.cfg, self.cfg.steer
         for m in movers:
             m.cap()
             m.phases.sort(key=lambda ph: ph[0])
-        n = int((self.end + self.cfg.after) * HZ) + 1
+        n = int((self.end + cfg.after) * HZ) + 1
         pos = [[m.wp[0][1], m.wp[0][2]] for m in movers]
+        vel = [[0.0, 0.0] for _ in movers]
         pre = [round(v, 2) for p in pos for v in p]
         frames: list[list[float]] = []
         ball = self.ball
         pbx, pby = self.bx, self.los
-        hypot = math.hypot
+        hypot, sin, cos = math.hypot, math.sin, math.cos
         end_t = (n - 1) * DT
         downs = sorted((w, a, min(b, end_t + DT)) for w, a, b in self.downs if a <= end_t)
         down_at: list[list[tuple[float, float]]] = [[] for _ in movers]
-        for w, a, b in downs:
-            down_at[w].append((a, b))
+        for who, a, b in downs:
+            down_at[who].append((a, b))
+        script = [self.footwork(m, n) for m in movers]
+        nm = len(movers)
+        room = st.room
+        mates = [[(o, pos[o]) for o in range(nm) if o != i and (o < 11) == (i < 11)]
+                 for i in range(nm)]
+        man = [-1] * nm  # who each blocker has
+        held = [-1] * nm  # the blocker on each man (a frame old)
+        since = [0.0] * nm  # how long he's been held up
+        on: list[list[float]] = []  # the blocks: [blocker, man, from, to]
+        now: dict[tuple[int, int], int] = {}
         for k in range(n):
             t = k * DT
             steering: list[int] = []
-            for i, m in enumerate(movers):
+            down = [False] * nm
+            for i in range(nm):
+                p, v = pos[i], vel[i]
                 if down_at[i] and any(a <= t <= b for a, b in down_at[i]):
-                    continue  # on the ground: he stays where he fell
-                if t <= m.wp[-1][0] + 1e-9 or not m.phases:
-                    x, y = m.at(t)
-                    pos[i][0] = x
-                    pos[i][1] = y
+                    down[i] = True  # on the ground: he stays where he fell
+                    v[0] = v[1] = 0.0
+                elif k < len(script[i]):
+                    x, y = script[i][k]
+                    v[0], v[1] = (x - p[0]) * HZ, (y - p[1]) * HZ
+                    p[0], p[1] = x, y
+                elif down_at[i] and any(0.0 < a - t <= 0.25 for a, _ in down_at[i]):
+                    v[0] = v[1] = 0.0  # hit: he's going down here
                 else:
                     steering.append(i)
             bx, by, bh, carrier = ball.at(t, pos)
             vx, vy = (bx - pbx) * HZ, (by - pby) * HZ
             pbx, pby = bx, by
+            taken = [-1] * nm
+            for i in steering:
+                if man[i] >= 0 and not down[man[i]]:
+                    taken[man[i]] = i
             for i in steering:
                 m = movers[i]
-                phase = m.phases[0]
+                mode, a, b, frac = COAST, 0.0, 0.0, 0.5
                 for ph in m.phases:
                     if ph[0] <= t + 1e-9:
-                        phase = ph
+                        _, mode, a, b, frac = ph
                     else:
                         break
-                if phase[0] > t + 1e-9:  # his first phase hasn't started: he waits
+                p, v = pos[i], vel[i]
+                if mode == STAY or t < m.calm:
+                    v[0] = v[1] = 0.0
                     continue
-                _, mode, a, b, frac = phase
-                p = pos[i]
-                if mode == STAY:
+                top = m.v * frac
+                x, y = p
+                dx = dy = 0.0  # the way he wants to go, yards a second
+                th = m.beat + st.beat * t
+                if mode == BALL:  # an angle: where the carrier will be when he gets there
+                    ox, oy = bx - x, by - y
+                    d = hypot(ox, oy)
+                    if d <= m.stop + 0.3:  # there: he goes with him, a step off
+                        dx, dy = 0.9 * vx, 0.9 * vy
+                    else:
+                        lead = min(1.5, d / top)
+                        ox, oy = ox + lead * vx, oy + lead * vy
+                        d0 = hypot(ox, oy) or 1.0
+                        go = min(top, 4.0 * (d - m.stop) + hypot(vx, vy))
+                        dx, dy = ox / d0 * go, oy / d0 * go
+                elif mode == MARK:
+                    q, w = pos[int(a)], vel[int(a)]
+                    dx, dy = w[0] + 3.5 * (q[0] - x), w[1] + 3.5 * (q[1] + b - y)
+                elif mode == BLOCK:
+                    d = int(a) if a >= 0 else man[i]
+                    if d < 0 or down[d] or (a < 0 and (k + i) % 5 == 0):
+                        d = self.look(i, pos, taken, down, bx, by)
+                    man[i] = d
+                    if d < 0:  # nobody left: he goes with the play
+                        ox, oy = bx - x, by - y
+                        d0 = hypot(ox, oy) or 1.0
+                        go = min(top, 2.0 * max(0.0, d0 - 4.0))
+                        dx, dy = ox / d0 * go, oy / d0 * go
+                    else:
+                        taken[d] = i
+                        q, w = pos[d], vel[d]
+                        ox, oy = bx - q[0], by - q[1]
+                        d0 = hypot(ox, oy) or 1.0
+                        r = min(st.arm, 0.6 * d0)
+                        ox, oy = q[0] + ox / d0 * r - x, q[1] + oy / d0 * r - y
+                        dx, dy = 0.8 * w[0] + 4.0 * ox, 0.8 * w[1] + 4.0 * oy
+                elif mode == COAST:
+                    s = hypot(v[0], v[1])
+                    if s > 0.4:
+                        go = max(st.walk, s - st.ease * DT)
+                        dx, dy = v[0] / s * go, v[1] / s * go
+                else:  # PT, RUSH, ZONE
+                    tx, ty = a, b
+                    if mode == RUSH:
+                        tx += st.weave * sin(0.6 * th)
+                    elif mode == ZONE:
+                        s = 0.22 * (bx - a)
+                        tx += -4.0 if s < -4.0 else 4.0 if s > 4.0 else s
+                        for o in range(6, 11) if i >= 11 else ():
+                            q = pos[o]
+                            if abs(q[0] - a) < 7.0 and abs(q[1] - b) < 6.0:
+                                tx, ty = tx + 0.35 * (q[0] - tx), ty + 0.35 * (q[1] - ty)
+                                break
+                    ox, oy = tx - x, ty - y
+                    d = hypot(ox, oy)
+                    if d > m.near + 0.25:
+                        go = min(top, 3.0 * (d - m.near))
+                        if mode == RUSH:  # paced, so the pocket closes as the play goes
+                            go = min(go, max(st.grind, d / max(0.3, m.due - t)))
+                        dx, dy = ox / d * go, oy / d * go
+                if held[i] >= 0 and mode in (BALL, RUSH):
+                    since[i] += DT
+                    if since[i] < m.shed:  # held up: he works across his man's face
+                        s = hypot(dx, dy)
+                        lim = m.v * cfg.speed.push
+                        if s > lim:
+                            dx, dy = dx / s * lim, dy / s * lim
+                        dx += st.wrestle * cos(0.8 * th)
+                s = hypot(dx, dy)
+                if s < st.walk:  # on his toes
+                    dx += st.shuffle * cos(th)
+                    dy += 0.35 * st.shuffle * cos(2.0 * th)
+                # off his own men
+                for o, q in mates[i]:
+                    ox = x - q[0]
+                    if ox > room or ox < -room:
+                        continue
+                    oy = y - q[1]
+                    if oy > room or oy < -room or down[o]:
+                        continue
+                    d = hypot(ox, oy)
+                    if d >= room:
+                        continue
+                    if d < 0.05:
+                        ox, oy, d = (1.0 if i > o else -1.0), 0.0, 1.0
+                    push = st.shove * (1.0 - d / room)
+                    dx += ox / d * push
+                    dy += oy / d * push
+                s = hypot(dx, dy)
+                if s > top:
+                    dx, dy = dx / s * top, dy / s * top
+                # he gathers speed, slows and turns as a man can
+                ox, oy = dx - v[0], dy - v[1]
+                s = hypot(ox, oy)
+                lim = st.accel * DT
+                if s > lim:
+                    ox, oy = ox / s * lim, oy / s * lim
+                nx, ny = clamp_x(x + (v[0] + ox) * DT), clamp_y(y + (v[1] + oy) * DT)
+                v[0], v[1] = (nx - x) * HZ, (ny - y) * HZ
+                p[0], p[1] = nx, ny
+            # who's on whom
+            held = [-1] * nm
+            for i in steering:
+                d = man[i]
+                if d < 0 or down[d] or down[i]:
                     continue
-                if mode == DRIFT:
-                    tx, ty = p[0] + a * DT, p[1] + b * DT
-                    short = 0.0
-                elif mode == PT:
-                    tx, ty, short = a, b, 0.0
-                elif mode == BALL:  # an angle: where the carrier will be when he gets there
-                    lead = hypot(bx - p[0], by - p[1]) / (m.v * frac)
-                    lead = 1.5 if lead > 1.5 else lead
-                    tx, ty, short = bx + lead * vx, by + lead * vy, m.stop
-                else:  # MARK
-                    q = pos[int(a)]
-                    tx, ty, short = q[0], q[1] + b, 0.0
-                dx, dy = tx - p[0], ty - p[1]
-                d = hypot(dx, dy) - short
-                if d <= 0.0:
+                p, q = pos[i], pos[d]
+                if hypot(p[0] - q[0], p[1] - q[1]) > NEAR or t > self.end:
                     continue
-                step = m.v * frac * DT
-                if step > d:
-                    step = d
-                d0 = d + short
-                p[0] = clamp_x(p[0] + dx / d0 * step)
-                p[1] = clamp_y(p[1] + dy / d0 * step)
+                held[d] = i
+                g = now.get((i, d), -1)
+                if g >= 0 and t - on[g][3] <= 0.31:
+                    on[g][3] = t
+                else:
+                    now[(i, d)] = len(on)
+                    on.append([i, d, t, t])
             row = [round(t, 2), round(bx, 2), round(by, 2), round(bh, 2), carrier]
             for p in pos:
                 row.append(round(p[0], 2))
@@ -376,7 +569,8 @@ class Scene:
         out: dict[str, Any] = {
             "hz": HZ, "ids": list(self.ids), "roles": list(self.roles), "pre": pre,
             "frames": frames, "events": self.events,
-            "down": [[w, round(a, 2), round(b, 2)] for w, a, b in downs]}
+            "down": [[who, round(a, 2), round(b, 2)] for who, a, b in downs],
+            "blocks": [[i, d, round(a, 1), round(b, 1)] for i, d, a, b in on if b - a >= 0.19]}
         if self.kick is not None:
             out["kick"] = self.kick
         return out

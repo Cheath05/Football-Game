@@ -18,7 +18,9 @@ import {
   sceneX,
   sceneY,
 } from './sideCamera'
-import { ANCHOR_X, ANCHOR_Y, FRAME, SpriteBank } from './sprites'
+import { Bodies, SIZE } from '../bodies'
+import { relaxed } from '../rig/pose'
+import { portrait, type Look } from '../rig/sprites'
 
 // The side view's stadium (docs/LIVE.md, "Side view"), painted once at native resolution: the sky
 // and light towers, the far stands, the wall, both sidelines with their benches, the field (mowing
@@ -40,6 +42,11 @@ const GRASS_OUT = '#3a7c35'
 const PAINT = '#f1f2ea'
 const SEATS = '#2b2f3b'
 const CONCRETE = '#3a3f4c'
+
+/** The players' pixels are finer than the stadium's: this many to a scene pixel, each way. */
+export const FINE = 2
+/** How the side view draws a player (rig/sprites.ts): from the sideline, a little above him. */
+export const SIDE_LOOK: Look = { size: PPY * FINE * SIZE, cell: 76, footX: 38, footY: 64, pitch: 0.36, finish: 'pixel', every: 1 / 18, turns: 16 }
 
 /** A repeatable hash of an integer, 0-1. */
 export function noise(n: number): number {
@@ -86,8 +93,8 @@ export function paintStadium(left: SceneTeam, right: SceneTeam, home: SceneTeam,
   rect(g, GRASS_OUT, 0, FIELD_TOP + FIELD_H + 2, SCENE_W, NEAR_SIDE - 2)
   texture(g, 0, FIELD_TOP - FAR_SIDE, SCENE_W, FAR_SIDE, 0.05, 11)
   texture(g, 0, FIELD_TOP + FIELD_H + 2, SCENE_W, NEAR_SIDE - 2, 0.05, 12)
-  paintBench(g, home, FIELD_TOP - 4, 1)
-  paintBench(g, away, FIELD_TOP + FIELD_H + NEAR_SIDE - 3, 2)
+  paintBench(g, FIELD_TOP - 4)
+  paintBench(g, FIELD_TOP + FIELD_H + NEAR_SIDE - 3)
   paintWall(g, FIELD_TOP + FIELD_H + NEAR_SIDE, NEAR_WALL, away, home)
   rect(g, '#1b1e26', 0, SCENE_H - FRONT_ROWS, SCENE_W, FRONT_ROWS)
   return c
@@ -169,21 +176,32 @@ function paintWall(g: CanvasRenderingContext2D, y: number, h: number, a: SceneTe
   }
 }
 
-/** A team's bench along a sideline: the bench itself and a few players standing by it, at ``y``
- * (their feet). */
-function paintBench(g: CanvasRenderingContext2D, team: SceneTeam, y: number, seed: number) {
+/** A team's bench along a sideline, its feet at ``y`` (the men by it are drawn over it: benchMen). */
+function paintBench(g: CanvasRenderingContext2D, y: number) {
   const x0 = sceneX(32)
   const x1 = sceneX(68)
   rect(g, '#6a7180', x0, y - 6, x1 - x0, 2)
   rect(g, '#474d5a', x0, y - 4, x1 - x0, 1)
   for (let x = x0 + 4; x < x1; x += 22) rect(g, '#474d5a', x, y - 4, 1, 4)
-  const bank = new SpriteBank(team.kit)
-  for (let k = 0; k < 16; k++) {
-    const x = x0 + 6 + noise(seed * 100 + k) * (x1 - x0 - 12)
-    const frame = noise(seed * 200 + k) > 0.8 ? FRAME.stand2 : FRAME.stand
-    const sprite = bank.get(frame, Math.floor(noise(seed * 300 + k) * 5), noise(seed * 400 + k) > 0.5)
-    if (sprite) g.drawImage(sprite, Math.round(x - ANCHOR_X), Math.round(y - ANCHOR_Y + (k % 3)))
+}
+
+/** The men standing by a team's bench, painted once at the players' finer pixels (``FINE`` to a scene
+ * pixel): where each stands (scene x and y, his feet) and his picture. */
+export function benchMen(team: SceneTeam, y: number, near: boolean, seed: number): { x: number; y: number; image: HTMLCanvasElement | null }[] {
+  const x0 = sceneX(32)
+  const x1 = sceneX(68)
+  const out: { x: number; y: number; image: HTMLCanvasElement | null }[] = []
+  for (let k = 0; k < 18; k++) {
+    const r = (n: number) => noise(seed * 100 * n + k)
+    const f = new Bodies().figures[0]
+    f.pose = relaxed({ phase: 0, speed: 0, mf: 1, ms: 0, leanF: 0, leanS: 0, beat: r(7) * 9 }, Math.floor(r(2) * 15))
+    f.build = { wide: 0.95 + 0.3 * r(8), tall: 0.97 + 0.07 * r(9) }
+    // watching the game: the far bench faces us, the near one away
+    const yaw = (near ? -1 : 1) * (Math.PI / 2 + (r(4) - 0.5) * 1.8)
+    const image = portrait(f, yaw, { kit: team.kit, skin: Math.floor(r(3) * 5), number: 1 + Math.floor(r(5) * 98) }, SIDE_LOOK)
+    out.push({ x: x0 + 6 + r(1) * (x1 - x0 - 12), y: y + (k % 3), image })
   }
+  return out.sort((a, b) => a.y - b.y)
 }
 
 /** Speckle: a share of the pixels in a rectangle a touch lighter or darker. */
@@ -427,25 +445,6 @@ export function paintPost(out: 1 | -1): HTMLCanvasElement | null {
   // a little flag on top of the near upright
   px(ax + 2, nearY - rise, '#ff7b2e', 3, 2)
   px(ax + lean + 1, farY - rise, '#ff7b2e', 2, 2)
-  return c
-}
-
-/** The ball, small, in a few turns: lengthwise, tipped, end on, tipped back; and with its laces
- * up or round the side (for the spiral). */
-export const BALL_FRAMES: string[][] = [
-  ['.ooooo.', 'oLLlLLo', 'oLlLlLo', '.ooooo.'], // side on, laces up
-  ['.ooooo.', 'oLLLLLo', 'oLLlLLo', '.ooooo.'], // side on, laces round the side
-  ['..ooo', '.oLLo', 'oLlLo', 'oLLo.', 'ooo..'], // tipped up
-  ['.ooo.', 'oLLLo', 'oLlLo', 'oLLLo', '.ooo.'], // end on
-  ['ooo..', 'oLLo.', 'oLlLo', '.oLLo', '..ooo'], // tipped back
-]
-
-export function paintBall(rows: string[]): HTMLCanvasElement | null {
-  const c = canvas(rows[0].length, rows.length)
-  const g = c?.getContext('2d')
-  if (!c || !g) return null
-  const colors: Record<string, string> = { o: '#2a160b', L: '#8a4a1f', l: '#f3ece0' }
-  rows.forEach((row, y) => row.split('').forEach((ch, x) => colors[ch] && rect(g, colors[ch], x, y, 1, 1)))
   return c
 }
 

@@ -1,6 +1,7 @@
 import type { Figure } from './bodies'
-import { distance } from './pixel/palette'
-import { contrast, inkOn, markColor } from '../teamColors'
+import type { Kit } from './pixel/palette'
+import { PlayerSheet, type Look } from './rig/sprites'
+import { inkOn } from '../teamColors'
 
 // Drawing a snap on the canvas (docs/LIVE.md, "Field coordinates"): yards in the snap's offense
 // frame, y along the field from the offense's goal line (-10 to 110, end zones beyond 0 and 100), x
@@ -11,7 +12,7 @@ export const FIELD_WIDTH = 53.3
 const HASHES = [23.58, 29.75]
 const MARGIN = 2.2 // yards of grass past each sideline
 const ZOOM_BELOW = 500 // CSS px: a screen's short side under this is a phone's, zoomed in
-const ACROSS = 38 // yards of the field's width a phone shows
+const ACROSS = 34 // yards of the field's width a phone shows
 
 export interface Camera {
   vertical: boolean
@@ -61,15 +62,15 @@ export interface FieldLook {
   firstDown: number | null
 }
 
-const GRASS = '#1d4a2c'
-const GRASS_LIGHT = '#21532f'
+const GRASS = '#2c7238'
+const GRASS_LIGHT = '#317c3e'
 const LINE = 'rgba(255, 255, 255, 0.78)'
 
 /** The field: grass in five-yard bands, end zones in the teams' colours with their names, yard
  * lines and numbers, hashes, the line of scrimmage (blue) and the first-down line (amber). */
 export function drawField(ctx: CanvasRenderingContext2D, cam: Camera, look: FieldLook) {
   const { width, height, scale } = cam
-  ctx.fillStyle = '#163b24'
+  ctx.fillStyle = '#235c2d'
   ctx.fillRect(0, 0, width, height)
   // The grass, banded every five yards.
   for (let y = 0; y < 100; y += 5) band(ctx, cam, y, y + 5, (y / 5) % 2 ? GRASS_LIGHT : GRASS)
@@ -106,7 +107,7 @@ export function drawField(ctx: CanvasRenderingContext2D, cam: Camera, look: Fiel
   ctx.textBaseline = 'middle'
   for (let y = 10; y < 100; y += 10) {
     const label = String(y <= 50 ? y : 100 - y)
-    for (const [x, turn] of [[8, -1], [FIELD_WIDTH - 8, 1]] as const) {
+    for (const [x, turn] of [[12.5, -1], [FIELD_WIDTH - 12.5, 1]] as const) {
       const [sx, sy] = at(cam, x, y)
       ctx.save()
       ctx.translate(sx, sy)
@@ -189,211 +190,71 @@ function endZoneName(ctx: CanvasRenderingContext2D, cam: Camera, y: number, name
   ctx.restore()
 }
 
-export interface Dots {
-  offense: [string, string]
-  defense: [string, string]
+/** The camera's height over the players: they're seen from well up behind the play, so a man reads as
+ * a man (helmet, pads, number, legs), while the field stays flat. */
+const PITCH = 0.95
+const SIZE = 1.8 // drawn this many times life size: from this high, big enough to read on a phone
+const TILT = Math.cos(PITCH) // how much of a height shows, up the screen
+
+export interface Squad {
+  sheet: PlayerSheet
+  figures: readonly Figure[] // everyone's body (bodies.ts)
+  kits: { offense: Kit; defense: Kit }
+  skins: ArrayLike<number>
   jerseys: (number | null)[] // 22, offense first
-  home: 'offense' | 'defense' // the home team keeps its colour; the visitors change if it's alike
+  carrier: number
+  live: boolean // the ball's live: the carrier has his ring
+  burst: number // the carrier's speed lines (0-1), bursting away from a missed tackle
+  prev: ArrayLike<number> | null // positions a moment ago (which way he's going)
+  clock: number
+  jump: boolean // the picture jumped: paint everyone afresh
 }
 
-export interface Extras {
-  figures?: Figure[] // each player's facing, stride and fall (bodies.ts)
-  poses?: Map<number, 'down' | 'dive'> // older pictures: knocked down, or diving at the carrier
-  burst?: number // the carrier's speed lines (0-1), bursting away from a missed tackle
-  prev?: ArrayLike<number> | null // positions a moment ago (which way everyone is going)
-}
-
-/** A field direction (radians, atan2 of field dy, dx) as a direction on the screen. */
+/** A field direction (radians, atan2 of field dy, dx) on the screen's ground: 0 right, π/2 down (toward
+ * the camera). */
 export function screenAngle(cam: Camera, field: number): number {
   return cam.vertical ? -field : Math.PI / 2 - field
 }
 
-// Each look's figures drawn once (standing, and flat on the ground), then stamped and turned.
-const sprites = new Map<string, HTMLCanvasElement>()
-
-function sprite(look: { fill: string; ring: string; helmet: string }, r: number, ratio: number, flat: boolean): HTMLCanvasElement | null {
-  if (typeof document === 'undefined') return null
-  const key = `${look.fill}|${look.ring}|${look.helmet}|${Math.round(r * ratio)}|${flat ? 1 : 0}`
-  const hit = sprites.get(key)
-  if (hit) return hit
-  if (sprites.size > 64) sprites.clear()
-  const span = (flat ? 4.4 : 2.8) * r
-  const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = Math.ceil(span * ratio)
-  const g = canvas.getContext('2d')
-  if (!g) return null
-  g.scale(ratio, ratio)
-  g.translate(span / 2, span / 2)
-  g.lineWidth = Math.max(1.2, r * 0.14)
-  g.strokeStyle = look.ring
-  if (flat) {
-    // lying along +x, head first: the legs, the body, the helmet
-    g.fillStyle = look.ring
-    for (const side of [-1, 1]) {
-      g.beginPath()
-      g.ellipse(-1.35 * r, side * 0.24 * r, 0.5 * r, 0.17 * r, side * 0.12, 0, Math.PI * 2)
-      g.fill()
-    }
-    g.fillStyle = look.fill
-    g.beginPath()
-    g.ellipse(-0.25 * r, 0, 0.95 * r, 0.62 * r, 0, 0, Math.PI * 2)
-    g.fill()
-    g.stroke()
-    g.fillStyle = look.helmet
-    g.beginPath()
-    g.arc(0.95 * r, 0, 0.44 * r, 0, Math.PI * 2)
-    g.fill()
-    g.stroke()
-  } else {
-    // facing +x: the shoulder pads across, the helmet on top, a little forward
-    g.fillStyle = look.fill
-    g.beginPath()
-    g.ellipse(0, 0, 0.62 * r, 1.1 * r, 0, 0, Math.PI * 2)
-    g.fill()
-    g.stroke()
-    g.fillStyle = look.helmet
-    g.beginPath()
-    g.arc(0.22 * r, 0, 0.46 * r, 0, Math.PI * 2)
-    g.fill()
-    g.stroke()
-    // the face mask: a short bar at the front
-    g.beginPath()
-    g.moveTo(0.62 * r, -0.26 * r)
-    g.lineTo(0.62 * r, 0.26 * r)
-    g.stroke()
-  }
-  sprites.set(key, canvas)
-  return canvas
-}
-
-function stamp(ctx: CanvasRenderingContext2D, image: HTMLCanvasElement, x: number, y: number, angle: number, size: number) {
-  ctx.save()
-  ctx.translate(x, y)
-  ctx.rotate(angle)
-  ctx.drawImage(image, -size / 2, -size / 2, size, size)
-  ctx.restore()
-}
-
-/** The players at ``positions`` (x0, y0 … x21, y21), from above: shoulder pads in the jersey colour,
- * a helmet in the team's other colour, the number, turned the way he faces (``extras.figures``);
- * legs and arms swing as he runs. A man on the ground lies flat the way he fell, a diving tackler
- * stretches out at the carrier, and a carrier bursting away trails speed lines. */
-export function drawPlayers(ctx: CanvasRenderingContext2D, cam: Camera, positions: ArrayLike<number>, dots: Dots, carrier: number, extras: Extras = {}) {
-  const r = Math.max(8, cam.scale * 0.95) // big enough on a phone for the jersey number
+/** The players at ``positions`` (x0, y0 … x21, y21) from the coach's height: each one's body painted by
+ * the rig (rig/sprites.ts), the ones lower on the screen in front. The carrier has a ring on the grass
+ * at his feet; bursting away he trails speed lines. */
+export function drawPlayers(ctx: CanvasRenderingContext2D, cam: Camera, positions: ArrayLike<number>, squad: Squad) {
   const ratio = ctx.getTransform().a || 1
-  const { offense, defense } = teamLooks(dots)
-  const { figures, poses, burst = 0, prev } = extras
-  if (burst > 0 && carrier >= 0 && prev) speedLines(ctx, cam, positions, prev, carrier, r, burst)
-  ctx.font = `700 ${Math.round(r * 0.95)}px "Barlow Condensed", "Arial Narrow", sans-serif`
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  // the men on the ground first, so the ones standing are drawn over them
+  const size = Math.round(cam.scale * ratio * SIZE)
+  const cell = Math.ceil(size * 3.3)
+  const look: Look = { size, cell, footX: cell / 2, footY: Math.round(cell * 0.62), pitch: PITCH, finish: 'smooth', every: 1 / 26, turns: 0 }
+  const { sheet, figures, carrier } = squad
+  if (!sheet.fit(look)) return
+  const yard = cam.scale * SIZE
+  if (squad.burst > 0 && carrier >= 0 && squad.prev) speedLines(ctx, cam, positions, squad.prev, carrier, yard * 0.62, squad.burst)
+  const spots = Array.from({ length: 22 }, (_, i) => at(cam, positions[2 * i], positions[2 * i + 1]))
+  // shadows on the grass, cast a little to one side
+  for (let i = 0; i < 22; i++) {
+    const [sx, sy] = spots[i]
+    const f = figures[i]
+    const flat = Math.max(f.lie, f.dive ? 0.8 : 0)
+    ctx.fillStyle = 'rgba(4, 18, 9, 0.34)'
+    ctx.beginPath()
+    ctx.ellipse(sx + yard * 0.12, sy + yard * 0.05, yard * (0.44 + 0.5 * flat), yard * (0.27 + 0.1 * flat), flat > 0.5 ? screenAngle(cam, f.lieAngle) : 0, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  if (carrier >= 0 && squad.live) {
+    const [sx, sy] = spots[carrier]
+    ctx.strokeStyle = '#ffc107'
+    ctx.lineWidth = Math.max(2, yard * 0.1)
+    ctx.beginPath()
+    ctx.ellipse(sx, sy, yard * 0.72, yard * 0.58, 0, 0, Math.PI * 2)
+    ctx.stroke()
+  }
+  // the men on the ground first, then everyone from the far side to the near
   const order = Array.from({ length: 22 }, (_, i) => i)
-  if (figures) order.sort((a, b) => figures[b].lie - figures[a].lie)
+  order.sort((a, b) => (figures[a].lie > 0.5 ? 0 : 1) - (figures[b].lie > 0.5 ? 0 : 1) || spots[a][1] - spots[b][1])
   for (const i of order) {
-    const [sx, sy] = at(cam, positions[2 * i], positions[2 * i + 1])
-    const look = i < 11 ? offense : defense
-    const f = figures?.[i]
-    const old = poses?.get(i)
-    const lie = f ? f.lie : old === 'down' ? 1 : 0
-    const dive = f ? f.dive : old === 'dive'
-    const angle = screenAngle(cam, f ? f.heading : i < 11 ? Math.PI / 2 : -Math.PI / 2)
-    let lieAngle = f ? screenAngle(cam, f.lieAngle) : angle + 0.6
-    if (!f && dive && carrier >= 0) {
-      const [cx, cy] = at(cam, positions[2 * carrier], positions[2 * carrier + 1])
-      lieAngle = Math.atan2(cy - sy, cx - sx)
-    }
-    const flat = sprite(look, r, ratio, true)
-    const up = sprite(look, r, ratio, false)
-    if (lie > 0 || dive) {
-      // flat out: on the ground (dimmed a touch), or stretched in a dive
-      if (flat) {
-        ctx.globalAlpha = dive ? 1 : 0.92 * Math.max(lie, 0.001)
-        const reach = dive ? 0.6 * r : 0
-        stamp(ctx, flat, sx + Math.cos(lieAngle) * reach, sy + Math.sin(lieAngle) * reach, lieAngle, 4.4 * r)
-        ctx.globalAlpha = 1
-      }
-      if (dive || lie >= 1) {
-        if (i === carrier) ring(ctx, sx, sy, r * 1.25, r)
-        continue
-      }
-    }
-    // standing (or getting up): legs and arms, then the pads and helmet
-    const stand = 1 - lie
-    ctx.globalAlpha = stand
-    const swing = f ? f.swing : 0
-    const step = f ? Math.sin(f.stride) : 0
-    const cos = Math.cos(angle)
-    const sin = Math.sin(angle)
-    const along = (u: number, v: number): [number, number] => [sx + cos * u - sin * v, sy + sin * u + cos * v]
-    const kick = f ? f.kick : 0
-    const hands = f ? f.hands : 0
-    ctx.fillStyle = look.ring
-    if (f?.kneel) {
-      // down on one knee: the shin and foot folded back behind him
-      for (const [u, v, w] of [[-0.85, 0.35, 0.42], [-0.35, -0.42, 0.3]]) {
-        const [lx, ly] = along(u * r, v * r)
-        ctx.beginPath()
-        ctx.ellipse(lx, ly, w * r, 0.18 * r, angle, 0, Math.PI * 2)
-        ctx.fill()
-      }
-    } else if (kick !== 0) {
-      // the plant foot beside the ball, the kicking leg drawn back or swung through
-      const [px, py] = along(0.1 * r, -0.42 * r)
-      ctx.beginPath()
-      ctx.ellipse(px, py, 0.32 * r, 0.17 * r, angle, 0, Math.PI * 2)
-      ctx.fill()
-      const reach = kick * 1.05 * r
-      const [kx, ky] = along(reach * 0.55, 0.34 * r)
-      ctx.beginPath()
-      ctx.ellipse(kx, ky, 0.25 * r + Math.abs(reach) * 0.5, 0.17 * r, angle, 0, Math.PI * 2)
-      ctx.fill()
-    } else if (swing > 0.05) {
-      for (const side of [-1, 1]) {
-        const [lx, ly] = along(side * step * 0.62 * r * swing - 0.1 * r, side * 0.4 * r)
-        ctx.beginPath()
-        ctx.ellipse(lx, ly, 0.32 * r, 0.17 * r, angle, 0, Math.PI * 2)
-        ctx.fill()
-      }
-    }
-    if (up) stamp(ctx, up, sx, sy, angle, 2.8 * r)
-    if (hands > 0) {
-      // arms out in front: a punter holding the ball out, a holder's hands on it
-      ctx.fillStyle = look.fill
-      ctx.strokeStyle = look.ring
-      ctx.lineWidth = Math.max(1, r * 0.1)
-      for (const side of [-1, 1]) {
-        const [ax, ay] = along(0.8 * r * hands, side * 0.55 * r)
-        ctx.beginPath()
-        ctx.arc(ax, ay, 0.22 * r, 0, Math.PI * 2)
-        ctx.fill()
-        ctx.stroke()
-      }
-    } else if (swing > 0.05 && kick === 0) {
-      // the arms at the ends of the pads, swinging against the legs
-      ctx.fillStyle = look.fill
-      ctx.strokeStyle = look.ring
-      ctx.lineWidth = Math.max(1, r * 0.1)
-      for (const side of [-1, 1]) {
-        const [ax, ay] = along(-side * step * 0.34 * r * swing, side * 1.12 * r)
-        ctx.beginPath()
-        ctx.arc(ax, ay, 0.24 * r, 0, Math.PI * 2)
-        ctx.fill()
-        ctx.stroke()
-      }
-    }
-    if (i === carrier) ring(ctx, sx, sy, r * 1.25, r)
-    const number = dots.jerseys[i]
-    if (number !== null && number !== undefined && r >= 7) {
-      // upright to read, on the back of the pads (behind the helmet)
-      const [nx, ny] = along(-0.42 * r, 0)
-      ctx.lineWidth = Math.max(2, r * 0.22)
-      ctx.strokeStyle = look.fill
-      ctx.strokeText(String(number), nx, ny + 0.5)
-      ctx.fillStyle = look.ink
-      ctx.fillText(String(number), nx, ny + 0.5)
-    }
-    ctx.globalAlpha = 1
+    const f = figures[i]
+    sheet.paint(i, f, screenAngle(cam, f.yaw), { kit: i < 11 ? squad.kits.offense : squad.kits.defense, skin: squad.skins[i], number: squad.jerseys[i] ?? null }, squad.clock, squad.jump)
+    // on whole device pixels, so he stays crisp
+    sheet.stamp(ctx, i, Math.round(spots[i][0] * ratio) / ratio, Math.round(spots[i][1] * ratio) / ratio, 1 / ratio)
   }
 }
 
@@ -414,15 +275,6 @@ export function drawTee(ctx: CanvasRenderingContext2D, cam: Camera, x: number, y
   ctx.fill()
 }
 
-/** The ball carrier's ring. */
-function ring(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, r: number) {
-  ctx.strokeStyle = '#ffc107'
-  ctx.lineWidth = Math.max(2.5, r * 0.28)
-  ctx.beginPath()
-  ctx.arc(x, y, radius, 0, Math.PI * 2)
-  ctx.stroke()
-}
-
 /** A puff of turf where a hard hit lands, ``k`` (0-1) through its life. */
 export function drawPuff(ctx: CanvasRenderingContext2D, cam: Camera, x: number, y: number, k: number, size: number) {
   const [sx, sy] = at(cam, x, y)
@@ -436,35 +288,6 @@ export function drawPuff(ctx: CanvasRenderingContext2D, cam: Camera, x: number, 
     ctx.arc(sx + Math.cos(a) * d, sy + Math.sin(a) * d * 0.8, cam.scale * (0.35 + 0.35 * (1 - k)) * size, 0, Math.PI * 2)
     ctx.fill()
   }
-}
-
-/** Both teams' looks, told apart. Whoever has the ball, the home team wears its colour, so neither
- * changes with possession. */
-export function teamLooks(dots: Pick<Dots, 'offense' | 'defense' | 'home'>) {
-  const host = dotColors(dots[dots.home])
-  const guest = dotColors(dots[dots.home === 'offense' ? 'defense' : 'offense'], host)
-  return dots.home === 'offense' ? { offense: host, defense: guest } : { offense: guest, defense: host }
-}
-
-const TURF = '#1d4a2c'
-const PLAIN = '#e8edf3' // a visitors' white, when neither of their colours will do
-
-/** Whether two jerseys can be told apart: one lighter than the other, and not two of a hue. */
-const apart = (a: string, b: string) => contrast(a, b) >= 1.4 && distance(a, b) >= 200
-
-function dotColors([primary, secondary]: [string, string], against?: { fill: string; helmet: string }) {
-  const onTurf = (c: string) => contrast(c, TURF) >= 1.3
-  // The team's colour, unless it's lost on the grass. The visitors' must stand out from the home
-  // team's too (both dark, or both orange) and not match its helmets (navy and orange against
-  // orange and navy): their other colour, or white.
-  const fill = against
-    ? ([primary, secondary].find((c) => onTurf(c) && apart(c, against.fill) && distance(c, against.helmet) >= 200) ?? (apart(PLAIN, against.fill) ? PLAIN : '#20262e'))
-    : onTurf(primary) ? primary : markColor([primary, secondary])
-  const other = fill === secondary ? primary : secondary
-  const ring = contrast(other, fill) >= 1.5 ? other : contrast('#ffffff', fill) > 2 ? '#ffffff' : '#0b0f14'
-  // the helmet in the team's other colour, unless it would vanish against the jersey
-  const helmet = contrast(other, fill) >= 1.4 ? other : ring
-  return { fill, ring, ink: inkOn(fill), helmet }
 }
 
 function speedLines(ctx: CanvasRenderingContext2D, cam: Camera, positions: ArrayLike<number>, prev: ArrayLike<number>, i: number, r: number, k: number) {
@@ -506,8 +329,8 @@ const LEATHER_DARK = '#4f2611'
  * it tumbles end over end. */
 export function drawBall(ctx: CanvasRenderingContext2D, cam: Camera, x: number, y: number, height: number, look: BallLook = { mode: 'carried', heading: null, spin: 0 }) {
   const [sx, sy] = at(cam, x, y)
-  const size = Math.max(3.5, cam.scale * 0.5)
-  const lift = Math.max(0, height) * cam.scale * 0.55
+  const size = Math.max(3, cam.scale * 0.33)
+  const lift = Math.max(0, height) * cam.scale * TILT
   const grow = look.grow ?? 1 + Math.min(1, Math.max(0, height) * 0.035)
   const along = look.heading ?? (cam.vertical ? -Math.PI / 2 : 0)
   // end over end, the ball's length comes and goes as it turns toward and away from the camera

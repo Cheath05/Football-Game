@@ -93,6 +93,71 @@ export function breakPlan(from: ArrayLike<number>, to: ArrayLike<number>, least:
   return { length, speed: Math.max(BREAK, far / Math.max(0.1, length - SETTLE)) }
 }
 
+const COAST = 3 // how quickly a run eases off after the whistle (a share each second)
+const WALK = 1.9 // yards a second, back toward the huddle
+const MOB = 5.5 // yards a second, to the man who scored
+
+/** From the whistle till the huddle: nobody stops dead. Each man runs on a few steps, easing off, then
+ * walks back toward his huddle; the men on the ground get up first. After a touchdown the scorer's
+ * team runs to him. A tween from the picture's last moment: the same snap gives the same walk. */
+export class WalkOff {
+  private readonly from: Float64Array
+  private readonly velocity: Float64Array
+  private readonly target: Float64Array
+  private readonly wait: Float64Array // when he sets off back
+  private readonly pace: Float64Array
+  private readonly out = new Float64Array(44)
+
+  /** ``from``, ``velocity`` (yd/s): the picture's end. ``huddle``: where they're going (the same
+   * frame). ``down``: who's on the ground, and when he's up. ``scorer``: who scored, or -1. */
+  constructor(from: ArrayLike<number>, velocity: ArrayLike<number>, huddle: ArrayLike<number>, down: ReadonlyMap<number, number>, scorer: number) {
+    this.from = Float64Array.from(from)
+    this.velocity = Float64Array.from(velocity)
+    this.target = Float64Array.from(huddle)
+    this.wait = new Float64Array(22)
+    this.pace = new Float64Array(22)
+    let k = 0
+    for (let i = 0; i < 22; i++) {
+      const up = down.get(i)
+      const speed = Math.hypot(velocity[2 * i], velocity[2 * i + 1])
+      const most = up !== undefined ? 0 : Math.min(1, 7 / Math.max(0.01, speed))
+      this.velocity[2 * i] *= most
+      this.velocity[2 * i + 1] *= most
+      this.wait[i] = up ?? 0.55 + ((i * 7) % 5) * 0.13
+      this.pace[i] = WALK * (0.85 + ((i * 3) % 4) * 0.1)
+      if (scorer < 0 || i < 11 !== scorer < 11) continue
+      if (i === scorer) this.pace[i] = 0
+      else if (Math.hypot(from[2 * i] - from[2 * scorer], from[2 * i + 1] - from[2 * scorer + 1]) < 30) {
+        const a = k++ * 2.4
+        const r = 1.3 + 0.28 * k
+        this.target[2 * i] = Math.min(FIELD_WIDTH, Math.max(0, from[2 * scorer] + Math.cos(a) * r))
+        this.target[2 * i + 1] = Math.min(110, Math.max(-10, from[2 * scorer + 1] + Math.sin(a) * r))
+        this.pace[i] = MOB
+        this.wait[i] = up ?? 0.15 + ((i * 7) % 5) * 0.06
+      }
+    }
+  }
+
+  /** Where everyone is ``t`` seconds after the picture ended. */
+  at(t: number): Float64Array {
+    const slip = (1 - Math.exp(-COAST * Math.max(0, t))) / COAST
+    for (let i = 0; i < 22; i++) {
+      const x = this.from[2 * i] + this.velocity[2 * i] * slip
+      const y = this.from[2 * i + 1] + this.velocity[2 * i + 1] * slip
+      const dx = this.target[2 * i] - x
+      const dy = this.target[2 * i + 1] - y
+      const d = Math.hypot(dx, dy)
+      const on = Math.max(0, t - this.wait[i])
+      // easing into his stride over the first half second
+      const go = Math.min(d, this.pace[i] * (on < 0.5 ? on * on : on - 0.25))
+      const k = d > 1e-6 ? go / d : 0
+      this.out[2 * i] = Math.min(FIELD_WIDTH + 1, Math.max(-1, x + dx * k))
+      this.out[2 * i + 1] = Math.min(111, Math.max(-11, y + dy * k))
+    }
+    return this.out
+  }
+}
+
 /** Both teams between snaps: from where they were at the whistle (seen from the next snap's
  * offense) jogging to their huddles around the spot of the ball. */
 export class Huddles {

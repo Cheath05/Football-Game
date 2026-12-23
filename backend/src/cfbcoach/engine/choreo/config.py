@@ -25,6 +25,26 @@ class SpeedDef(DefModel):
     push: float = Field(gt=0, le=1)
 
 
+class SteerDef(DefModel):
+    accel: float = Field(gt=0)
+    walk: float = Field(gt=0)
+    ease: float = Field(gt=0)
+    beat: float = Field(gt=0)
+    shuffle: float = Field(ge=0)
+    bounce: float = Field(ge=0)
+    lively: float = Field(gt=0)
+    room: float = Field(gt=0)
+    shove: float = Field(ge=0)
+    arm: float = Field(gt=0)
+    shed: Pair
+    wrestle: float = Field(ge=0)
+    weave: float = Field(ge=0)
+    grind: float = Field(gt=0)
+    flow_step: float = Field(gt=0)
+    flow_close: float = Field(gt=0, le=1)
+    flow_slide: float = Field(ge=0, le=1)
+
+
 class BallDef(DefModel):
     gravity: float = Field(gt=0)
     pass_speed: float = Field(gt=0)
@@ -89,6 +109,7 @@ class DownDef(DefModel):
 
 class ChoreoDef(DefModel):
     speed: SpeedDef
+    steer: SteerDef
     ball: BallDef
     pass_: PassDef = Field(alias="pass")
     run: RunDef

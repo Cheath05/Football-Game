@@ -289,3 +289,55 @@ def test_the_kicker_hangs_back_and_makes_the_tackle_he_is_given(make_setup: Make
                 assert hit["who"] == 0 and hit["on"] == 11, (play.text, hit)
                 tackled += 1
     assert waited >= 30 and tackled >= 1, (waited, tackled)
+
+
+def test_nobody_stands_and_watches(make_setup: MakeSetup) -> None:
+    """While the ball's live everyone on his feet has something to do: hardly any man goes 0.7 s
+    under half a yard a second (a holder on his knee, a kneeling quarterback and a foul before
+    the snap aside; a kickoff's from the kick)."""
+    still: dict[str, int] = {}
+    total: dict[str, int] = {}
+    for seed in (1, 2, 3):
+        for tr, play, anim in _traced(make_setup, seed):
+            if tr.kind == "presnap" or play.kind in ("kneel", "spike"):
+                continue
+            frames = anim["frames"]
+            events = anim["events"]
+            start = 3
+            if tr.kind in ("kickoff", "onside"):
+                start += round(next(e["t"] for e in events if e["kind"] == "kick") * 10)
+            stop = min(len(frames) - 1, int(events[-1]["t"] * 10))
+            for i in range(22):
+                if tr.kind in ("fg", "xp") and i == 1:
+                    continue
+                spans = [(a, b) for w, a, b in anim["down"] if w == i]
+                slow = 0
+                for k in range(start + 1, stop + 1):
+                    if any(a - 0.1 <= k / 10 <= b + 0.1 for a, b in spans):
+                        slow = 0
+                        continue
+                    total[play.kind] = total.get(play.kind, 0) + 1
+                    slow = slow + 1 if _moved(frames[k - 1], frames[k], i) < 0.05 else 0
+                    if slow >= 7:
+                        still[play.kind] = still.get(play.kind, 0) + 1
+    assert sum(total.values()) > 200_000
+    assert sum(still.values()) / sum(total.values()) <= 0.005, still
+    assert all(still.get(k, 0) / n <= 0.02 for k, n in total.items()), (still, total)
+
+
+def test_blocks_say_who_has_whom(make_setup: MakeSetup) -> None:
+    """Anim.blocks: a blocker and the opponent he's on, from when to when; they're within arm's
+    reach (give or take a step) all through it, both on their feet."""
+    blocks = 0
+    for play, anim in _anims(make_setup, 1):
+        frames, downs = anim["frames"], anim["down"]
+        for i, d, a, b in anim["blocks"]:
+            assert (i < 11) != (d < 11) and 0.0 <= a < b <= frames[-1][0], (play.text, i, d, a, b)
+            for k in range(round(a * 10), round(b * 10) + 1):
+                f = frames[k]
+                gap = math.hypot(f[5 + 2 * i] - f[5 + 2 * d], f[6 + 2 * i] - f[6 + 2 * d])
+                assert gap <= 2.6, (play.text, i, d, k, gap)
+            mid = 0.5 * (a + b)
+            assert not any(w == i and s <= a and e >= b for w, s, e in downs), (play.text, mid)
+            blocks += 1
+    assert blocks >= 700

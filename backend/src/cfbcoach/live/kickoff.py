@@ -63,6 +63,9 @@ class DynamicKickoff(Kicks):
         live = not (k.oob or k.short or k.touchback)  # it's brought out
         a, b = cfg.kick.kickoff_hang
         t_land = t_kick + a + b * k.distance
+        for i in range(1, 22):  # nobody else moves till it's touched or down
+            if i not in (11, 12):
+                mv[i].calm = t_land
         p0, p1 = (MID, los, 0.3), (lx, ly, 1.2 if live else 0.1)
         sc.ball.fly(t_kick, t_land, p0, p1)
         self.describe("kickoff", t_kick, t_land, p0, p1, snap=0.0, plant=t_plant)
@@ -134,7 +137,7 @@ class DynamicKickoff(Kicks):
         # the other returner leads him out; the front gives ground and each takes a cover man
         lead = [(lx + (3.0 if lx < MID else -3.0), ly - 7.0)]
         front = [(mv[i].last[0] * 0.75 + lx * 0.25, mv[i].last[1] + 5.0) for i in range(13, 22)]
-        self.set_up_return(list(range(12, 22)), lead + front, cover, t_land, 1.0)
+        self.set_up_return(list(range(12, 22)), lead + front, cover, t_land)
         sc.ball.hold(t_catch, 11)
         sc.event(t_catch, "catch")
         self.returned(11, t_catch, (lx, ly), cover)

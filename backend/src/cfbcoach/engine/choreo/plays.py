@@ -8,7 +8,19 @@ import math
 from typing import Any
 
 from cfbcoach.engine.choreo import align
-from cfbcoach.engine.choreo.scene import BALL, MARK, PT, STAY, WIDTH, Scene, clamp_x
+from cfbcoach.engine.choreo.scene import (
+    BALL,
+    BLOCK,
+    COAST,
+    MARK,
+    PT,
+    RUSH,
+    STAY,
+    WIDTH,
+    ZONE,
+    Scene,
+    clamp_x,
+)
 from cfbcoach.engine.config import DROPS
 from cfbcoach.engine.lineup import Man
 from cfbcoach.engine.resolve_pass import PassResult
@@ -72,12 +84,12 @@ class Down:
     def est(self, i: int, t: float, tx: float, ty: float) -> tuple[float, float]:
         return self.sc.est(i, t, tx, ty)
 
-    def meet(self, d: int, x: float, y: float, t: float, frac: float | None = None) -> float:
-        """Defender ``d`` takes his angle to (x, y) to be there at ``t`` (Scene.angle), after
-        his read step. Returns when he gets there."""
+    def meet(self, d: int, x: float, y: float, t: float, on: int) -> float:
+        """Defender ``d`` takes his angle on carrier ``on`` to be at (x, y) at ``t``
+        (Scene.angle), after his read step. Returns when he gets there."""
         self.react(d, 0.3)
         self.scripted.add(d)
-        return self.sc.angle(d, x, y, t, frac)
+        return self.sc.angle(d, x, y, t, on=on)
 
     def snap(self) -> float:
         """The snap: the ball to the quarterback. Returns when he has it."""
@@ -171,7 +183,7 @@ class Down:
             dx, dy = self.est(d, t_meet, nx, py)
             side = 1.0 if dx >= nx else -1.0
             if how == BROKEN:  # he gets there and misses: on the ground
-                got = self.meet(d, nx + side * 0.6, py + 0.3 * forward, t_meet)
+                got = self.meet(d, nx + side * 0.6, py + 0.3 * forward, t_meet, i)
                 if got <= t_meet + 0.25:
                     sc.hit(got, "broken_tackle", d, i, "missed tackle", fall=False,
                            down_for=cfg.down.missed)
@@ -180,7 +192,7 @@ class Down:
                     x, y = nx, py
                     continue
             else:  # he never got a clean shot: he takes his angle and arrives a step late
-                got = self.meet(d, nx + side * 1.3, py - 0.8 * forward, t_meet + 0.15)
+                got = self.meet(d, nx + side * 1.3, py - 0.8 * forward, t_meet + 0.15, i)
             self.mv[d].hold(got + 0.3)
             self.mv[d].then(got + 0.3, BALL, frac=cfg.speed.run)
             x, y = nx, py
@@ -200,11 +212,13 @@ class Down:
         m.stop = 6.0 + 4.0 * self.rnd()
 
     def react(self, i: int, t: float) -> None:
-        """A defender's read step before he's scripted to a spot."""
+        """A man's read step before he's scripted to a spot: a short step up, or back if he's
+        deep."""
         m = self.mv[i]
         if len(m.wp) == 1:
             x, y = m.last
-            m.wp.append((t, x, y))
+            up = 1.0 if i < D0 or y - self.los > 7.0 else -1.0
+            m.wp.append((t, clamp_x(x + self.u(-0.3, 0.3)), y + up * 0.45))
 
     def tackle(self, ci: int, tackler: int, assist: int, t_end: float, forward: int) -> float:
         """The tackler (and an assist) take their angles to meet the carrier at his last spot,
@@ -220,7 +234,7 @@ class Down:
             vx, vy = sx - ex, sy - ey
             n = math.hypot(vx, vy) or 1.0
             off = 0.7 if k == 0 else 1.0
-            arrive = self.meet(d, ex + vx / n * off, ey + vy / n * off, t + 0.15 * k)
+            arrive = self.meet(d, ex + vx / n * off, ey + vy / n * off, t + 0.15 * k, ci)
             if k == 0 and arrive > t + 1e-6:  # the carrier runs on till he's caught
                 t = arrive
         if t > cm.end:
@@ -261,36 +275,40 @@ class Down:
     # --- the line -----------------------------------------------------------------------------
 
     def line(self, rush_to: tuple[float, float], until: float, run: bool) -> None:
-        """Linemen engage: each blocker takes the nearest rusher in front of him, rushers push
-        toward ``rush_to`` (the pocket, or into the backfield on a run) until ``until``, then
-        pursue."""
+        """Linemen engage: each blocker takes the nearest rusher in front of him, and one with
+        nobody helps on the nearest (a pass) or climbs to a linebacker (a run). Rushers work
+        toward ``rush_to``, closing the pocket as they go; on a run they're moved off the ball by
+        how well it's going. From ``until`` the rushers go after the ball and the blockers look
+        for someone else."""
         cfg = self.cfg
         rushers = [d for d in self.rushers if d not in self.scripted]
-        if run and self.tr.call is not None:
-            rushers = [D0 + s for s, _ in self.tr.call.rushers] or rushers
         used: set[int] = set()
         for o in (LT, LG, C, RG, RT):
             if o in self.scripted:
                 continue
             x, y = self.pos0(o)
-            d = self.nearest(x, y + 1.5, [r for r in rushers if r not in self.scripted], used)
+            d = self.nearest(x, y + 1.5, rushers, used)
+            if d < 0 and run:
+                d = self.nearest(x, y + 4, list(range(D0, D0 + 11)), self.scripted | used)
             if d < 0:
-                d = self.nearest(x, y + 4, list(range(D0, D0 + 11)), self.scripted)
-            if d < 0:
-                continue
-            used.add(d)
+                d = self.nearest(x, y + 1.5, rushers or self.rushers, set())
             m = self.mv[o]
-            m.then(0.0, MARK, d, -1.0, 0.95)
-            m.then(until + 0.8, BALL, frac=cfg.speed.jog)  # done blocking: he follows the play
-            m.stop = 4.0 + 5.0 * self.rnd()
+            m.then(0.0, BLOCK, d, frac=cfg.speed.run)
+            used.add(d)
+            if run:
+                m.then(until + 0.8, BLOCK, -1, frac=cfg.speed.run)
+            else:  # it's away: they turn and go after it
+                m.then(until + 0.3 + 0.4 * self.rnd(), BALL, frac=0.7)
+                m.stop = 4.0 + 5.0 * self.rnd()
+        res = self.tr.res
+        drive = max(-1.5, min(2.0, 0.25 * res.yards)) if run and res is not None else 0.0
         for d in rushers:
-            if d in self.scripted:
-                continue
             m = self.mv[d]
             x, y = self.pos0(d)
-            tx = x + (rush_to[0] - x) * 0.5
-            m.then(0.0, PT, tx, rush_to[1], cfg.speed.push)
-            m.then(until, BALL, frac=cfg.speed.run if run else cfg.speed.push)
+            tx = x + (rush_to[0] - x) * (0.5 if run else 0.3)
+            m.due = until
+            m.then(0.0, RUSH, tx, y - 0.4 + drive if run else rush_to[1], 0.7)
+            m.then(until, BALL, frac=cfg.speed.run)
 
     def secondary(self, start: float, marks: dict[int, int] | None = None,
                   zones: dict[int, tuple[float, float]] | None = None, ball_at: float = 0.0,
@@ -308,12 +326,13 @@ class Down:
                 m.then(0.0, MARK, marks[slot], 1.2, cfg.speed.run)
             elif zones and slot in zones:
                 zx, zy = zones[slot]
-                m.then(0.0, PT, zx, zy, cfg.speed.run)
+                m.then(0.0, ZONE, zx, zy, cfg.speed.run)
             else:
                 x, y = self.pos0(d)
-                m.then(0.0, PT, x, y + 1.5, cfg.speed.jog)
+                m.then(0.0, ZONE, x, y + 1.5, cfg.speed.jog)
             if catch is not None:
                 m.then(ball_at + 0.15, PT, catch[0], catch[1], cfg.speed.burst)
+                m.near = 1.5 + 2.5 * self.rnd()
             m.then(start, BALL, frac=cfg.speed.run)
             m.stop = 1.0 + 2.0 * self.rnd()
 
@@ -346,8 +365,7 @@ class Down:
         if keep or pitch:
             rb.go(hole, self.los + 1.0, cfg.speed.run)
             # the fake carried out, he looks for someone to block
-            rb.then(rb.end, MARK, self.nearest(hole, self.los + 4.0, list(range(D0, D0 + 11)),
-                                               set()), -1.0, cfg.speed.run)
+            rb.then(rb.end, BLOCK, -1, frac=cfg.speed.run)
             # the zone read keeps away from the dive; the triple option keeps to the same side
             hole = clamp_x(self.bx + (d if play.pitch >= 0 else -d) * self.u(*cfg.run.outside))
         if pitch:
@@ -379,7 +397,8 @@ class Down:
             self.follow(QB, qb.end + 0.4)
         cm = mv[ci]
         cm.hold(start)
-        t_hole = cm.go(hole, self.los - 0.4, cfg.speed.run)
+        # to the hole (met behind the line, he never gets there)
+        t_hole = cm.go(hole, self.los + min(-0.4, res.yards - 0.6), cfg.speed.run)
         self.scripted.update({QB, ci} | ({RB} if keep or pitch else set()))
         drift = d * self.u(0.0, 3.0) * min(1.0, abs(res.yards) / 10.0)
         ex = hole + drift
@@ -392,15 +411,19 @@ class Down:
                            res.oob)
         t = t_end if res.td else self.tackle(ci, tackler, assist, t_end, 1)
         self.line((hole, self.los - 1.0), t_hole, True)
+        taken = set(self.scripted) | set(self.rushers)
         for o in (X, Z, SLOT, Y, RB):
             if o in self.scripted:
                 continue
             x, y = self.pos0(o)
-            target = self.nearest(x, y + 6, list(range(D0, D0 + 11)), self.scripted)
-            mv[o].then(0.2, MARK, target, -1.2, cfg.speed.run)
+            target = self.nearest(x, y + 6, list(range(D0, D0 + 11)), taken)
+            taken.add(target)
+            mv[o].then(0.1 * self.rnd(), BLOCK, target, frac=cfg.speed.run)
+            mv[o].then(t_hole + 1.5, BLOCK, -1, frac=cfg.speed.run)
         for dd in range(D0, D0 + 11):
-            if dd not in self.scripted:
-                mv[dd].then(0.5, BALL, frac=cfg.speed.run)
+            if dd not in self.scripted and dd not in self.rushers:
+                self.react(dd, 0.4 + 0.2 * self.rnd())
+                mv[dd].then(mv[dd].end, BALL, frac=cfg.speed.run)
                 mv[dd].stop = 1.0 + 2.5 * self.rnd()
         self.outcome(ci, t, end, res.td, res.safety, res.oob, tackler)
 
@@ -677,6 +700,7 @@ class Down:
             if d != cover:  # he breaks on the throw, then pursues
                 m = mv[d]
                 m.then(t_throw + 0.15, PT, cx, cy, cfg.speed.burst)
+                m.near = 1.5 + 2.0 * self.rnd()
                 m.then(t_catch + 0.2, BALL, frac=cfg.speed.run)
                 m.stop = 1.0 + 2.0 * self.rnd()
         marks = {s: o for s, o in align.man_marks(call).items()}
@@ -688,7 +712,7 @@ class Down:
             self.interception(cover, target, t_catch, cx, cy, marks, zones, t_throw)
             return
         if not caught:
-            mv[QB].then(t_catch + 0.2, STAY)
+            mv[QB].then(t_catch + 0.2, COAST)
             sc.event(t_catch, "breakup" if res.pbu is not None else "incomplete",
                      None if res.pbu is None else "pass broken up")
             if res.pbu is not None:
@@ -834,9 +858,7 @@ class Down:
             tx, ty = x + (lane - x) * 0.25 + (3.0 if lane > x else -3.0), y + 5.0
         m.go(clamp_x(tx), min(108.0, ty), cfg.speed.run)
         self.scripted.add(o)
-        d = self.nearest(tx, ty + 2.0, list(range(D0, D0 + 11)), set(self.rushers))
-        if d >= 0:
-            m.then(max(m.end, t_cross), MARK, d, -1.0, cfg.speed.run)
+        m.then(max(m.end, t_cross), BLOCK, -1, frac=cfg.speed.run)
 
     def pressure(self, rusher: int, t_throw: float, t_pressure: float, qx: float,
                  qy: float) -> None:
@@ -865,36 +887,20 @@ class Down:
             x, y = self.pos0(o)
             d = self.nearest(x, y + 3, self.rushers, self.scripted)
             if d >= 0:
-                self.mv[o].then(0.3, MARK, d, -1.0, cfg.speed.run)
+                self.mv[o].then(0.0, BLOCK, d, frac=cfg.speed.run)
 
     def receivers_after(self, t: float, block: bool) -> None:
         """After the ball's caught by someone else they block downfield: each takes the nearest
         defender to him nobody has (``block``); after an incompletion they pull up."""
         cfg = self.cfg
-        taken: set[int] = set(self.rushers)
         for o in (X, Z, SLOT, Y, RB):
             if o in self.scripted:
                 continue
             m = self.mv[o]
             if block:
-                x, y = m.at(t)
-                d = -1
-                best = math.inf
-                for dd in range(D0, D0 + 11):
-                    if dd in taken:
-                        continue
-                    px, py = self.est(dd, t, x, y)
-                    dist = math.hypot(px - x, py - y)
-                    if dist < best:
-                        d, best = dd, dist
-                if d >= 0:
-                    taken.add(d)
-                    m.then(t, MARK, d, -1.0, cfg.speed.run)
-                else:
-                    m.then(t, BALL, frac=cfg.speed.run)
-                    m.stop = 3.0 + 3.0 * self.rnd()
+                m.then(t, BLOCK, -1, frac=cfg.speed.run)
             else:
-                m.then(t, STAY)
+                m.then(t, COAST)
 
     def throwaway(self, t_throw: float, rusher: int, qx: float, qy: float) -> None:
         tr, sc = self.tr, self.sc
@@ -1030,6 +1036,10 @@ class Down:
             if i not in self.scripted:
                 self.mv[i].then(t_catch + 0.2, BALL, frac=cfg.speed.run)
         self.secondary(t_catch + 0.2, marks, zones, t_throw, (cx, cy))
+        for dd in range(D0, D0 + 11):  # his own side turns and blocks for him
+            if dd not in self.scripted:
+                self.mv[dd].then(t_catch + 0.3 + 0.3 * self.rnd(), BLOCK, -1,
+                                 frac=cfg.speed.run)
         if res.def_td:
             self.finish(t, [("td", None)])
             return
@@ -1048,9 +1058,7 @@ class Down:
         qb = self.mv[QB]
         qb.go_by(qb.last[0], self.los - 1.0, max(0.6, t + 0.4))
         sc.event(qb.end, "kneel")
-        for i in range(22):
-            if i != QB:
-                self.mv[i].then(0.0, STAY)
+        self.clinch(qb.end)
         self.finish(qb.end + 0.4)
 
     def spike(self) -> None:
@@ -1061,10 +1069,20 @@ class Down:
         sc.event(t_spike, "spike")
         sc.ball.fly(t_spike, t_spike + 0.2, (qx, qy, 1.5), (qx, qy + 0.5, 0.1))
         sc.ball.dead(t_spike + 0.2, qx, qy + 0.5)
-        for i in range(22):
-            if i != QB:
-                self.mv[i].then(0.0, STAY)
+        self.clinch(t_spike)
         self.finish(t_spike + 0.2)
+
+    def clinch(self, t: float) -> None:
+        """A kneel or a spike: the lines fire out and lean on each other till ``t``, the rest
+        come up a step, and everyone eases off."""
+        self.mv[QB].calm = math.inf
+        self.line((self.bx, self.los), t, True)
+        for i in range(1, 22):
+            m = self.mv[i]
+            if not m.phases:
+                self.react(i, 0.6)
+            m.phases = [ph for ph in m.phases if ph[0] < t]
+            m.then(t, COAST)
 
     def presnap(self) -> None:
         """A foul before the snap: one man moves, the flag, the whistle."""

@@ -1,6 +1,5 @@
-// The side view's colours (docs/LIVE.md, "Side view"): each team's kit, worked out from its two
-// school colours, and the skin tones. The sprites (sprites.ts) are drawn in letters, one per
-// colour slot, and swapped into a team's kit here. Pure: no canvas.
+// The uniforms (docs/LIVE.md, "Players"): each team's kit, worked out from its two school colours, and
+// the skin tones. Both views dress their players from here (rig/kit.ts). Pure: no canvas.
 
 export type Rgb = [number, number, number]
 
@@ -46,22 +45,17 @@ export function shade(c: string, k = 0.3): string {
 export const WHITE = '#f3f2ee'
 export const OUTLINE = '#15171d'
 const MASK = '#a9adb5'
-const SHOES = '#1e2026'
 
 /** A team's uniform. The home team wears its primary colour; the visitors wear white with their
  * colours as trim (as college teams do), unless that would look like the home side. */
 export interface Kit {
   helmet: string
-  helmetShade: string
   stripe: string
   mask: string
   jersey: string
-  jerseyShade: string
   trim: string
   pants: string
-  pantsShade: string
   socks: string
-  shoes: string
 }
 
 function apart(a: string, b: string, at = 110): boolean {
@@ -87,16 +81,12 @@ export function kit(primary: string, secondary: string, home: boolean, against?:
   const socks = jersey === WHITE ? trim : jersey
   return {
     helmet,
-    helmetShade: shade(helmet, 0.32),
     stripe,
     mask: MASK,
     jersey,
-    jerseyShade: shade(jersey, jersey === WHITE ? 0.2 : 0.3),
     trim,
     pants,
-    pantsShade: shade(pants, 0.25),
     socks,
-    shoes: SHOES,
   }
 }
 
@@ -118,55 +108,4 @@ export function skinOf(id: number): number {
   // weighted toward the middle of the range, as rosters are
   const k = (h >>> 0) % 100
   return k < 14 ? 0 : k < 34 ? 1 : k < 58 ? 2 : k < 84 ? 3 : 4
-}
-
-/** The letters the sprites are drawn in, and the colour each takes in a kit with a skin tone.
- * '.' is clear. */
-export const SLOTS = 'oHhsmKkJjtPpwvbLlWy'
-
-export function slotColors(k: Kit, skin: number): string[] {
-  const [s, sd] = SKINS[Math.max(0, Math.min(SKINS.length - 1, skin))]
-  return [
-    OUTLINE, // o
-    k.helmet, // H
-    k.helmetShade, // h
-    k.stripe, // s
-    k.mask, // m
-    s, // K skin
-    sd, // k skin shade
-    k.jersey, // J
-    k.jerseyShade, // j
-    k.trim, // t
-    k.pants, // P
-    k.pantsShade, // p
-    k.socks, // w
-    shade(k.socks, 0.25), // v
-    k.shoes, // b
-    '#7a3b17', // L the ball's leather
-    '#f6f1e6', // l its stripes and laces
-    WHITE, // W
-    '#ffd23f', // y highlight
-  ]
-}
-
-/** A sprite's letters (rows of equal length) as RGBA pixels in ``colors`` (from slotColors). */
-export function recolor(rows: readonly string[], colors: readonly string[]): Uint8ClampedArray {
-  const h = rows.length
-  const w = h ? rows[0].length : 0
-  const out = new Uint8ClampedArray(w * h * 4)
-  const rgbs = colors.map(rgb)
-  for (let y = 0; y < h; y++) {
-    const row = rows[y]
-    for (let x = 0; x < w; x++) {
-      const slot = SLOTS.indexOf(row[x])
-      if (slot < 0) continue
-      const [r, g, b] = rgbs[slot]
-      const o = (y * w + x) * 4
-      out[o] = r
-      out[o + 1] = g
-      out[o + 2] = b
-      out[o + 3] = 255
-    }
-  }
-  return out
 }

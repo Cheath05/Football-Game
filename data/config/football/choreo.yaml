@@ -11,6 +11,25 @@ speed:
   burst: 0.95         # a ball carrier in the open, a tackler closing
   push: 0.3           # an engaged lineman driving his man
 
+steer:                # how a man moves when he isn't on a scripted path
+  accel: 16.0         # yd/s²: how fast he can speed up, slow down or turn
+  walk: 1.0           # yd/s: the slowest anyone goes while the ball's live
+  ease: 6.0           # yd/s² he eases off at when his part is over
+  beat: 4.2           # radians a second: the rhythm of his short steps when he's waiting...
+  shuffle: 1.5        # ...how fast they are (yd/s)
+  bounce: 0.35        # ...and how far they take him on a scripted wait (yards)
+  lively: 1.3         # a scripted stretch slower than this (yd/s) gets them too
+  room: 1.3           # yards teammates keep between them...
+  shove: 5.0          # ...and how hard they move apart when they're closer (yd/s)
+  arm: 0.95           # a blocker stands this far off his man, between him and the ball
+  shed: [1.0, 2.8]    # seconds a block holds a man up before he gets off it
+  wrestle: 1.3        # yd/s side to side while he's held up
+  weave: 1.0          # yards a rusher works either side of his path
+  grind: 1.2          # yd/s: the slowest a rush gets
+  flow_step: 0.4      # a tackler with time re-reads the carrier this often (seconds)...
+  flow_close: 0.6     # ...closes this share of the way before he bursts...
+  flow_slide: 0.35    # ...and slides across this share of the carrier's own move
+
 ball:
   gravity: 10.7       # yd/s² (32 ft/s²): a kick's arc
   pass_speed: 21.0    # yd/s, a thrown ball's average over the ground

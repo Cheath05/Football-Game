@@ -17,12 +17,15 @@ import type {
 import { Bodies } from './bodies'
 import { camera, FIELD_WIDTH, drawBall, drawBurst, drawField, drawPlayers, drawPop, drawPuff, drawTee, type BallLook, type Camera } from './draw'
 import { type ClockBase, gameAfter, parseClock, playAfter } from './clock'
-import { burstAway, flight, impacts, poses, slowFactor, type AnimEvent, type Impact } from './fx'
+import { burstAway, flight, impacts, slowFactor, type AnimEvent, type Impact } from './fx'
 import { isTwoMinuteWarning } from './bug'
-import { breakPlan, Huddles, moveToward } from './huddle'
+import { breakPlan, Huddles, huddleSpots, moveToward, spotX, toFrame, WalkOff } from './huddle'
 import { getPrefs } from './settings'
 import { landedBy } from './broadcast'
+import { kit, type Kit } from './pixel/palette'
 import { PixelView, type PixelEffect } from './pixel/render'
+import { marks } from './rig/acts'
+import { PlayerSheet, skinFor } from './rig/sprites'
 import { crowdBed, playCues, replayCues, type Cue } from './cues'
 import { haptic } from './haptics'
 import { animLength, clampTime, keepReplay, stepReplay, type Replay } from './replay'
@@ -171,6 +174,10 @@ export class LiveDirector {
   private inset = { bottom: 0, right: 0 } // the part of the canvas a panel covers (CSS px)
   // The players' figures (bodies.ts): facing, stride, on the ground; and the turf thrown up by hits.
   private bodies = new Bodies()
+  private walk: WalkOff | null = null // after the whistle, back toward the huddle
+  private sheet = new PlayerSheet() // the coach's view's players
+  private drawn: { anim: Anim | null; t: number } = { anim: null, t: 0 }
+  private kits: { key: string; home: Kit; away: Kit } | null = null
   private frameDt = 0 // game seconds since the last frame
   private hits: { t: number; who: number; force: number }[] = []
   private hitsFired = 0
@@ -470,7 +477,8 @@ export class LiveDirector {
     if (!r) return
     for (let k = 6; k >= 0; k--) {
       const at = Math.max(0, r.t - k * 0.05)
-      this.replayBodies.update(interpolate(r.item.anim, at).positions, at, 0.05, null, reducedMotion())
+      const pose = interpolate(r.item.anim, at)
+      this.replayBodies.update(pose.positions, { t: at, dt: k === 6 ? 0 : 0.05, after: null, still: reducedMotion(), stage: 'play', ball: pose.ball, carrier: pose.carrier })
     }
   }
 
@@ -552,7 +560,10 @@ export class LiveDirector {
       const anim = ended.anim
       const pose = interpolate(anim, playLength(anim))
       const jerseys = anim.ids.map((id) => this.view.roster[String(id)]?.jersey ?? null)
-      this.huddles.whistle(pose.positions, jerseys, ended.play.offense !== shown.offense, pose.ball[0], shown.yardline, this.tempo === 'no_huddle')
+      const flip = ended.play.offense !== shown.offense
+      const where = this.walk ? this.walk.at(this.phaseTime) : pose.positions
+      this.huddles.whistle(where, jerseys, flip, pose.ball[0], shown.yardline, this.tempo === 'no_huddle')
+      if (flip) this.bodies.flip()
     } else if (shown && (this.respot || !this.huddles.active)) {
       this.huddles.whistle(null, [], false, 26.65, shown.yardline, false)
     }
@@ -560,6 +571,7 @@ export class LiveDirector {
     if (this.respot && shown) this.spot(shown)
     this.respot = false
     this.current = null
+    this.walk = null
     this.phaseTime = 0
     const notice = this.takeNotice()
     this.phaseLength = notice ? NOTICE + HUDDLE : this.tempo === 'no_huddle' ? NO_HUDDLE : HUDDLE
@@ -837,6 +849,14 @@ export class LiveDirector {
     this.phaseTime = 0
     this.phaseLength = tone === 'plain' ? RESULT : HOLD
     if (item.anim) {
+      // nobody stops dead at the whistle: they ease off and walk back, or run to the man who scored
+      const anim = item.anim
+      const end = playLength(anim)
+      const before = Float64Array.from(interpolate(anim, Math.max(0, end - 0.2)).positions)
+      const last = interpolate(anim, end)
+      const flip = item.play.offense !== item.state.offense
+      const spots = huddleSpots(spotX(flip ? FIELD_WIDTH - last.ball[0] : last.ball[0]), item.state.yardline)
+      this.walk = reducedMotion() ? null : new WalkOff(last.positions, before.map((v, k) => (last.positions[k] - v) / 0.2), toFrame(spots, flip), this.bodies.stillDown(end), marks(anim).scorer)
       this.kept = keepReplay(this.kept, { play: item.play, anim: item.anim, short: shortYardage(item.play) })
     }
     this.publish({
@@ -909,6 +929,7 @@ export class LiveDirector {
         moveToward(this.breakFrom, item.anim.pre, this.phaseTime, this.breakSpeed, this.breakOut)
         positions = this.breakOut
       }
+      if (phase === 'result' && this.walk && !rp) positions = this.walk.at(this.phaseTime)
       ball = pose.ball
       carrier = pose.carrier
     } else if (shown) {
@@ -930,7 +951,8 @@ export class LiveDirector {
     if (positions && !(rp && this.frameDt <= 0)) {
       // (a replay held still keeps the facing it settled on)
       const snapT = item?.anim && (phase === 'play' || phase === 'result') ? t : null
-      bodies.update(positions, snapT, this.frameDt, phase === 'result' ? this.phaseTime : null, still, phase === 'set')
+      const stage = !item?.anim ? 'between' : phase === 'set' ? 'set' : 'play'
+      bodies.update(positions, { t: snapT, dt: this.frameDt, after: phase === 'result' ? this.phaseTime : null, still, stage, ball, carrier })
     }
     const jerseys = item?.anim ? item.anim.ids.map((id) => this.view.roster[String(id)]?.jersey ?? null) : this.huddles.jerseys
     const kick = item?.anim?.kick
@@ -1003,13 +1025,30 @@ export class LiveDirector {
     for (const p of this.puffs) drawPuff(ctx, cam, p.x, p.y, (this.clock - p.at) / PUFF, p.size)
     // a kickoff's tee, until the ball comes down
     if (kick && (kick.kind === 'kickoff' || kick.kind === 'onside') && t < kick.land) drawTee(ctx, cam, kick.from[0], kick.from[1])
-    if (positions && item?.anim) {
-      const extras = { figures: bodies.figures, poses: poses(item.anim, t), burst: still ? 0 : burstAway(item.anim, t), prev: prev?.positions ?? null }
-      drawPlayers(ctx, cam, positions, { offense: [offense.color_primary, offense.color_secondary], defense: [defense.color_primary, defense.color_secondary], jerseys, home: offenseSide === 'home' ? 'offense' : 'defense' }, carrier, extras)
-    } else if (positions) {
-      drawPlayers(ctx, cam, positions, { offense: [offense.color_primary, offense.color_secondary], defense: [defense.color_primary, defense.color_secondary], jerseys, home: offenseSide === 'home' ? 'offense' : 'defense' }, -1, { figures: this.bodies.figures })
+    // a ball on the grass is under the men over it
+    const grounded = ball !== null && (ball[2] < 0.4 || phase === 'set') && !(positions && bodies.figures.some((f) => f.ball))
+    if (ball && grounded) drawBall(ctx, cam, ball[0], ball[1], ball[2], ballLook(item?.anim ?? null, t, ball, prev, cam))
+    if (positions) {
+      const { home: hk, away: ak } = this.kitsOf(home, away)
+      const hosts = offenseSide === 'home'
+      const anim = item?.anim ?? null
+      const live = anim !== null && phase === 'play' && t > 0.3 && t < marks(anim).whistleAt
+      drawPlayers(ctx, cam, positions, {
+        sheet: this.sheet,
+        figures: bodies.figures,
+        kits: { offense: hosts ? hk : ak, defense: hosts ? ak : hk },
+        skins: Array.from({ length: 22 }, (_, i) => skinFor(jerseys[i], i, i < 11 === hosts, home.key)),
+        jerseys,
+        carrier,
+        live,
+        burst: still || !anim ? 0 : burstAway(anim, t),
+        prev: prev?.positions ?? null,
+        clock: this.clock,
+        jump: turned || anim !== this.drawn.anim || Math.abs(t - this.drawn.t) > 0.4,
+      })
+      this.drawn = { anim, t }
     }
-    if (ball) drawBall(ctx, cam, ball[0], ball[1], ball[2], ballLook(item?.anim ?? null, t, ball, prev, cam))
+    if (ball && !grounded && !(positions && bodies.figures.some((f) => f.ball))) drawBall(ctx, cam, ball[0], ball[1], ball[2], ballLook(item?.anim ?? null, t, ball, prev, cam))
     for (const e of this.effects) {
       const team = e.impact.side === 'offense' ? offense : defense
       const age = this.clock - e.at
@@ -1020,6 +1059,16 @@ export class LiveDirector {
       const team = pop.impact.side === 'offense' ? offense : defense
       drawPop(ctx, cam, pop.impact.text, team.color_primary, team.color_secondary, (this.clock - pop.at) / POP, still)
     }
+  }
+
+  /** Both teams' uniforms, the same in both views. */
+  private kitsOf(home: LiveTeam, away: LiveTeam): { home: Kit; away: Kit } {
+    const key = `${home.color_primary}|${home.color_secondary}|${away.color_primary}|${away.color_secondary}`
+    if (this.kits?.key !== key) {
+      const hk = kit(home.color_primary, home.color_secondary, true)
+      this.kits = { key, home: hk, away: kit(away.color_primary, away.color_secondary, false, hk) }
+    }
+    return this.kits
   }
 
   destroy() {
@@ -1120,7 +1169,7 @@ function hitSize(anim: Anim, event: AnimEvent): number {
 
 /** The picture at ``t`` seconds into the snap: the 10 Hz frames joined smoothly (eased between
  * neighbours), the ball's height too. */
-function interpolate(anim: Anim, t: number, out: Float64Array = scratch): Pose {
+export function interpolate(anim: Anim, t: number, out: Float64Array = scratch): Pose {
   const frames = anim.frames
   if (frames.length === 0) return setPose(anim)
   if (t <= frames[0][0]) return { positions: frames[0].slice(5), ball: [frames[0][1], frames[0][2], frames[0][3]], carrier: frames[0][4] }

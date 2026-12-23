@@ -3,9 +3,13 @@ import type { Figure } from '../bodies'
 import { shotFor } from '../broadcast'
 import type { Impact } from '../fx'
 import { drawOutlined, drawText, textWidth } from './font'
-import { kit, lightness, mix, shade, skinOf, type Kit } from './palette'
-import { carrierAt, catching, celebrating, linemen, marks, pickFrame, throwing, type PoseInput } from './pose'
-import { BALL_FRAMES, GRASS_A, paintBall, paintCrowd, paintPost, paintShadow, paintStadium, POST_H, POST_W, type SceneTeam } from './scene'
+import { kit, lightness, mix, shade, type Kit } from './palette'
+import { carrierAt, marks } from '../rig/acts'
+import { ramps } from '../rig/kit'
+import { Raster } from '../rig/raster'
+import type { V3 } from '../rig/skeleton'
+import { ballShapes, PlayerSheet, skinFor } from '../rig/sprites'
+import { benchMen, FINE, GRASS_A, paintCrowd, paintPost, paintShadow, paintStadium, POST_H, POST_W, SIDE_LOOK, type SceneTeam } from './scene'
 import {
   attacksRight,
   FIELD_H,
@@ -13,11 +17,12 @@ import {
   FIELD_WIDTH,
   FRONT_ROWS,
   leftEnd,
+  NEAR_SIDE,
   SCENE_H,
+  PPY,
   SCENE_W,
   sceneX,
   sceneY,
-  screenFacing,
   SideRig,
   SKY,
   STANDS,
@@ -25,7 +30,6 @@ import {
   worldV,
   type View,
 } from './sideCamera'
-import { ANCHOR_X, ANCHOR_Y, CELL_W, FRAME, SpriteBank } from './sprites'
 
 // The side view's renderer (docs/LIVE.md, "Side view"): each frame it draws the stadium, the
 // crowd, the field's lines for this down, the players (deepest first, so the nearer ones stand in
@@ -83,6 +87,7 @@ const POP = 1.1
 const BURST = 0.45
 const PUFF = 0.55
 const KICKS = new Set<PlayKind>(['punt', 'kickoff', 'onside', 'fg', 'xp'])
+const BALL_RAMPS = ramps(kit('#808080', '#ffffff', true), 0)
 const LOS_BLUE = '#58b4ff'
 const FIRST_YELLOW = '#ffd23f'
 
@@ -99,17 +104,18 @@ export class PixelView {
   private crowd: (HTMLCanvasElement | null)[] = []
   private stadiumKey = ''
   private teamsKey = ''
-  private banks: Record<Side, SpriteBank> | null = null
+  private sheet = new PlayerSheet()
+  private lastAnim: Anim | null = null
+  private lastT = 0
+  private men: ReturnType<typeof benchMen> = []
   private teams: Record<Side, SceneTeam> | null = null
   private posts: [HTMLCanvasElement | null, HTMLCanvasElement | null] = [null, null]
-  private balls: (HTMLCanvasElement | null)[] = []
+  private ballRaster = new Raster(24, 24)
+  private ballCanvas: HTMLCanvasElement | null = null
   private shadow: HTMLCanvasElement | null = null
   private shadowWide: HTMLCanvasElement | null = null
   private ballShadow: HTMLCanvasElement | null = null
   private pops = new Map<string, HTMLCanvasElement | null>()
-  private facing = new Int8Array(22).fill(1)
-  private last = new Float64Array(44)
-  private seen = false
   private order: number[] = []
   private depth = new Float64Array(24)
   private lastLeft: Side | null = null
@@ -129,27 +135,27 @@ export class PixelView {
   /** The picture changed games or was left: start the camera afresh next time. */
   reset() {
     this.rig = new SideRig()
-    this.seen = false
     this.drive = null
   }
 
   private ensureTeams(home: LiveTeam, away: LiveTeam) {
     const key = `${home.key}|${home.color_primary}|${home.color_secondary}|${away.key}|${away.color_primary}|${away.color_secondary}`
-    if (key === this.teamsKey && this.banks && this.teams) return
+    if (key === this.teamsKey && this.teams) return
     const hk = kit(home.color_primary, home.color_secondary, true)
     const ak = kit(away.color_primary, away.color_secondary, false, hk)
-    this.banks = { home: new SpriteBank(hk), away: new SpriteBank(ak) }
     this.teams = { home: teamOf(home, hk), away: teamOf(away, ak) }
     this.teamsKey = key
     this.stadiumKey = ''
     this.crowd = paintCrowd(this.teams.home, this.teams.away)
     if (!this.posts[0]) {
       this.posts = [paintPost(-1), paintPost(1)]
-      this.balls = BALL_FRAMES.map(paintBall)
-      this.shadow = paintShadow(11, 3, 0.38)
-      this.shadowWide = paintShadow(19, 4, 0.34)
-      this.ballShadow = paintShadow(5, 2, 0.4)
+      this.shadow = paintShadow(24, 8, 0.36)
+      this.shadowWide = paintShadow(40, 10, 0.32)
+      this.ballShadow = paintShadow(9, 4, 0.4)
+      this.ballCanvas = document.createElement('canvas')
+      this.ballCanvas.width = this.ballCanvas.height = this.ballRaster.w
     }
+    this.men = [...benchMen(this.teams.home, FIELD_TOP - 4, false, 1), ...benchMen(this.teams.away, FIELD_TOP + FIELD_H + NEAR_SIDE - 3, true, 2)]
   }
 
   private ensureStadium(period: number) {
@@ -176,14 +182,12 @@ export class PixelView {
   draw(p: PixelInput) {
     this.ensureTeams(p.home, p.away)
     this.ensureStadium(p.period)
-    const banks = this.banks!
     const right = attacksRight(p.offense, p.period)
     const left = leftEnd(p.period)
     // the teams change ends at a quarter: the camera cuts to the new side
     const flipped = this.lastLeft !== null && this.lastLeft !== left
     this.lastLeft = left
     const cut = p.cut || flipped
-    if (flipped) this.seen = false
     this.noteDrive(p)
 
     // the camera
@@ -191,16 +195,23 @@ export class PixelView {
     const speed = p.prevBall && p.ball ? (p.ball[1] - p.prevBall[1]) / 0.1 : 0
     const shot = shotFor({ kind: p.kind, stage: p.stage, landed: p.landed })
     const view = this.rig.update(p.dt, p.cssW, p.cssH, p.ratio, { stage: p.stage, shot, right, los: p.los ?? ball[1], ball, speed }, p.inset, cut)
-    const g = this.ensureBuffer(view.width + 2, view.height + 2)
+    const g = this.ensureBuffer((view.width + 2) * FINE, (view.height + 2) * FINE)
     if (!g) return
     const ox = Math.floor(view.left)
     const oy = Math.floor(view.top)
     const W = view.width + 1
     const H = view.height + 1
 
+    // the stadium, the lines and the words in its own pixels; the players in finer ones
+    g.imageSmoothingEnabled = false
+    g.setTransform(FINE, 0, 0, FINE, 0, 0)
     this.backdrop(g, ox, oy, W, H, p)
+    g.setTransform(1, 0, 0, 1, 0, 0)
+    for (const m of this.men) if (m.image) g.drawImage(m.image, Math.round((m.x - ox) * FINE) - SIDE_LOOK.footX, Math.round((m.y - oy) * FINE) - SIDE_LOOK.footY)
+    g.setTransform(FINE, 0, 0, FINE, 0, 0)
     this.marks(g, ox, oy, p, right)
-    this.players(g, ox, oy, p, right, banks)
+    this.players(g, ox, oy, p, right)
+    g.setTransform(FINE, 0, 0, FINE, 0, 0)
     this.effects(g, ox, oy, p, right, view)
 
     // up to the screen: whole device pixels per native pixel, scrolled by whole device pixels
@@ -211,7 +222,7 @@ export class PixelView {
     const shake = p.shake ? Math.round(Math.sin(p.clock * 71) * p.shake * 8 * dev * 0.3) : 0
     const fx = -Math.round((view.left - ox) * dev) + shake
     const fy = -Math.round((view.top - oy) * dev)
-    ctx.drawImage(this.buffer!, 0, 0, W, H, fx, fy, W * dev, H * dev)
+    ctx.drawImage(this.buffer!, 0, 0, W * FINE, H * FINE, fx, fy, W * dev, H * dev)
   }
 
   /** The current drive's start: the first scrimmage snap of a possession (in the offense's frame). */
@@ -290,108 +301,71 @@ export class PixelView {
 
   // --- The players, the posts and the ball -----------------------------------------------------------
 
-  private players(g: CanvasRenderingContext2D, ox: number, oy: number, p: PixelInput, right: boolean, banks: Record<Side, SpriteBank>) {
+  private players(g: CanvasRenderingContext2D, ox: number, oy: number, p: PixelInput, right: boolean) {
     const pos = p.positions
     const defense: Side = p.offense === 'home' ? 'away' : 'home'
     const m = p.anim ? marks(p.anim) : null
     const playing = p.stage === 'play'
-    const t = p.t
-    const tick = Math.floor(p.clock * 4)
-    const scrimmage = p.kind !== null && !KICKS.has(p.kind)
-    const passing = p.kind === 'pass' || p.kind === 'sack' || p.kind === 'scramble'
-    const throwAt = m && m.throwAt >= 0 ? m.throwAt : Infinity
-    // the ball in a carrier's hands is drawn with him
-    const carrier = p.carrier
+    const { t, carrier } = p
     let ballInHands = false
+    // a jump in the picture (a scrub, a new snap) repaints everyone; else each man in his turn
+    const jump = p.cut || p.anim !== this.lastAnim || Math.abs(t - this.lastT) > 0.4
+    this.lastAnim = p.anim
+    this.lastT = t
+    this.sheet.fit(SIDE_LOOK)
     // depth order: the players and both goalposts, the farthest first
     const order = this.order
     order.length = 0
     const n = pos ? 22 : 0
     for (let i = 0; i < n; i++) {
-      this.depth[i] = worldV(pos![2 * i], right)
+      // the men on the ground lie under the ones standing over them
+      this.depth[i] = worldV(pos![2 * i], right) - (p.figures[i].lie > 0.5 ? 0.9 : 0)
       order.push(i)
     }
     this.depth[22] = FIELD_WIDTH / 2
     this.depth[23] = FIELD_WIDTH / 2 + 0.01
     order.push(22, 23)
     insertionSort(order, this.depth)
+    // the shadows first: nobody stands in front of his own team-mate's feet
+    g.setTransform(1, 0, 0, 1, 0, 0)
+    for (let i = 0; i < n; i++) {
+      const f = p.figures[i]
+      const wide = f.lie > 0.5 || f.dive
+      const sh = wide ? this.shadowWide : this.shadow
+      const [sx, sy] = this.spot(pos!, i, ox, oy, right)
+      if (sh) g.drawImage(sh, sx - (sh.width >> 1), sy - (sh.height >> 1))
+    }
+    this.speedLines(g, ox, oy, p, right)
     for (const i of order) {
       if (i >= 22) {
         const post = this.posts[i - 22]
         if (!post) continue
         const u = i === 22 ? -10 : 110
+        g.setTransform(FINE, 0, 0, FINE, 0, 0)
         g.drawImage(post, Math.round(sceneX(u)) - ox - POST_W / 2, Math.round(sceneY(FIELD_WIDTH / 2)) - oy - (POST_H - 1))
+        g.setTransform(1, 0, 0, 1, 0, 0)
         continue
       }
-      const x = pos![2 * i]
-      const y = pos![2 * i + 1]
       const f = p.figures[i]
       const team: Side = i < 11 ? p.offense : defense
-      const sx = Math.round(sceneX(worldU(y, right))) - ox
-      const sy = Math.round(sceneY(worldV(x, right))) - oy
-      // which way he faces on the screen (keeping the last way while he goes straight across)
-      const dy = this.seen ? y - this.last[2 * i + 1] : 0
-      const moving = p.frameDt > 1e-4 ? Math.abs(dy) / p.frameDt : 0
-      const backpedal =
-        playing && passing && i >= 11 && t < throwAt && t > 0.2 && f.swing > 0.15 && dy > 0 && moving > 1 && moving < 6.5 && !(f.lie > 0)
-      let face = screenFacing(f.heading, right)
-      if (backpedal) face = right ? -1 : 1
-      else if (p.stage === 'set') face = (i < 11) === right ? 1 : -1
-      if (face !== 0 && f.lie <= 0) this.facing[i] = face
-      const carrying = playing && i === carrier && t > 0.12 && (p.ball?.[2] ?? 0) < 2.2
-      const lieFront = f.lie > 0 && screenFacing(f.lieAngle, right, 0) === this.facing[i]
-      const pose: PoseInput = {
-        lie: f.lie,
-        lieFront,
-        dive: f.dive,
-        kick: f.kick,
-        hands: f.hands,
-        kneel: f.kneel,
-        swing: f.swing,
-        stride: f.stride,
-        engaged: playing && f.swing < 0.3 && !carrying && this.engaged(pos!, i),
-        carrying,
-        stance: p.stage === 'set' && scrimmage && f.swing < 0.1 && (i < 11 ? i >= 1 && i <= 5 : linemen(p.anim?.roles[i])),
-        throwing: m && playing ? throwing(m, i, t) : 0,
-        catching: m && playing ? catching(m, i, t) : false,
-        celebrating: m && p.stage === 'play' ? celebrating(m, pos!, i, t) : false,
-        backpedal,
-        tick: tick + i,
-      }
-      let frame = pickFrame(pose)
-      if (frame === FRAME.lieFront || frame === FRAME.lieBack) {
-        // lying, his head the way he fell
-        const head = screenFacing(f.lieAngle, right, 0) || this.facing[i]
-        this.facing[i] = head > 0 ? 1 : -1
-      }
-      const flip = this.facing[i] < 0
-      const flat = frame === FRAME.lieFront || frame === FRAME.lieBack || frame === FRAME.dive
-      // his shadow, then him
-      const sh = flat ? this.shadowWide : this.shadow
-      if (sh) g.drawImage(sh, sx - (sh.width >> 1), sy - 1)
-      const jersey = p.jerseys[i]
-      const skin = skinOf((jersey ?? i + 100) * 7 + (team === 'home' ? 1 : 2) + p.home.key.length * 131)
-      const sprite = banks[team].get(frame, skin, flip)
-      const lift = frame === FRAME.dive ? 3 : 0
-      if (sprite) g.drawImage(sprite, sx - (flip ? CELL_W - 1 - ANCHOR_X : ANCHOR_X), sy - ANCHOR_Y - lift)
-      const inHands = carrying && frame !== FRAME.lieBack && frame !== FRAME.lieFront && frame !== FRAME.fall && frame !== FRAME.dive && (frame === FRAME.carryStand || (frame >= FRAME.carry0 && frame <= FRAME.carry3))
-      if (inHands) ballInHands = true
+      const [sx, sy] = this.spot(pos!, i, ox, oy, right)
+      const jersey = p.jerseys[i] ?? null
+      // his facing on the screen: along the field is across it, the near sideline toward us
+      const way = right ? 1 : -1
+      const yaw = Math.atan2(way * Math.cos(f.yaw), way * Math.sin(f.yaw))
+      this.sheet.paint(i, f, yaw, { kit: this.teams![team].kit, skin: skinFor(jersey, i, team === 'home', p.home.key), number: jersey }, p.clock, jump)
+      this.sheet.stamp(g, i, sx, sy)
+      if (f.ball) ballInHands = true
       // the man with the ball: a small marker over his head while it's live
-      if (i === carrier && playing && t > 0.3 && !flat && frame !== FRAME.fall && p.stage === 'play' && (!m || m.tdAt < 0 || t < m.tdAt)) {
+      if (i === carrier && playing && t > 0.3 && f.lie < 0.3 && !f.dive && (!m || ((m.tdAt < 0 || t < m.tdAt) && t < m.whistleAt))) {
+        const top = sy - 53
         g.fillStyle = '#15171d'
-        g.fillRect(sx - 3, sy - 27, 7, 1)
-        g.fillRect(sx - 2, sy - 26, 5, 1)
+        for (let k = 0; k < 6; k++) g.fillRect(sx - 6 + k, top + k, 12 - 2 * k, 1)
         g.fillStyle = FIRST_YELLOW
-        g.fillRect(sx - 2, sy - 28, 5, 1)
-        g.fillRect(sx - 1, sy - 27, 3, 1)
-        g.fillRect(sx, sy - 26, 1, 1)
+        for (let k = 0; k < 4; k++) g.fillRect(sx - 4 + k, top + 1 + k, 8 - 2 * k, 1)
       }
     }
-    for (let i = 0; i < n; i++) {
-      this.last[2 * i] = pos![2 * i]
-      this.last[2 * i + 1] = pos![2 * i + 1]
-    }
-    this.seen = n > 0
+    g.setTransform(FINE, 0, 0, FINE, 0, 0)
     // the kickoff's tee
     if (p.tee) {
       const tx = Math.round(sceneX(worldU(p.tee[1], right))) - ox
@@ -401,46 +375,65 @@ export class PixelView {
       g.fillStyle = '#c95500'
       g.fillRect(tx, ty - 2, 1, 1)
     }
+    g.setTransform(1, 0, 0, 1, 0, 0)
     if (p.ball && !ballInHands) this.ball(g, ox, oy, p, right)
   }
 
-  /** Whether player ``i`` is squared up to an opponent (close and slow: a block). */
-  private engaged(pos: ArrayLike<number>, i: number): boolean {
-    const lo = i < 11 ? 11 : 0
-    const x = pos[2 * i]
-    const y = pos[2 * i + 1]
-    for (let j = lo; j < lo + 11; j++) {
-      const dx = pos[2 * j] - x
-      const dy = pos[2 * j + 1] - y
-      if (dx * dx + dy * dy < 1.4 * 1.4) return true
+  /** The carrier's speed lines, bursting away from a missed tackle: low and faint behind him, under
+   * everyone (in the players' pixels). */
+  private speedLines(g: CanvasRenderingContext2D, ox: number, oy: number, p: PixelInput, right: boolean) {
+    if (p.burst <= 0 || p.carrier < 0 || !p.positions || !p.prevBall || !p.ball) return
+    const [sx, sy] = this.spot(p.positions, p.carrier, ox, oy, right)
+    const dir = Math.sign(worldU(p.ball[1], right) - worldU(p.prevBall[1], right)) || 1
+    const len = Math.round(8 + 18 * p.burst)
+    g.fillStyle = '#ffffff'
+    for (const [dy, extra] of [[-34, 2], [-26, 9], [-17, 4], [-9, 11]] as const) {
+      // fading out behind him
+      for (let k = 0; k < 3; k++) {
+        g.globalAlpha = 0.6 * p.burst * (1 - k / 3)
+        const w = Math.round(len / 3)
+        g.fillRect(dir > 0 ? sx - 14 - extra - w * (k + 1) : sx + 14 + extra + w * k, sy + dy, w, 1)
+      }
     }
-    return false
+    g.globalAlpha = 1
+  }
+
+  /** Where player ``i``'s feet are in the buffer (the players' pixels). */
+  private spot(pos: ArrayLike<number>, i: number, ox: number, oy: number, right: boolean): [number, number] {
+    return [Math.round((sceneX(worldU(pos[2 * i + 1], right)) - ox) * FINE), Math.round((sceneY(worldV(pos[2 * i], right)) - oy) * FINE)]
   }
 
   private ball(g: CanvasRenderingContext2D, ox: number, oy: number, p: PixelInput, right: boolean) {
     const [bx, by, bh] = p.ball!
     const u = worldU(by, right)
     const v = worldV(bx, right)
-    const sx = Math.round(sceneX(u)) - ox
-    const groundY = Math.round(sceneY(v)) - oy
-    const sy = Math.round(sceneY(v, Math.max(0, bh))) - oy
-    if (this.ballShadow && bh > 0.4) g.drawImage(this.ballShadow, sx - 2, groundY - 1)
-    // which way it's turned: a spiral points along its flight (laces rolling round), a kick
-    // tumbles end over end, a dead or carried ball lies along the field
-    let k = 0
+    const sx = Math.round((sceneX(u) - ox) * FINE)
+    const groundY = Math.round((sceneY(v) - oy) * FINE)
+    const sy = Math.round((sceneY(v, Math.max(0.15, bh)) - oy) * FINE)
+    if (this.ballShadow) g.drawImage(this.ballShadow, sx - 4, groundY - 2)
+    // which way it's turned: a spiral's nose follows its flight, the laces rolling round; a kick
+    // tumbles end over end; a dead ball lies along the field
+    let d: V3 = [1, 0, 0]
+    let roll = 0.5
     const mode = flightOf(p)
-    if (mode === 'spiral' && p.prevBall) {
-      const du = worldU(by, right) - worldU(p.prevBall[1], right)
+    if (p.prevBall && mode !== 'carried') {
+      const du = u - worldU(p.prevBall[1], right)
+      const dv = v - worldV(p.prevBall[0], right)
       const dh = bh - p.prevBall[2]
-      const slope = Math.abs(du) > 0.05 ? dh / Math.abs(du) : 0
-      if (slope > 0.35) k = du >= 0 ? 2 : 4
-      else if (slope < -0.35) k = du >= 0 ? 4 : 2
-      else k = Math.floor(p.t * 14) % 2
-    } else if (mode === 'tumble') {
-      k = [0, 2, 3, 4][Math.floor(p.t * 9) % 4]
+      const n = Math.hypot(du, dv, dh)
+      if (n > 0.05) d = [du / n, (dv * 0.35 - dh * 0.94) / n, (dv * 0.94 + dh * 0.35) / n]
+      if (mode === 'tumble') {
+        const a = p.t * 11
+        d = [Math.cos(a) * (du >= 0 ? 1 : -1), Math.sin(a), 0.2]
+      } else roll = p.t * 24
     }
-    const sprite = this.balls[k]
-    if (sprite) g.drawImage(sprite, sx - (sprite.width >> 1), sy - sprite.height - (bh > 0.4 ? 0 : -1))
+    const c = this.ballRaster.w / 2
+    this.ballRaster.paint(ballShapes(d, roll, 0.36), PPY * FINE, c, c, BALL_RAMPS, null, 'pixel')
+    const canvas = this.ballCanvas
+    const own = canvas?.getContext('2d')
+    if (!canvas || !own) return
+    own.putImageData(this.ballRaster.image(), 0, 0)
+    g.drawImage(canvas, sx - c, sy - c - (bh > 0.4 ? 0 : 1))
   }
 
   // --- The big moments -------------------------------------------------------------------------
@@ -460,17 +453,6 @@ export class PixelView {
           g.fillStyle = j % 2 ? '#8a6a3a' : '#5c9a42'
           g.fillRect(Math.round(sx + vx * tt * 3), Math.round(sy - (vy * tt * 3 - 40 * tt * tt * 3)), 1, 1)
         }
-      }
-    }
-    // the carrier's speed lines, bursting away from a missed tackle
-    if (p.burst > 0 && p.carrier >= 0 && p.positions && p.prevBall && p.ball) {
-      const i = p.carrier
-      const [sx, sy] = at(p.positions[2 * i], p.positions[2 * i + 1])
-      const dir = Math.sign(worldU(p.ball[1], right) - worldU(p.prevBall[1], right)) || 1
-      g.fillStyle = '#ffffff'
-      const len = Math.round(4 + 10 * p.burst)
-      for (const [dy, extra] of [[-16, 0], [-11, 3], [-6, 1]] as const) {
-        g.fillRect(dir > 0 ? sx - 8 - len - extra : sx + 8 + extra, sy + dy, len, 1)
       }
     }
     // a new big moment gets the crowd up

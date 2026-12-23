@@ -30,6 +30,17 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.45"
+  date: "2026-12-23"
+  title: "New players, and nobody standing around"
+  changes:
+    - "Every player is redrawn with a real body: helmet and face mask, pads, number, arms and legs that move, and a build to match his position."
+    - "New animations for running, backpedaling, blocking, dropping back, throwing, catching, stiff arms, tackles, kicks and celebrations, blended from one to the next."
+    - "Players face the right way: blockers and rushers square up to each other, the quarterback keeps his eyes downfield, and defenders give ground facing the ball."
+    - "Nobody stands still during a play any more: receivers work to get open, blockers look for someone to block and defenders chase the ball."
+    - "After the whistle players ease up, get off the ground and walk back to the huddle, or run to the man who scored."
+    - "Coach's view: the oval shapes are gone. You see the same detailed players from high up behind the offense."
+
 - version: "1.44"
   date: "2026-12-22"
   title: "Coach an NFL team"

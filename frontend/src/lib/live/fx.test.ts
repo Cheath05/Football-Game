@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Anim } from '../../api/types'
-import { burstAway, flight, impacts, poses, SLOW_RATE, slowFactor } from './fx'
+import { burstAway, flight, impacts, SLOW_RATE, slowFactor } from './fx'
 
 function anim(events: Anim['events'], carrier = 10): Anim {
   const frame = (t: number) => [t, 26, 30, 1, carrier, ...new Array(44).fill(20)]
@@ -30,7 +30,7 @@ describe('game feel', () => {
     expect(slowFactor(moments, 2.5)).toBe(1)
   })
 
-  it('spins a pass, tumbles a kick, and knocks down the man who missed', () => {
+  it('spins a pass, tumbles a kick, and bursts away from a missed tackle', () => {
     const pass = anim([
       { t: 0, kind: 'snap' },
       { t: 1, kind: 'throw' },
@@ -41,8 +41,6 @@ describe('game feel', () => {
     expect(flight(pass, 2.5)).toBe('carried')
     expect(flight(anim([{ t: 0.4, kind: 'punt' }]), 1)).toBe('tumble')
     const broken = anim([{ t: 1, kind: 'broken_tackle', who: 16 }])
-    expect(poses(broken, 1.5).get(16)).toBe('down')
-    expect(poses(broken, 3).size).toBe(0)
     expect(burstAway(broken, 1.2)).toBeGreaterThan(0)
     expect(burstAway(broken, 2.5)).toBe(0)
   })

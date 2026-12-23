@@ -783,6 +783,7 @@ export interface Anim {
   frames: number[][] // [t, bx, by, bh, carrier, x0, y0, … x21, y21]
   events: AnimEventData[]
   down?: [number, number, number][] // [who, from, to]: on the ground
+  blocks?: [number, number, number, number][] // [blocker, defender, from, to]: locked up
   kick?: KickFlight // kicks only
 }
 

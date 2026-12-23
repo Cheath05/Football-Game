@@ -64,13 +64,6 @@ export function sceneY(v: number, h = 0): number {
   return FIELD_TOP + v * PPY * DEPTH - h * PPY * LIFT
 }
 
-/** Which way a field direction (an offense-frame angle, atan2 of dy along, dx across) points on
- * the screen: +1 right, -1 left, 0 straight across (toward or away from the camera). */
-export function screenFacing(heading: number, right: boolean, deadband = 0.25): -1 | 0 | 1 {
-  const along = Math.sin(heading) * (right ? 1 : -1)
-  return along > deadband ? 1 : along < -deadband ? -1 : 0
-}
-
 /** Yards along the field each shot shows across the width of the view: fewer when the screen is
  * tall (a phone upright), so the players stay big enough to read. */
 export const SIDE_SHOTS: Record<Shot, { wide: number; tall: number; depth: number }> = {
@@ -93,9 +86,10 @@ export function pixelScale(width: number, height: number, shot: Shot, ratio = 1)
   return snapScale(Math.max(scale, 0.5), ratio)
 }
 
-/** ``scale`` rounded to a whole number of device pixels per native pixel. */
+/** ``scale`` rounded to an even number of device pixels per native pixel, so the players' finer
+ * pixels (two to a native one) are whole device pixels too. */
 export function snapScale(scale: number, ratio: number): number {
-  return Math.max(1, Math.round(scale * ratio)) / ratio
+  return (Math.max(1, Math.round((scale * ratio) / 2)) * 2) / ratio
 }
 
 export interface View {

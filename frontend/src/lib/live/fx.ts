@@ -91,18 +91,6 @@ export function flight(anim: Anim, t: number): 'carried' | 'spiral' | 'tumble' {
   return mode
 }
 
-/** A player knocked off his feet (the man who missed on a broken tackle) or diving (the man who
- * made the sack or the big hit) at ``t``, by index. */
-export function poses(anim: Anim, t: number): Map<number, 'down' | 'dive'> {
-  const out = new Map<number, 'down' | 'dive'>()
-  for (const e of anim.events) {
-    if (e.who === undefined || e.who < 0) continue
-    if (e.kind === 'broken_tackle' && t >= e.t && t <= e.t + 1.4) out.set(e.who, 'down')
-    else if ((e.kind === 'sack' || e.kind === 'big_hit') && t >= e.t - 0.2 && t <= e.t + 0.9) out.set(e.who, 'dive')
-  }
-  return out
-}
-
 /** The carrier bursting away after a broken tackle: how strong his speed lines are at ``t`` (0-1). */
 export function burstAway(anim: Anim, t: number): number {
   let best = 0
