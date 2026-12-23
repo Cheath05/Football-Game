@@ -121,7 +121,8 @@ class EngineSim:
         return self._played(setup, play_game(setup), keep_report)
 
     def play_league(self, home: object, away: object, *, key: str, seed: int, season: int,
-                    neutral: bool, league: str, playoff: bool) -> Played:
+                    neutral: bool, league: str, playoff: bool,
+                    keep_report: bool = False) -> Played:
         """A game under ``league``'s rules (the NFL's: engine.leagues); a playoff game can't end
         in a tie."""
         from cfbcoach.engine import Game, GameSetup, TeamInput
@@ -130,7 +131,7 @@ class EngineSim:
         setup = GameSetup(key=key, seed=seed, season=season, home=cast(TeamInput, home),
                           away=cast(TeamInput, away), neutral=neutral, league=league,
                           playoff=playoff)
-        return self._played(setup, Game(setup, football_for(league)).run(), False)
+        return self._played(setup, Game(setup, football_for(league)).run(), keep_report)
 
     def _played(self, setup: Any, report: Any, keep_report: bool) -> Played:
         if keep_report:
@@ -172,15 +173,17 @@ class EngineSim:
 
 
 def play_league(sim: Simulator, home: object, away: object, *, key: str, seed: int,
-                season: int, neutral: bool, league: str, playoff: bool) -> Played:
+                season: int, neutral: bool, league: str, playoff: bool,
+                keep_report: bool = False) -> Played:
     """A game in another league than college football's (the NFL), on ``sim``'s
     ``play_league`` when it has one (the real engine), else its ``play`` (test fakes)."""
     league_play = getattr(sim, "play_league", None)
     if league_play is None:
         return sim.play(home, away, key=key, seed=seed, season=season, neutral=neutral,
-                        keep_report=False)
+                        keep_report=keep_report)
+    extra = {"keep_report": True} if keep_report else {}
     played: Played = league_play(home, away, key=key, seed=seed, season=season,
-                                 neutral=neutral, league=league, playoff=playoff)
+                                 neutral=neutral, league=league, playoff=playoff, **extra)
     return played
 
 

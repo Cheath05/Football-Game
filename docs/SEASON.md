@@ -61,6 +61,10 @@ For each week:
 
 **Time budget:** a whole regular season in ≤15 s on the Mac (`cfbcoach sim-season`).
 
+A user who coaches in the NFL (`meta.league` "nfl") has a loop of his own over the same events,
+`career/pro_loop.py`: docs/NFL.md, "N4a". `run_college_event` is shared, so college football plays
+the same whoever he coaches.
+
 ## Save schema v3 (new tables)
 
 | Table | Holds |

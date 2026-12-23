@@ -135,6 +135,7 @@ class FrontRosterDef(DefModel):
     camp_size: int
     practice: int
     practice_veterans: int
+    practice_best: int
     plan: dict[str, int]
     most: dict[str, int]
     camp: dict[str, int]

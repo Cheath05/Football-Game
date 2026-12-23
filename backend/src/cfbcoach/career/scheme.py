@@ -29,12 +29,15 @@ def read_scheme(conn: Connection, meta: CareerMeta, user: TeamRow,
     """docs/SEASON.md's SchemeOut."""
     row = conn.execute(select(team_scheme).where(team_scheme.c.team_id == user.id)).first()
     if row is None:
-        raise CareerError("the team has no playbooks")
+        raise CareerError("you have no club to coach now" if user.level == "NFL"
+                          else "the team has no playbooks")
     stored = json.loads(row.plan or "{}")
     offense_fit, defense_fit = sim.playbook_scores(conn, [user.key], season=meta.season)[user.key]
     coaches = {r.role: r for r in conn.execute(
         select(staff.c.role, staff.c.first_name, staff.c.last_name, staff.c.offense,
-               staff.c.defense).where(staff.c.team_id == user.id, staff.c.status == "active",
+               staff.c.defense).where(staff.c.team_id == user.id,
+                                      staff.c.status == ("nfl" if user.level == "NFL"
+                                                         else "active"),
                                       staff.c.role.in_(("OC", "DC"))))}
 
     def coordinator(role: str, side: str) -> dict[str, Any] | None:

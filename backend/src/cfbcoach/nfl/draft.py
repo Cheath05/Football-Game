@@ -17,6 +17,7 @@ football depends on the NFL. What the NFL decides is **who takes whom, and when*
 """
 
 from collections import Counter, defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
@@ -187,8 +188,10 @@ class DraftRoom:
     def on_clock(self) -> Pick | None:
         return self.coming[0] if self.coming and self.left else None
 
-    def _pool(self) -> list[Prospect]:
-        """The prospects worth a pick: as many as there are picks left (the college draft's own)."""
+    def pool(self) -> list[Prospect]:
+        """The prospects worth a pick: as many as there are picks left. They are the ones the
+        college draft would take, so those a club may choose from are too: whoever picks whom, the
+        same players leave college football."""
         return self.left[: len(self.coming)]
 
     def need(self, club: int, position: str) -> float:
@@ -220,15 +223,18 @@ class DraftRoom:
         self._need[(club, position)] = value
         return value
 
+    def view(self, club: int, p: Prospect) -> float:
+        """A prospect's grade as a club's own scouts see him."""
+        rng = derive_random(self.office.seed, "nfl-draft-view", self.year, club, p.key)
+        return p.seen + normal(rng, 0.0, self.office.defs.draft.view)
+
     def score(self, club: int, p: Prospect) -> float:
         """What a club thinks of a prospect, its needs in it."""
-        d = self.office.defs.draft
-        rng = derive_random(self.office.seed, "nfl-draft-view", self.year, club, p.key)
-        return (p.seen + normal(rng, 0.0, d.view) + self.need(club, p.position)
-                - d.repeat * self.drafted[club][p.position])
+        return (self.view(club, p) + self.need(club, p.position)
+                - self.office.defs.draft.repeat * self.drafted[club][p.position])
 
     def best(self, club: int) -> Prospect:
-        look = self._pool()[: self.office.defs.draft.look]
+        look = self.pool()[: self.office.defs.draft.look]
         return max(look, key=lambda p: (self.score(club, p), -p.id))
 
     def choose(self, club: int, player_id: int) -> Pick:
@@ -238,7 +244,7 @@ class DraftRoom:
             raise Refused("the draft is over")
         if pick.team != club:
             raise Refused(f"the {self.office.name(pick.team)} are on the clock")
-        found = next((p for p in self.left if p.id == player_id), None)
+        found = next((p for p in self.pool() if p.id == player_id), None)
         if found is None:
             raise Refused("he isn't available in this draft")
         self.left.remove(found)
@@ -254,17 +260,22 @@ class DraftRoom:
             detail=f"Round {pick.round}, pick {pick.round_pick} (No. {pick.overall})")
         return pick
 
-    def run(self, through_round: int) -> Pick | None:
-        """The AI's picks through a round. Stops, with the pick, when the user's club is up."""
+    def run(self, through_round: int, picks: int | None = None) -> Pick | None:
+        """The AI's picks through a round (or the next ``picks`` of them). Stops, with the pick,
+        when the user's club is up."""
         office = self.office
         d = office.defs.draft
         total = max(1, sum(load_history().draft.rounds))
         while (pick := self.on_clock) is not None and pick.round <= through_round:
             if pick.team == self.user:
                 return pick
+            if picks is not None:
+                if picks <= 0:
+                    return None
+                picks -= 1
             rng = derive_random(office.seed, "nfl-draft-swap", self.year, pick.overall)
             if rng.random() < d.swaps * 2.2 / total and pick.round <= 5:
-                target = self._pool()[0]
+                target = self.pool()[0]
                 mine = self.score(pick.team, target)
                 buyers = [k.team for k in self.coming[2:14]
                           if k.team not in (pick.team, self.user)
@@ -274,6 +285,16 @@ class DraftRoom:
                     return pick
             self.choose(pick.team, self.best(pick.team).id)
         return None
+
+
+def finish_rounds(room: DraftRoom, club: int, through_round: int) -> int:
+    """The draft played through a round, the user's club's picks made as the AI would make its
+    own. Returns how many of its picks that was."""
+    made = 0
+    while (pick := room.run(through_round)) is not None:
+        room.choose(pick.team, room.best(club).id)
+        made += 1
+    return made
 
 
 def college_picks(conn: Connection, year: int) -> list[dict[str, Any]]:
@@ -310,9 +331,10 @@ def _newcomers(conn: Connection, meta_season: int, ids: list[int]) -> list[Newco
 
 
 def rookies_report(conn: Connection, office: FrontOffice, meta: CareerMeta,
-                   user: int | None = None) -> tuple[int, int]:
+                   user: int | None = None, wanted: Sequence[int] = ()) -> tuple[int, int]:
     """After the college rollover (``meta`` is the new season's): the drafted players join their
-    clubs, and each club signs undrafted free agents. Returns how many of each."""
+    clubs, and each club signs undrafted free agents, a man a round; the user's club those he
+    ``wanted``, in his order, as far as they are still there. Returns how many of each."""
     year = meta.season
     done = year - 1
     d = office.defs
@@ -320,7 +342,8 @@ def rookies_report(conn: Connection, office: FrontOffice, meta: CareerMeta,
         nfl_pick.c.year == year, nfl_pick.c.player_id.is_not(None))) if (pick_row := r) is not None}
     undrafted = _undrafted(conn, office, done, set(drafted))
     camp = d.roster.camp
-    order = [t for t in sorted(office.rosters, key=lambda t: (winning(office, t), t)) if t != user]
+    order = [t for t in sorted(office.rosters, key=lambda t: (winning(office, t), t))
+             if t != user or wanted]
     counts = {t: Counter(office.pros[i].position for i in office.rosters[t]) for t in order}
     for r in drafted.values():
         if int(r.team_id) in counts:
@@ -333,8 +356,12 @@ def rookies_report(conn: Connection, office: FrontOffice, meta: CareerMeta,
             size = sum(counts[t].values())
             if size >= d.roster.offseason:
                 continue
-            for i, (_, pid, position) in enumerate(waiting[:80]):
-                if counts[t][position] < camp[position]:
+            rank = {pid: n for n, pid in enumerate(wanted)} if t == user else {}
+            look = sorted(((i, w) for i, w in enumerate(waiting) if w[1] in rank),
+                          key=lambda x: rank[x[1][1]]) if t == user \
+                else list(enumerate(waiting[:80]))
+            for i, (_, pid, position) in look:
+                if t == user or counts[t][position] < camp[position]:
                     chosen[pid] = t
                     counts[t][position] += 1
                     taken[t] += 1

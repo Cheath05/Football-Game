@@ -1,13 +1,15 @@
 """The AI clubs' contracts (docs/NFL.md, N3), each step through the office's actions
 (nfl/office.py), so a club plays by the same rules a user's does. ``user`` is a club whose moves are
-the user's own: the AI leaves it alone (None: there is none).
+the user's own: the AI leaves it alone (None: there is none, or his assistant acts for it). Each
+step is a function of one club (``options_of``, ``resign_of``, ...), which the user's assistant
+calls for his club alone (nfl/gm.py).
 
 In date order: ``options`` and ``resign`` (February), ``tags`` (by the tag window's end), then the
 new league year (``open_league_year``: contracts run out, unused room carries over, clubs over the
 cap come under it), ``wave`` (free agency), and ``extend`` (stars, in August).
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from cfbcoach.core.rng import derive_random, normal
@@ -35,6 +37,16 @@ class Offer:
     team: int
     player: int
     terms: Terms
+
+
+@dataclass(frozen=True, slots=True)
+class Outcome:
+    """How one of the user's offers went in a wave."""
+    player: int
+    result: str  # signed, lost (to ``team``), refused (too little), blocked (``reason``)
+    team: int | None = None
+    average: int | None = None
+    reason: str = ""
 
 
 def clubs(office: FrontOffice, user: int | None) -> list[int]:
@@ -77,20 +89,27 @@ def _deal(office: FrontOffice, p: Pro, average: int, season: int, *what: object)
 
 def options(office: FrontOffice, user: int | None = None) -> int:
     """First-rounders' fifth-year options, picked up when he is worth most of the price."""
+    return sum(options_of(office, team) for team in clubs(office, user))
+
+
+def option_due(office: FrontOffice, p: Pro) -> bool:
+    """Whether his club decides on his fifth-year option this winter."""
+    c = p.contract
+    return not (c is None or c.kind != "rookie" or c.pick is None or c.pick > 32
+                or c.years != office.defs.rookies.years or c.years_left(office.year) != 2)
+
+
+def options_of(office: FrontOffice, team: int) -> int:
     done = 0
-    for team in clubs(office, user):
-        for i in sorted(office.rosters[team]):
-            p = office.pros[i]
-            c = p.contract
-            if c is None or c.kind != "rookie" or c.pick is None or c.pick > 32 \
-                    or c.years != office.defs.rookies.years or c.years_left(office.year) != 2:
-                continue
-            if office.market(p, office.year + 2) >= 0.8 * office.option_price(p.position):
-                done += office.try_apply(PickUpOption(team, i))
+    for i in sorted(office.rosters[team]):
+        p = office.pros[i]
+        if option_due(office, p) and office.market(p, office.year + 2) \
+                >= 0.8 * office.option_price(p.position):
+            done += office.try_apply(PickUpOption(team, i))
     return done
 
 
-def _coming_room(office: FrontOffice, team: int) -> int:
+def coming_room(office: FrontOffice, team: int) -> int:
     """The room the club should have next league year, once it has filled its roster."""
     year = office.year + 1
     d = office.defs
@@ -121,46 +140,50 @@ def keenness(office: FrontOffice, team: int, p: Pro) -> float:
 
 def resign(office: FrontOffice, user: int | None = None) -> int:
     """Clubs keep some of their own before free agency."""
+    return sum(resign_of(office, team) for team in clubs(office, user))
+
+
+def resign_of(office: FrontOffice, team: int) -> int:
     done = 0
     d = office.defs
-    for team in clubs(office, user):
-        room = _coming_room(office, team) - saving(office, team)
-        for p in expiring(office, team):
-            if office.share(p) <= 0:
-                continue
-            rng = derive_random(office.seed, "nfl-resign", office.year, p.key)
-            wants, mood = rng.random(), normal(rng, 1.0, 0.05)
-            if wants >= keenness(office, team, p):
-                continue
-            average = max(office.ask(p), round(office.market(p, office.year + 1) * mood))
-            terms = _deal(office, p, average, office.year + 1, "resign")
-            hit = deals.veteran(p.id, team, terms, start=office.year + 1, signed="",
-                                years_pro=p.years_pro + 1, defs=d).hit(office.year + 1)
-            if hit > room:
-                continue
-            if office.try_apply(ReSign(team, p.id, terms)):
-                room -= hit
-                done += 1
+    room = coming_room(office, team) - saving(office, team)
+    for p in expiring(office, team):
+        if office.share(p) <= 0:
+            continue
+        rng = derive_random(office.seed, "nfl-resign", office.year, p.key)
+        wants, mood = rng.random(), normal(rng, 1.0, 0.05)
+        if wants >= keenness(office, team, p):
+            continue
+        average = max(office.ask(p), round(office.market(p, office.year + 1) * mood))
+        terms = _deal(office, p, average, office.year + 1, "resign")
+        hit = deals.veteran(p.id, team, terms, start=office.year + 1, signed="",
+                            years_pro=p.years_pro + 1, defs=d).hit(office.year + 1)
+        if hit > room:
+            continue
+        if office.try_apply(ReSign(team, p.id, terms)):
+            room -= hit
+            done += 1
     return done
 
 
 def tags(office: FrontOffice, user: int | None = None) -> int:
     """The franchise tag, for a star a club couldn't sign."""
-    done = 0
+    return sum(tag_of(office, team) for team in clubs(office, user))
+
+
+def tag_of(office: FrontOffice, team: int) -> int:
     r = office.defs.resign
-    for team in clubs(office, user):
-        for p in expiring(office, team):
-            if p.overall < r.tag_overall or p.position in ("K", "P", "LS", "FB"):
-                continue
-            price = office.tag_price(p.position)
-            roll = derive_random(office.seed, "nfl-tag", office.year, p.key).random()
-            if office.market(p, office.year + 1) < r.tag_value * price or roll >= r.tag_chance \
-                    or price > _coming_room(office, team):
-                continue
-            if office.try_apply(FranchiseTag(team, p.id)):
-                done += 1
-                break
-    return done
+    for p in expiring(office, team):
+        if p.overall < r.tag_overall or p.position in ("K", "P", "LS", "FB"):
+            continue
+        price = office.tag_price(p.position)
+        roll = derive_random(office.seed, "nfl-tag", office.year, p.key).random()
+        if office.market(p, office.year + 1) < r.tag_value * price or roll >= r.tag_chance \
+                or price > coming_room(office, team):
+            continue
+        if office.try_apply(FranchiseTag(team, p.id)):
+            return 1
+    return 0
 
 
 # --- The new league year --------------------------------------------------------------------------
@@ -238,37 +261,41 @@ def casualties(office: FrontOffice, user: int | None = None) -> int:
 def comply(office: FrontOffice, user: int | None = None, slack: float = 0.0) -> int:
     """Clubs over the cap restructure their best players' deals and let go of those who cost far
     more than they are worth, until they fit with ``slack`` (a share of the cap) to spare."""
-    moves = 0
     want = round(slack * office.defs.cap.cap(office.year))
-    for team in clubs(office, user):
-        for _ in range(60):
-            if office.room(team) >= want:
-                break
-            roster = [p for i in sorted(office.rosters[team]) if (p := office.pros[i]).contract]
-            # The worst deals first: a cut that saves money and wastes little. Its best players are
-            # let go only when nothing else will do.
-            cuts: list[tuple[float, int, Pro]] = []
-            core = {p.id for p in roster if _core(office, p)}
-            for p in roster:
-                if p.id in core:
-                    continue
-                v = office.propose(Release(team, p.id))
-                if v.cap_change < -500_000 and _worth(office, p) < 0:
-                    cuts.append((_worth(office, p) + 0.5 * v.dead_money, p.id, p))
-            keep = _to_restructure(office, team, 78, 4_000_000)
-            if cuts and min(cuts)[0] < -1_500_000:
-                done = office.try_apply(Release(team, min(cuts)[2].id))
-            elif keep:
-                done = office.try_apply(Restructure(team, keep[0].id))
-            elif cuts:
-                done = office.try_apply(Release(team, min(cuts)[2].id))
-            else:
-                saves = sorted((p.id in core, p.overall, p.id) for p in roster
-                               if office.propose(Release(team, p.id)).cap_change < 0)
-                done = bool(saves) and office.try_apply(Release(team, saves[0][2]))
-            if not done:
-                break
-            moves += 1
+    return sum(fit_under(office, team, want) for team in clubs(office, user))
+
+
+def fit_under(office: FrontOffice, team: int, want: int = 0) -> int:
+    """One club's way under the cap, with ``want`` dollars to spare (``comply``)."""
+    moves = 0
+    for _ in range(60):
+        if office.room(team) >= want:
+            break
+        roster = [p for i in sorted(office.rosters[team]) if (p := office.pros[i]).contract]
+        # The worst deals first: a cut that saves money and wastes little. Its best players are
+        # let go only when nothing else will do.
+        cuts: list[tuple[float, int, Pro]] = []
+        core = {p.id for p in roster if _core(office, p)}
+        for p in roster:
+            if p.id in core:
+                continue
+            v = office.propose(Release(team, p.id))
+            if v.cap_change < -500_000 and _worth(office, p) < 0:
+                cuts.append((_worth(office, p) + 0.5 * v.dead_money, p.id, p))
+        keep = _to_restructure(office, team, 78, 4_000_000)
+        if cuts and min(cuts)[0] < -1_500_000:
+            done = office.try_apply(Release(team, min(cuts)[2].id))
+        elif keep:
+            done = office.try_apply(Restructure(team, keep[0].id))
+        elif cuts:
+            done = office.try_apply(Release(team, min(cuts)[2].id))
+        else:
+            saves = sorted((p.id in core, p.overall, p.id) for p in roster
+                           if office.propose(Release(team, p.id)).cap_change < 0)
+            done = bool(saves) and office.try_apply(Release(team, saves[0][2]))
+        if not done:
+            break
+        moves += 1
     return moves
 
 
@@ -305,17 +332,48 @@ def _bid(office: FrontOffice, team: int, p: Pro, ask: int, base: int) -> float:
     return base * max(f.bid[0], min(f.bid[1], lift + noise))
 
 
+def budgets(office: FrontOffice, number: int, user: int | None = None) -> dict[int, int]:
+    """What each AI club may spend in a wave."""
+    spend = office.defs.free_agency.waves[number].spend
+    return {t: round(max(0, office.room(t) - saving(office, t)) * spend)
+            for t in clubs(office, user)}
+
+
+def liking(office: FrontOffice, team: int, average: float) -> float:
+    """What an offer is worth to a player: its money, and a little for a club that wins."""
+    return average * (1 + office.defs.free_agency.winning * (winning(office, team) - 0.5) * 2)
+
+
+def interest(office: FrontOffice, number: int, p: Pro, budget: dict[int, int]
+             ) -> list[tuple[float, int, int]]:
+    """The AI clubs that would bid for him as a wave begins: (what each bid is worth to him, the
+    club, its average a year), the best first."""
+    d = office.defs
+    ask = office.ask(p)
+    base = max(ask, round(office.market(p) * d.free_agency.waves[number].ask))
+    most = max(ask, round(d.market.most * d.market.top_share[p.position] * d.cap.cap(office.year)))
+    found = []
+    for t, left in budget.items():
+        if left < ask * 0.55:
+            continue
+        bid = min(most, _bid(office, t, p, ask, base))
+        if bid >= ask:
+            found.append((liking(office, t, bid), t, round(bid)))
+    return sorted(found, key=lambda b: (-b[0], b[1]))
+
+
 def wave(office: FrontOffice, number: int, user: int | None = None,
-         offers: Sequence[Offer] = ()) -> int:
+         offers: Sequence[Offer] = (), told: Callable[[Outcome], None] | None = None) -> int:
     """One wave of free agency: the best players left take their best offer, richest market first.
-    A user's ``offers`` stand beside the clubs' bids. Returns how many signed."""
+    A user's ``offers`` stand beside the clubs' bids; ``told`` hears how each went. Returns how
+    many signed."""
     d = office.defs
     f = d.free_agency
     w = f.waves[number]
     office.ask_level = w.ask
     cap = d.cap.cap(office.year)
-    budget = {t: round(max(0, office.room(t) - saving(office, t)) * w.spend)
-              for t in clubs(office, user)}
+    budget = budgets(office, number, user)
+    say = told or (lambda _: None)
     signed = dict.fromkeys(budget, 0)
     mine: dict[int, Offer] = {o.player: o for o in offers}
     pool = sorted((p for i in office.free if (p := office.pros[i]) and i not in office.waivers
@@ -336,13 +394,12 @@ def wave(office: FrontOffice, number: int, user: int | None = None,
             liked = bid * (1 + f.winning * (winning(office, t) - 0.5) * 2)
             if best is None or liked > best[0] or (liked == best[0] and t < best[1]):
                 best = (liked, t, round(bid))
-        user_offer = mine.get(p.id)
-        if user_offer is not None and user_offer.terms.average >= ask:
-            liked = user_offer.terms.average * (
-                1 + f.winning * (winning(office, user_offer.team) - 0.5) * 2)
-            if best is None or liked >= best[0]:
-                if office.try_apply(Sign(user_offer.team, p.id, user_offer.terms)):
-                    done += 1
+        offer = mine.get(p.id)
+        if offer is not None:
+            how = _hear(office, offer, p, best)
+            say(how)
+            if how.result == "signed":
+                done += 1
                 continue
         if best is None:
             continue
@@ -362,23 +419,45 @@ def wave(office: FrontOffice, number: int, user: int | None = None,
     return done
 
 
+def _hear(office: FrontOffice, offer: Offer, p: Pro,
+          best: tuple[float, int, int] | None) -> Outcome:
+    """The user's offer to ``p`` beside the ``best`` of the AI clubs': he signs, or why not."""
+    acting, office.acting, office.hearing = office.acting, offer.team, True
+    try:
+        verdict = office.propose(Sign(offer.team, p.id, offer.terms))
+        if not verdict.ok:
+            short = offer.terms.average < office.wants(p, offer.terms)
+            return Outcome(p.id, "refused" if short else "blocked",
+                           best[1] if best is not None else None,
+                           best[2] if best is not None else None, verdict.reason or "")
+        if best is not None and liking(office, offer.team, offer.terms.average) < best[0]:
+            return Outcome(p.id, "lost", best[1], best[2])
+        office.apply(Sign(offer.team, p.id, offer.terms))
+        return Outcome(p.id, "signed", offer.team, offer.terms.average)
+    finally:
+        office.acting, office.hearing = acting, False
+
+
 def extend(office: FrontOffice, user: int | None = None) -> int:
     """Stars going into the last season of their deals get new ones in August."""
+    return sum(extend_of(office, team) for team in clubs(office, user))
+
+
+def extend_of(office: FrontOffice, team: int) -> int:
     r = office.defs.resign
     done = 0
-    for team in clubs(office, user):
-        room = _coming_room(office, team) - 2 * saving(office, team)
-        for p in expiring(office, team)[:4]:
-            if p.overall < r.extend_overall or office.age(p) > 30:
-                continue
-            rng = derive_random(office.seed, "nfl-extend", office.year, p.key)
-            if rng.random() >= r.extend:
-                continue
-            average = max(office.ask(p), round(office.market(p, office.year + 1)
-                                               * normal(rng, 1.0, 0.05)))
-            terms = _deal(office, p, average, office.year + 1, "extend")
-            hit = round(average * 0.8)
-            if hit <= room and office.try_apply(ReSign(team, p.id, terms)):
-                room -= hit
-                done += 1
+    room = coming_room(office, team) - 2 * saving(office, team)
+    for p in expiring(office, team)[:4]:
+        if p.overall < r.extend_overall or office.age(p) > 30:
+            continue
+        rng = derive_random(office.seed, "nfl-extend", office.year, p.key)
+        if rng.random() >= r.extend:
+            continue
+        average = max(office.ask(p), round(office.market(p, office.year + 1)
+                                           * normal(rng, 1.0, 0.05)))
+        terms = _deal(office, p, average, office.year + 1, "extend")
+        hit = round(average * 0.8)
+        if hit <= room and office.try_apply(ReSign(team, p.id, terms)):
+            room -= hit
+            done += 1
     return done

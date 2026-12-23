@@ -15,7 +15,7 @@ import WatchButton from './WatchButton'
  * week"). */
 export default function GameCard({ game, mine, title, nfl, mark }: { game: GameLine | NflGame; mine?: string | null; title?: string; nfl?: boolean; mark?: string }) {
   const final = game.status === 'final'
-  const pro = nfl && 'division_game' in game ? game : null
+  const pro = nfl || game.league === 'nfl' ? (game as NflGame) : null // an NFL user's own list may leave out an NflGame's extras
   const outcome = pro ? nflWinner(pro) : winnerOf(game as GameLine)
   const winner = outcome === 'tie' ? null : outcome
   const tie = outcome === 'tie'
@@ -34,7 +34,7 @@ export default function GameCard({ game, mine, title, nfl, mark }: { game: GameL
       {mark && <div className="cc-gc-mark">{mark}</div>}
       {game.name && game.name !== title && <div className="cc-gc-name">{game.name}</div>}
       {SIDES.map((side) => (
-        <TeamLine key={side} team={game[side]} side={side} final={final} tie={tie} won={winner === side} mine={game[side].key === mine} seed={pro ? pro[side].seed : null} />
+        <TeamLine key={side} team={game[side]} side={side} final={final} tie={tie} won={winner === side} mine={game[side].key === mine} seed={pro ? (pro[side].seed ?? null) : null} />
       ))}
       {(final || pro) && notes && <div className="cc-gc-notes">{notes}</div>}
     </>

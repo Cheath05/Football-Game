@@ -7,6 +7,7 @@ import { useDepthChart, useSetDepthChart, useTeam } from '../api/hooks'
 import type { DepthPlayer, DepthPosition, RosterPlayer } from '../api/types'
 import { useDevice } from '../lib/device'
 import { injuryTag, injuryText } from '../lib/management'
+import { experienceWords } from '../lib/nfl'
 import { ratingColor } from '../lib/players'
 import { classLine, potentialFigure, potentialText, traitWord } from '../lib/potential'
 import { playerList, rememberPlayerList } from '../lib/playerList'
@@ -18,6 +19,10 @@ const RETURNERS: Record<string, string> = { KR: 'Kick returner', PR: 'Punt retur
 const unitOf = (position: string): Unit => (RETURNERS[position] ? 'special' : positionInfo(position).unit)
 const title = (position: string) => RETURNERS[position] ?? positionInfo(position).plural
 const single = (position: string) => (RETURNERS[position] ?? positionInfo(position).label).toLowerCase()
+
+/** "Jr · 2 left", or a pro's "5th season". */
+const stage = (p: { class_label?: string; seasons_left?: number; years_pro?: number | null }) =>
+  p.years_pro === null || p.years_pro === undefined ? classLine(p.class_label, p.seasons_left) : experienceWords(p.years_pro)
 
 /** Where a player is picked: his position on the chart and his id. */
 interface Pick {
@@ -240,7 +245,7 @@ function Row({ player: p, label, starter, picked, onTap, drag }: { player: Depth
         <span className="cc-roster-sub">
           {p.jersey !== null && `#${p.jersey} · `}
           {p.position}
-          {p.class_label && <span className="cc-depth-class"> · {classLine(p.class_label, p.seasons_left)}</span>}
+          {p.class_label && <span className="cc-depth-class"> · {stage(p)}</span>}
           {traitWord(p.potential) && p.potential?.trait !== 'normal' && (
             <>
               {' · '}
@@ -285,7 +290,7 @@ function BringIn({ teamKey, target, position, chart, onClose, onChoose }: {
   const choices = useMemo(() => {
     if (!pos || !team.data) return { own: [] as RosterPlayer[], rest: [] as RosterPlayer[] }
     const on = new Set(pos.players.map((p) => p.id))
-    const off = team.data.roster.filter((p) => !on.has(p.id)).sort((a, b) => b.overall - a.overall)
+    const off = team.data.roster.filter((p) => !on.has(p.id) && p.slot !== 'practice' && p.slot !== 'reserve').sort((a, b) => b.overall - a.overall)
     return natural ? { own: off.filter((p) => p.position === natural), rest: off.filter((p) => p.position !== natural) } : { own: off, rest: [] }
   }, [pos, team.data, natural])
   const list = others ? [...choices.own, ...choices.rest] : choices.own
@@ -306,7 +311,7 @@ function BringIn({ teamKey, target, position, chart, onClose, onChoose }: {
                       {p.first_name} {p.last_name}
                     </span>
                     <span className="cc-roster-sub">
-                      {classLine(p.class_label, p.seasons_left)}
+                      {stage(p)}
                       {p.potential && ` · POT ${potentialFigure(p.potential)}`}
                       {natural && p.position !== natural && <span className="cc-flag"> Out of position</span>}
                       {p.injury && <span className="cc-injury"> {injuryTag(p.injury_weeks, p.season_ending)}</span>}

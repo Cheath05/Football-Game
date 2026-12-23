@@ -5,6 +5,8 @@ import { useAdvanceSummary, type Rollover } from '../lib/advance'
 import { useDevice } from '../lib/device'
 import { longDate } from '../lib/format'
 import { matchup } from '../lib/games'
+import { useLeague, weekName } from '../lib/league'
+import { placeName } from '../lib/nfl'
 import GameCard from './GameCard'
 import GameSummaryCard from './GameSummaryCard'
 import SeasonSummary, { SectionHead } from './SeasonSummary'
@@ -17,6 +19,7 @@ import UndoSim from './UndoSim'
 export default function AdvanceSummary({ team }: { team: string | null }) {
   const [state, close] = useAdvanceSummary()
   const { phone } = useDevice()
+  const league = useLeague()
   const result = state?.result ?? null
   const weeks = result?.weeks_played ?? []
   const ended = result?.season_over ?? null
@@ -29,8 +32,10 @@ export default function AdvanceSummary({ team }: { team: string | null }) {
         : weeks.length === 0
           ? 'On to the season'
           : weeks.length === 1
-            ? `Week ${weeks[0]}`
-            : `Weeks ${weeks[0]}–${weeks[weeks.length - 1]}`
+            ? weekName(weeks[0], league)
+            : league === 'nfl' && weeks[weeks.length - 1] > 18
+              ? `${weekName(weeks[0], league)} to the ${weekName(weeks[weeks.length - 1], league)}`
+              : `Weeks ${weeks[0]}–${weeks[weeks.length - 1]}`
 
   let body: ReactNode = null
   if (state?.error) {
@@ -57,11 +62,11 @@ export default function AdvanceSummary({ team }: { team: string | null }) {
       <>
         <Text size="sm" c="dimmed">
           {longDate(result.date)}
-          {next ? ` · Game day: ${next.where} ${next.them.school}` : result.week !== null && ` · Week ${result.week} next`}
+          {next ? ` · Game day: ${next.where} ${placeName(next.them)}` : result.week !== null && ` · ${weekName(result.week, league)} next`}
         </Text>
         <section aria-labelledby="advance-games" className="cc-summary-section">
           <h3 className="cc-summary-title" id="advance-games">
-            {result.user_games.length === 1 ? 'Your game' : 'Your games'}
+            {!result.user_games.length && result.phase === 'offseason' ? 'The offseason' : result.user_games.length === 1 ? 'Your game' : 'Your games'}
           </h3>
           {result.user_games.length ? (
             <div className="cc-summary-games">
@@ -74,7 +79,7 @@ export default function AdvanceSummary({ team }: { team: string | null }) {
             </div>
           ) : (
             <Text size="sm" c="dimmed">
-              {next ? 'Your game is next: watch it or sim it on Home.' : weeks.length ? 'No game for you: an open date.' : 'No games yet: the season starts next.'}
+              {next ? 'Your game is next: watch it or sim it on Home.' : weeks.length ? (league === 'nfl' ? 'No game for you this time.' : 'No game for you: an open date.') : result.phase === 'offseason' ? 'The offseason goes on.' : 'No games yet: the season starts next.'}
             </Text>
           )}
         </section>
@@ -132,18 +137,19 @@ export default function AdvanceSummary({ team }: { team: string | null }) {
 /** The rollover: the players who left the program (their eligibility ran out) and the new class, each
  * a closed section with its count. */
 function RolloverLists({ rollover }: { rollover: Rollover }) {
+  const nfl = useLeague() === 'nfl'
   const line = (p: Rollover['left'][number]) => `${p.first_name} ${p.last_name}, ${p.position} (${p.overall})`
   const joined = [...rollover.joined].sort((a, b) => b.overall - a.overall)
   return (
     <>
       <Accordion.Item value="left">
-        <SectionHead title="Left the program" line={rollover.left.length ? `${rollover.left.length} players` : 'Nobody'} />
+        <SectionHead title={nfl ? 'Left the club' : 'Left the program'} line={rollover.left.length ? `${rollover.left.length} players` : 'Nobody'} />
         <Accordion.Panel>
           <ul className="cc-rollover">{rollover.left.map((p) => <li key={p.id}>{line(p)}</li>)}</ul>
         </Accordion.Panel>
       </Accordion.Item>
       <Accordion.Item value="joined">
-        <SectionHead title="The new class" line={joined.length ? `${joined.length} players; the best: ${line(joined[0])}` : 'Nobody yet'} />
+        <SectionHead title={nfl ? 'New to the club' : 'The new class'} line={joined.length ? `${joined.length} players; the best: ${line(joined[0])}` : 'Nobody yet'} />
         <Accordion.Panel>
           <ul className="cc-rollover">{joined.map((p) => <li key={p.id}>{line(p)}</li>)}</ul>
         </Accordion.Panel>

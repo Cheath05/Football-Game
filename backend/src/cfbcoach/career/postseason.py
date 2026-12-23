@@ -58,6 +58,19 @@ class PostseasonState:
     extra: dict[str, Any] = field(default_factory=dict)
 
 
+def college_phase(conn: Connection, meta: CareerMeta) -> str:
+    """Where college football's season is: ``meta.phase``, except for an NFL user, whose meta has
+    the NFL's (career/pro_loop.py)."""
+    if meta.league == "ncaa":
+        return meta.phase
+    if read_state(conn, meta.season).done:
+        return "offseason"
+    left = conn.execute(select(game.c.id).where(
+        game.c.season == meta.season, game.c.kind == "regular", game.c.status == "scheduled")
+        .limit(1)).first()
+    return "regular" if left is not None else "postseason"
+
+
 def read_state(conn: Connection, season: int) -> PostseasonState:
     key = f"{STATE_KEY}-{season}"
     raw = conn.execute(select(game_meta.c.value).where(game_meta.c.key == key)).scalar()

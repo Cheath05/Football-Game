@@ -6,7 +6,13 @@ deadline. A trade itself is the office's ``Trade`` action, which checks the rost
 counts as the middle of its round, and a later year's less. **A player** is worth the market's price
 for his play over the years his club controls him (falling as he ages), less a share of what he
 costs, in the same points: a good young player on a rookie deal is worth far more than a veteran
-paid in full. """
+paid in full.
+
+**The user's trades** (``office.acting``; leagues/nfl/gm.yaml) are priced against him: a club's need
+never lifts what he sends above its worth nor lowers what he asks for, many small pieces don't add
+up to a big one, a man he has just signed is worth nothing yet, and the club's next picks are priced
+by how it is doing now. Every trade it accepts leaves him with a little less by these values, so no
+chain of trades makes something out of nothing. """
 
 import math
 from collections import Counter
@@ -45,10 +51,24 @@ def pick_points(office: FrontOffice, pick: Pick) -> float:
     if pick.overall is not None:
         return slot_points(office, pick.overall)
     middle = (pick.round - 1) * TEAMS + TEAMS / 2
-    middle += (winning(office, pick.original) - 0.5) * 20
+    middle += (_outlook(office, pick.original) - 0.5) * 20
     first = office.year + (0 if office.meta.get("drafted") != office.year else 1)
     later = max(0, pick.year - first)
-    return slot_points(office, middle) * float(office.defs.trades.future ** later)
+    discount = office.defs.trades.future
+    if office.acting is not None and pick.team != office.acting:
+        discount = max(discount, office.gm.trades.future)
+    return slot_points(office, middle) * float(discount ** later)
+
+
+def _outlook(office: FrontOffice, team: int) -> float:
+    """How a club is expected to do, for its next picks: last season, and in the user's trades how
+    this one is going (``office.form``)."""
+    before = winning(office, team)
+    if office.acting is None or team not in office.form:
+        return before
+    pct, games = office.form[team]
+    weight = office.gm.trades.outlook * min(1.0, games / 10)
+    return before * (1 - weight) + pct * weight
 
 
 def player_points(office: FrontOffice, p: Pro) -> float:
@@ -93,6 +113,8 @@ def evaluate_trade(office: FrontOffice, offer: Trade) -> TradeAnswer:
     verdict = office.propose(offer)
     if not verdict.ok:
         return TradeAnswer(False, _sentence(verdict.reason or "that can't be done"), 0.0, 0.0)
+    if office.acting is not None:
+        return _answer_user(office, offer, club)
     gives = gets = 0.0
     for i in offer.other_players:
         p = office.pros[i]
@@ -125,6 +147,78 @@ def evaluate_trade(office: FrontOffice, offer: Trade) -> TradeAnswer:
         return TradeAnswer(False, f"The {club} want more: about {_as_pick(office, short)} on top.",
                            gets, gives)
     return TradeAnswer(True, f"The {club} accept.", gets, gives)
+
+
+def short_side(office: FrontOffice, offer: Trade) -> str | None:
+    """A player the other club can't let go: its star quarterback, or in the season the last
+    healthy men at a position."""
+    d = office.defs
+    club = office.name(offer.other)
+    for i in offer.other_players:
+        p = office.pros[i]
+        starter = office.depth(offer.other, p.position)[0].id == p.id
+        if p.position == "QB" and starter and p.overall >= d.trades.refuse_star:
+            return f"The {club} won't talk about {p.name}."
+        left = sum(q.slot == ACTIVE and q.injury_weeks == 0 and q.id not in offer.other_players
+                   for q in office.depth(offer.other, p.position))
+        left += sum(office.pros[j].position == p.position for j in offer.players)
+        if not office.offseason and left < d.roster.thin[p.position]:
+            return f"The {club} would be short at his position without {p.name}."
+    return None
+
+
+def user_sends(office: FrontOffice, other: int, p: Pro) -> float:
+    """What a player of the user's is worth to ``other`` in his trades."""
+    if p.id in office.fresh:
+        return min(0.0, player_points(office, p))
+    points = player_points(office, p)
+    return points * min(1.0, _wanted(office, other, p)) if points > 0 else points
+
+
+def user_gets(office: FrontOffice, other: int, p: Pro) -> float:
+    """What ``other`` wants for a player of its in the user's trades."""
+    d = office.defs
+    others = [q for q in office.depth(other, p.position) if q.id != p.id]
+    n = max(1, d.starters[p.position])
+    next_up = others[n - 1].overall if len(others) >= n else 60
+    edge = max(0.0, min(1.0, (p.overall - next_up) / 8.0))
+    return max(0.0, player_points(office, p)) * (1.0 + d.trades.need * edge)
+
+
+def together(office: FrontOffice, worth: Sequence[float]) -> float:
+    """What the user's pieces come to: many small ones less than their sum, and only the best few
+    count."""
+    s = office.gm.trades.stack
+    best = sorted((v for v in worth if v > 0), reverse=True)[: office.gm.trades.pieces]
+    good = sum(v ** s for v in best) ** (1 / s)
+    return float(good) + sum(v for v in worth if v < 0)
+
+
+def _answer_user(office: FrontOffice, offer: Trade, club: str) -> TradeAnswer:
+    no = short_side(office, offer)
+    if no is not None:
+        return TradeAnswer(False, no, 0.0, 0.0)
+    if not office.offseason:
+        for i in offer.players:
+            p = office.pros[i]
+            if p.injury_weeks >= office.gm.trades.hurt:
+                return TradeAnswer(False, f"The {club} won't take {p.name} while he is out for "
+                                          f"{p.injury_weeks} weeks.", 0.0, 0.0)
+    gives = sum(user_gets(office, offer.other, office.pros[i]) for i in offer.other_players) \
+        + sum(pick_points(office, office.picks[k]) for k in offer.other_picks)
+    gets = together(office, [user_sends(office, offer.other, office.pros[i])
+                             for i in offer.players]
+                    + [pick_points(office, office.picks[k]) for k in offer.picks])
+    short = gives * (1 + office.defs.trades.margin) - gets
+    if short <= 0:
+        return TradeAnswer(True, f"The {club} accept.", gets, gives)
+    new = [office.pros[i].name for i in offer.players if i in office.fresh]
+    if gets <= 0.35 * gives:
+        why = f" {' and '.join(new)} only just signed: any club could have had him." if new else ""
+        return TradeAnswer(False, f"The {club} aren't interested: that is far from enough.{why}",
+                           gets, gives)
+    return TradeAnswer(False, f"The {club} want more: about {_as_pick(office, short)} on top.",
+                       gets, gives)
 
 
 def _sentence(text: str) -> str:
@@ -260,3 +354,14 @@ def describe(office: FrontOffice, trade: Trade, p: Pro) -> tuple[str, str]:
                                     f"{money(deal.average)} a year.")
     return (f"The {buyer.nickname} trade for {p.position} {p.name}",
             f"The {seller.name} send him to {buyer.school} for {price}.{owed}")
+
+
+def worth_words(office: FrontOffice, points: float) -> str:
+    """Roughly what something is worth in a trade, as a pick: "a 3rd-round pick"."""
+    if points < office.defs.trades.min_value:
+        return "little"
+    if points >= 1.15 * slot_points(office, 1):
+        return "more than the first pick"
+    if points >= slot_points(office, 5):
+        return "a top-5 pick"
+    return _as_pick(office, points)

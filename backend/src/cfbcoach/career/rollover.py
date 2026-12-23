@@ -124,7 +124,7 @@ def rollover(conn: Connection, meta: CareerMeta, sim: Simulator, desk: NewsDesk,
         boosts[tid] = {p: v * lift for p, v in boosts.get(tid, {}).items()}
     before = _overalls(conn)
     progress(conn, done, meta.seed, dev, boosts)
-    coach_rollover(conn, meta, _growth(conn, before, user_id))
+    coach_rollover(conn, meta, None if meta.league == "nfl" else _growth(conn, before, user_id))
     arrived = recruiting_hooks.at_rollover(conn, meta, year, dev, headlines)  # M7: signees
     if dev.balance.starters:
         balance(conn, level, dev.balance.max_shift)
@@ -149,7 +149,8 @@ def rollover(conn: Connection, meta: CareerMeta, sim: Simulator, desk: NewsDesk,
                                  config.rivalries, derive_random(meta.seed, "schedule", year))
     store_schedule(conn, schedule, new_teams, year)
     preseason_polls(conn, seed=meta.seed, season=year, teams=new_teams)
-    fill_depth(conn, sim, meta.team, season=year)
+    if meta.league == "ncaa":
+        fill_depth(conn, sim, meta.team, season=year)
     # Overalls as the season begins: before the offseason's growth (the freshmen as they came).
     record_season_start(conn, year, {pid: o for pid, (_, o) in before.items()})
 
@@ -162,16 +163,18 @@ def rollover(conn: Connection, meta: CareerMeta, sim: Simulator, desk: NewsDesk,
     meta = meta.model_copy(update={
         "season": year, "game_date": start.isoformat(), "phase": "preseason",
         "week": min(g.week for g in schedule), "record": "0-0 (0-0)"})
-    school = meta.school
-    from cfbcoach.career.goals import announce
+    if meta.league == "ncaa":
+        school = meta.school
+        from cfbcoach.career.goals import announce
 
-    # The athletic director's goals for the season, then the season's opening story (the last).
-    announce(conn, meta, new_teams, desk)
-    desk.post(meta.game_date, "season", new_teams.by_key[meta.team],
-              f"The {year} season begins at {school}",
-              f"{left.get(user_id, 0)} players left {school} after {done}, and "
-              f"{arrived.get(user_id, 0)} freshmen arrived. Across the FBS, {signed} transfers "
-              f"joined new teams and {gone} portal players went unsigned.")
+        # The athletic director's goals for the season, then the season's opening story (the
+        # last).
+        announce(conn, meta, new_teams, desk)
+        desk.post(meta.game_date, "season", new_teams.by_key[meta.team],
+                  f"The {year} season begins at {school}",
+                  f"{left.get(user_id, 0)} players left {school} after {done}, and "
+                  f"{arrived.get(user_id, 0)} freshmen arrived. Across the FBS, {signed} "
+                  f"transfers joined new teams and {gone} portal players went unsigned.")
     headlines.extend(desk.headlines)
     desk.headlines.clear()
     recruiting_hooks.start(conn, meta)  # M7: the next class

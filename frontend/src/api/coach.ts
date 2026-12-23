@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { ApiError, api } from './client'
 import { useCareer, useInvalidateAll } from './hooks'
-import type { CfpFormat } from './types'
+import type { CfpFormat, League } from './types'
 
 export type CoachStatus = 'employed' | 'unemployed' | 'retired'
 
@@ -16,6 +16,7 @@ export interface HotSeat {
   goal: string | null
   wins: number
   losses: number
+  ties?: number
   projected_wins: number
   firing: boolean // whether he can be fired
   goals_heat?: number // the AD's goals this season: + hotter, - cooler
@@ -57,9 +58,10 @@ export interface CoachContract {
 }
 
 export interface JobOffer {
+  league?: League
   team: string
   school: string
-  prestige: number
+  prestige: number // an NFL club's: its roster's standing in the league, 0-100
   salary: number
   years: number
   expires: string // date
@@ -67,6 +69,7 @@ export interface JobOffer {
 }
 
 export interface CoachSeason {
+  league?: League
   season: number
   team: string
   school: string
@@ -84,7 +87,26 @@ export interface CoachSeason {
   reputation: number
   outcome: 'coached' | 'fired' | 'left'
   note: string | null
-  goals?: GoalResult[] // the AD's goals that season, and which were met
+  goals?: GoalResult[] // the AD's (or owner's) goals that season, and which were met
+  // An NFL season's (conf_wins and conf_losses are the division's, conference_champion the AFC's or NFC's)
+  ties?: number
+  division_champion?: boolean
+  playoff_seed?: number | null
+  playoff_wins?: number
+  playoff_result?: string | null // "Lost in the Divisional Round"
+  champion?: boolean // the Super Bowl
+}
+
+/** His record in one league. */
+export interface LeagueRecord {
+  league: League
+  name: string // "College", "NFL"
+  seasons: number
+  wins: number
+  losses: number
+  ties: number
+  titles: number // national titles, or Super Bowls
+  teams: string[]
 }
 
 export interface CareerSummary {
@@ -98,12 +120,19 @@ export interface CareerSummary {
   national_titles: number
   schools: string[]
   fired: number
+  ties?: number
+  super_bowls?: number
+  division_titles?: number
+  nfl_playoffs?: number
+  nfl_playoff_wins?: number
+  leagues?: LeagueRecord[] // by league, once he has coached in the NFL
 }
 
 /** GET /api/coach. */
 export interface CoachOut {
   name: string
   mode: 'classic' | 'coach'
+  league?: League // where he coaches, or coached last
   status: CoachStatus
   team: string | null // his school's key, while employed
   school: string | null
@@ -135,11 +164,17 @@ export const useCoach = () => {
 /** Accept or decline a job offer. Accepting moves the career to the new school, so everything is
  * fetched again. */
 export function useOfferMove() {
+  const client = useQueryClient()
   const invalidate = useInvalidateAll()
   return useMutation({
     mutationKey: ['coach'],
     mutationFn: ({ move, team }: { move: 'accept' | 'decline'; team: string }) => api.post<CoachOut>(`/coach/offers/${encodeURIComponent(team)}/${move}`, {}),
-    onSuccess: invalidate,
+    onSuccess: async () => {
+      // The career first: a job in the other league changes the menu and the pages, so the ones
+      // that are gone must not be asked for again.
+      await client.refetchQueries({ queryKey: ['career'], exact: true })
+      return invalidate()
+    },
   })
 }
 

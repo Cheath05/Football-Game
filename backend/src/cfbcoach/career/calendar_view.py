@@ -12,7 +12,7 @@ from typing import Any
 from sqlalchemy import Connection, or_
 
 from cfbcoach.career.loop import last_stop
-from cfbcoach.career.meta import CareerMeta, calendar_format_season
+from cfbcoach.career.meta import CareerMeta, calendar_format_season, read_career
 from cfbcoach.career.queries import View, game_day_game
 from cfbcoach.defs.season import load_season_config
 from cfbcoach.history.config import load_history
@@ -88,6 +88,10 @@ def _nfl_targets(conn: Connection, meta: CareerMeta) -> list[tuple[str, str, str
 
 def calendar(conn: Connection, season: int | None = None) -> dict[str, Any]:
     """docs/SEASON.md's CalendarOut."""
+    if read_career(conn).league == "nfl":
+        from cfbcoach.nfl.home import calendar as pro
+
+        return pro(conn, season)
     view = View(conn, season)
     meta = view.meta
     current = view.season == meta.season

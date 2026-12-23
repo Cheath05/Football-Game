@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router'
 
 import { useSeasonSummary } from '../api/hooks'
 import type { SeasonSummaryOut } from '../api/types'
+import { placeName } from '../lib/nfl'
 import GameCard from './GameCard'
 import StandingsTable from './StandingsTable'
 import TeamCell from './TeamCell'
@@ -15,6 +16,7 @@ export default function SeasonSummary({ season, team }: { season: number; team: 
   const s = summary.data
   if (summary.isPending) return <Loader size="sm" aria-label="Loading the season" />
   if (!s) return null
+  const nfl = s.league === 'nfl'
   return (
     <>
       <div className="cc-season-lines" aria-label={`Your ${s.season} season`}>
@@ -26,19 +28,19 @@ export default function SeasonSummary({ season, team }: { season: number; team: 
       </div>
       <Accordion multiple variant="separated" className="cc-summary-accordion">
         <Accordion.Item value="conference">
-          <SectionHead title="Your conference" line={s.conference.summary} />
+          <SectionHead title={nfl ? 'Your division' : 'Your conference'} line={s.conference.summary} />
           <Accordion.Panel>
             <ConferencePanel s={s} team={team} />
           </Accordion.Panel>
         </Accordion.Item>
         <Accordion.Item value="national">
-          <SectionHead title="National" line={s.national.summary} />
+          <SectionHead title={nfl ? 'The NFL' : 'National'} line={s.national.summary} />
           <Accordion.Panel>
             <NationalPanel s={s} team={team} />
           </Accordion.Panel>
         </Accordion.Item>
         <Accordion.Item value="champions">
-          <SectionHead title="Conference champions" line={s.champions.summary} />
+          <SectionHead title={nfl ? 'Division winners' : 'Conference champions'} line={s.champions.summary} />
           <Accordion.Panel>
             <ul className="cc-summary-champions">
               {s.champions.teams.map((c) => (
@@ -51,8 +53,8 @@ export default function SeasonSummary({ season, team }: { season: number; team: 
           </Accordion.Panel>
         </Accordion.Item>
       </Accordion>
-      <Link to="/postseason" className="cc-text-link">
-        The whole postseason ›
+      <Link to={nfl ? '/nfl/playoffs' : '/postseason'} className="cc-text-link">
+        {nfl ? 'The playoffs' : 'The whole postseason'} ›
       </Link>
     </>
   )
@@ -76,10 +78,10 @@ function ConferencePanel({ s, team }: { s: SeasonSummaryOut; team: string | null
     <div className="cc-summary-panel">
       {c.champion && (
         <Text size="sm">
-          Champion: <strong>{c.champion.school}</strong>
+          Champion: <strong>{placeName(c.champion)}</strong>
         </Text>
       )}
-      <StandingsTable table={{ conference: c.name, name: 'Final standings: the top 3', ordered_by: 'conference', rows: c.top }} mine={team} />
+      <StandingsTable table={{ conference: c.name, name: s.league === 'nfl' ? 'Final standings' : 'Final standings: the top 3', ordered_by: 'conference', rows: c.top }} mine={team} />
       {c.news.length > 0 && (
         <ul className="cc-headlines" aria-label={`${c.name} news`}>
           {c.news.map((n, i) => (
@@ -102,10 +104,10 @@ function NationalPanel({ s, team }: { s: SeasonSummaryOut; team: string | null }
         </Text>
       )}
       {n.top10.length > 0 && (
-        <ol className="cc-top25" aria-label="Final AP top 10">
-          {n.top10.map((t) => (
+        <ol className="cc-top25" aria-label={s.league === 'nfl' ? 'The top of the power rankings' : 'Final AP top 10'}>
+          {n.top10.map((t, i) => (
             <li key={t.key} className="cc-top25-row" data-mine={t.key === team || undefined}>
-              <span className="cc-top25-rank">{t.rank}</span>
+              <span className="cc-top25-rank">{t.rank ?? i + 1}</span>
               <TeamCell team={t} rank={null} />
               <Text component="span" size="sm" c="dimmed" className="cc-top25-record">
                 {t.record}

@@ -3,9 +3,11 @@ import { useState, type ReactNode } from 'react'
 
 import { errorText } from '../api/client'
 import { useConferences, useNewCareer, useOpenings, useStartProgress, useTeam } from '../api/hooks'
-import type { CareerMode, TeamBrief } from '../api/types'
+import type { CareerMode, League, TeamBrief } from '../api/types'
 import { useDevice } from '../lib/device'
 import { briefColors } from '../lib/games'
+import ClubPicker, { PickedClub } from './ClubPicker'
+import Segmented from './Segmented'
 import StartProgress from './StartProgress'
 import TeamCrest from './TeamCrest'
 import TeamPicker, { TeamFigures as Figures } from './TeamPicker'
@@ -19,18 +21,35 @@ const MODES: { value: CareerMode; label: string; about: string }[] = [
   { value: 'coach', label: 'Coach career', about: 'Start at one of a few low-prestige openings and make your name.' },
 ]
 
-/** A new career in an empty slot, a step at a time: the mode, the school, the coach's name, then
+const NFL_MODES: typeof MODES = [
+  { value: 'classic', label: 'Classic', about: 'Take over any of the 32 clubs, as head coach and general manager.' },
+  { value: 'coach', label: 'Coach career', about: 'Start at one of a few struggling clubs and make your name. Colleges may call too.' },
+]
+/** Who runs an NFL club's front office: the assistant, or the user. */
+const OFFICES: { assistant: boolean; label: string; about: string }[] = [
+  { assistant: true, label: 'My assistant', about: 'You coach. Your assistant GM handles the cap, contracts, free agency, trades and the draft.' },
+  { assistant: false, label: 'I do', about: 'You make every call. The season stops for each decision.' },
+]
+const LEAGUES: { value: League; label: string }[] = [
+  { value: 'ncaa', label: 'College' },
+  { value: 'nfl', label: 'NFL' },
+]
+
+/** A new career in an empty slot, a step at a time: the league and the mode, the school or club, the coach's name, then
  * Start. Full screen on a phone; Back and Next stay at the foot. ``onStarted`` runs once the career
  * is loaded. */
 export default function NewCareer({ slot, onClose, onStarted }: { slot: number | null; onClose: () => void; onStarted: () => void }) {
   const { phone, touch } = useDevice()
   const [step, setStep] = useState<Step>('mode')
+  const [league, setLeague] = useState<League>('ncaa')
+  const nfl = league === 'nfl'
   const [mode, setMode] = useState<CareerMode | null>(null)
   const [school, setSchool] = useState<string | null>(null)
   const [coach, setCoach] = useState('')
+  const [assistant, setAssistant] = useState(true)
   const opened = slot !== null
   const conferences = useConferences()
-  const openings = useOpenings(opened && mode === 'coach')
+  const openings = useOpenings(opened && !nfl && mode === 'coach')
   const start = useNewCareer()
   const progress = useStartProgress(start.isPending)
   const at = STEPS.indexOf(step)
@@ -43,9 +62,11 @@ export default function NewCareer({ slot, onClose, onStarted }: { slot: number |
   const close = () => {
     onClose()
     setStep('mode')
+    setLeague('ncaa')
     setMode(null)
     setSchool(null)
     setCoach('')
+    setAssistant(true)
     start.reset()
   }
   const next = () => {
@@ -55,18 +76,36 @@ export default function NewCareer({ slot, onClose, onStarted }: { slot: number |
       return
     }
     if (slot === null || mode === null || school === null) return
-    const request = mode === 'classic' ? { slot, mode, team: school, coach: name } : { slot, mode, team: null, coach: name, opening: school }
+    const where = nfl ? { slot, league, assistant } : { slot }
+    const request = mode === 'classic' ? { ...where, mode, team: school, coach: name } : { ...where, mode, team: null, coach: name, opening: school }
     void start.mutateAsync(request).then(() => {
       close()
       onStarted()
     }, () => undefined) // the error shows from the mutation's state
   }
 
+  const modes = nfl ? NFL_MODES : MODES
   let content: ReactNode
   if (step === 'mode') {
     content = (
+      <>
+      <div className="cc-new-league">
+        <Segmented
+          label="League"
+          grow
+          options={LEAGUES}
+          value={league}
+          onChange={(next) => {
+            if (next !== league) setSchool(null)
+            setLeague(next)
+          }}
+        />
+        <Text size="sm" c="dimmed">
+          {nfl ? 'Coach a pro club and run its front office: the cap, contracts, free agency, trades and the draft.' : 'Coach a program: recruiting, the portal, NIL and the road to the playoff.'}
+        </Text>
+      </div>
       <div className="cc-modes" role="radiogroup" aria-label="Mode">
-        {MODES.map((m) => (
+        {modes.map((m) => (
           <button
             key={m.value}
             type="button"
@@ -84,7 +123,10 @@ export default function NewCareer({ slot, onClose, onStarted }: { slot: number |
           </button>
         ))}
       </div>
+      </>
     )
+  } else if (step === 'school' && nfl) {
+    content = <ClubPicker mode={mode ?? 'classic'} value={school} onPick={setSchool} />
   } else if (step === 'school' && mode === 'classic') {
     content = conferences.error ? (
       <Alert color="red" variant="light">
@@ -128,7 +170,7 @@ export default function NewCareer({ slot, onClose, onStarted }: { slot: number |
           className="cc-input"
           size="md"
           label="Your name"
-          description="The head coach: you."
+          description={nfl ? 'The head coach and general manager: you.' : 'The head coach: you.'}
           placeholder="Pat Smith"
           maxLength={40}
           autoComplete="off"
@@ -137,6 +179,24 @@ export default function NewCareer({ slot, onClose, onStarted }: { slot: number |
           onKeyDown={(e) => e.key === 'Enter' && next()}
           data-autofocus={!touch || undefined}
         />
+        {nfl && (
+          <>
+            <Text fw={600} mt="md">
+              Who runs the front office?
+            </Text>
+            <div className="cc-modes cc-new-office" role="radiogroup" aria-label="Who runs the front office?">
+              {OFFICES.map((o) => (
+                <button key={o.label} type="button" role="radio" aria-checked={assistant === o.assistant} className="cc-mode" data-active={assistant === o.assistant || undefined} onClick={() => setAssistant(o.assistant)}>
+                  <span className="cc-mode-title">{o.label}</span>
+                  <span className="cc-mode-about">{o.about}</span>
+                </button>
+              ))}
+            </div>
+            <Text size="sm" c="dimmed">
+              You can change this any time, area by area, under Front office.
+            </Text>
+          </>
+        )}
       </Stack>
     )
   } else {
@@ -144,12 +204,14 @@ export default function NewCareer({ slot, onClose, onStarted }: { slot: number |
       <Stack p="md" gap="md">
         <div className="cc-new-summary">
           <span className="cc-label">
-            Slot {slot} · {MODES.find((m) => m.value === mode)?.label}
+            Slot {slot} · {nfl ? 'NFL · ' : ''}
+            {modes.find((m) => m.value === mode)?.label}
           </span>
-          {mode === 'classic' && school ? <PickedSchool team={school} /> : opening && <OpeningSummary team={opening} conference={conferenceName(opening.conference)} />}
+          {nfl && school ? <PickedClub club={school} /> : mode === 'classic' && school ? <PickedSchool team={school} /> : opening && <OpeningSummary team={opening} conference={conferenceName(opening.conference)} />}
           <Text fw={700}>Coach {name}</Text>
+          {nfl && <Text size="sm">{assistant ? 'Your assistant GM runs the front office.' : 'You run the front office.'}</Text>}
           <Text size="sm" c="dimmed">
-            The career starts on July 1, before the season: the schedule is set and the preseason polls are out.
+            {nfl ? 'The career starts on July 1, before the season: the schedule is out, and rosters are cut to 53 at the end of August.' : 'The career starts on July 1, before the season: the schedule is set and the preseason polls are out.'}
           </Text>
         </div>
         {start.isPending && <StartProgress progress={progress.data ?? null} />}
@@ -171,7 +233,7 @@ export default function NewCareer({ slot, onClose, onStarted }: { slot: number |
           <Modal.CloseButton aria-label="Close" size="lg" />
           <div className="cc-new-steps">
             <span>
-              Step {at + 1} of {STEPS.length} · {step === 'school' && mode === 'coach' ? 'Opening' : STEP_NAMES[step]}
+              Step {at + 1} of {STEPS.length} · {step === 'school' ? (mode === 'coach' ? 'Opening' : nfl ? 'Club' : 'School') : step === 'mode' ? (nfl ? 'League and mode' : 'Mode') : STEP_NAMES[step]}
             </span>
             <span className="cc-new-dots" aria-hidden="true">
               {STEPS.map((s, i) => (

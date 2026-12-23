@@ -17,6 +17,7 @@ import type {
   AdvanceTo,
   AdvanceToDate,
   CalendarOut,
+  StartClubsOut,
   StartProgress,
   StayOut,
   CandidatesOut,
@@ -181,6 +182,10 @@ function useCareerLoaded(): boolean {
 /** Coach mode's openings: a few low-prestige FBS jobs. */
 export const useOpenings = (enabled = true) =>
   useQuery({ queryKey: ['openings'], queryFn: () => api.get<Openings>('/career/openings'), ...CAREER, enabled })
+
+/** The NFL's clubs for a new career there, by division, coach mode's openings marked. */
+export const useStartClubs = (enabled = true) =>
+  useQuery({ queryKey: ['start-clubs'], queryFn: () => api.get<StartClubsOut>('/career/nfl-clubs'), ...CAREER, enabled })
 
 /** Start a career in a slot; it settles once everything has been fetched again for it. */
 export function useNewCareer() {

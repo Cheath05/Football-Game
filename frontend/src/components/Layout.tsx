@@ -8,7 +8,8 @@ import { ApiError, errorText } from '../api/client'
 import { useCareer, useSaveCareer } from '../api/hooks'
 import { careerAbbr, careerDetail, careerName, careerSchool, careerTeam } from '../lib/career'
 import { useDevice } from '../lib/device'
-import { NAV, isBrowsePath, isWorldPath, type NavPath } from '../nav'
+import { careerLeague } from '../lib/league'
+import { isActive, isBrowsePath, navFor, type NavPath } from '../nav'
 import StartPage from '../pages/StartPage'
 import AdvanceSummary from './AdvanceSummary'
 import BrowseShell from './BrowseShell'
@@ -53,19 +54,16 @@ export default function Layout() {
   const detail = careerDetail(meta)
   // The school's short form on the crest; the slot's number while the save doesn't name a school.
   const crest = careerAbbr(meta) ?? (careerSchool(meta) ? null : String(slot))
-  const at = (to: NavPath) => {
-    if (to === '/') return path === '/'
-    if (to === '/world') return isWorldPath(path)
-    if (to === '/schedule') return path.startsWith('/schedule') || path.startsWith('/games/') // a game opens from the schedule
-    return path.startsWith(to)
-  }
+  const league = careerLeague(meta)
+  const nav = navFor(league)
+  const at = (to: NavPath) => isActive(to, path, league)
   const go = (to: NavPath) => {
     closeMore()
     void navigate({ to })
   }
-  const items: NavItem<NavPath>[] = NAV.map((n) => ({ to: n.to, label: n.label, icon: n.icon, active: at(n.to) }))
-  const tabs = items.filter((_, i) => NAV[i].tab)
-  const more = items.filter((_, i) => !NAV[i].tab)
+  const items: NavItem<NavPath>[] = nav.map((n) => ({ to: n.to, label: n.label, icon: n.icon, active: at(n.to) }))
+  const tabs = items.filter((_, i) => nav[i].tab)
+  const more = items.filter((_, i) => !nav[i].tab)
   const onSave = () =>
     saveCareer.mutate(undefined, {
       onSuccess: () => {
@@ -113,7 +111,7 @@ export default function Layout() {
         </Group>
       </AppShell.Header>
       <AppShell.Navbar p="sm">
-        {NAV.map((n) => (
+        {nav.map((n) => (
           <NavLink
             key={n.to}
             label={n.label}

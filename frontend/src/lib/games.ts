@@ -36,9 +36,9 @@ export function sideOf(game: GameLine, team: string | null | undefined): Side | 
   return game.home.key === team ? 'home' : game.away.key === team ? 'away' : null
 }
 
-/** The winner of a final game. */
+/** The winner of a final game (null for a tie: the NFL's regular season has them). */
 export function winnerOf(game: GameLine): Side | null {
-  if (game.status !== 'final' || game.home.score === null || game.away.score === null) return null
+  if (game.status !== 'final' || game.home.score === null || game.away.score === null || game.home.score === game.away.score) return null
   return game.home.score > game.away.score ? 'home' : 'away'
 }
 
@@ -58,11 +58,11 @@ export function matchup(game: GameLine, team: string): Matchup | null {
 }
 
 /** A final game from one team's side: "W 31–24 (OT)", with the outcome for colouring. */
-export function resultFor(game: GameLine, team: string): { outcome: 'W' | 'L'; text: string } | null {
+export function resultFor(game: GameLine, team: string): { outcome: 'W' | 'L' | 'T'; text: string } | null {
   const m = matchup(game, team)
+  if (!m || game.status !== 'final' || m.us.score === null || m.them.score === null) return null
   const winner = winnerOf(game)
-  if (!m || !winner || m.us.score === null || m.them.score === null) return null
-  const outcome = winner === m.side ? 'W' : 'L'
+  const outcome = winner === null ? 'T' : winner === m.side ? 'W' : 'L'
   return { outcome, text: `${outcome} ${m.us.score}–${m.them.score}${overtimeSuffix(game.overtimes)}` }
 }
 

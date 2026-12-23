@@ -12,6 +12,7 @@ import QuickResultsCard from '../components/QuickResultsCard'
 import Segmented from '../components/Segmented'
 import Toggle from '../components/Toggle'
 import UndoSim from '../components/UndoSim'
+import { bossOf, useLeague } from '../lib/league'
 import { usePageHeader } from '../lib/pageHeader'
 
 const FORMATS: { value: CfpFormat; label: string; about: string }[] = [
@@ -90,6 +91,7 @@ export default function SettingsPage() {
 /** Job security: a coach career always has it; a classic one chooses. */
 function Firing({ settings }: { settings: CoachSettings }) {
   const save = useSetAllowFiring()
+  const boss = bossOf(useLeague())
   const on = (save.isPending ? save.variables?.allow_firing : undefined) ?? settings.allow_firing
   return (
     <Card withBorder padding="lg">
@@ -97,7 +99,7 @@ function Firing({ settings }: { settings: CoachSettings }) {
         <div>
           <Title order={3}>Job security</Title>
           <Text size="sm" c="dimmed">
-            The athletic director expects a number of wins and sets a few goals each season; fall well short and the hot seat on Home heats up.
+            The {boss} expects a number of wins and sets a few goals each season; fall well short and the hot seat on Home heats up.
           </Text>
         </div>
         {settings.mode === 'coach' ? (
@@ -107,7 +109,7 @@ function Firing({ settings }: { settings: CoachSettings }) {
         ) : (
           <Toggle
             label="Allow firing"
-            description="Let the athletic director fire you after a bad season, as in a coach career."
+            description={`Let the ${boss} fire you after a bad season, as in a coach career.`}
             checked={on}
             onChange={(allow_firing) => save.mutate({ cfp_format: settings.cfp_format, allow_firing })}
           />

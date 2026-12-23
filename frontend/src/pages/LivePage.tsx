@@ -95,6 +95,7 @@ export default function LivePage() {
   }
   if (view.report) {
     const career = view.gameId !== null
+    const user = view.userSide !== null && view.userSide !== undefined // his own game, in either league
     return (
       <Stack gap="md" className="cc-live-final">
         <GameReportView
@@ -112,10 +113,10 @@ export default function LivePage() {
                   size="md"
                   onClick={() => {
                     void client.invalidateQueries()
-                    void navigate({ to: view.nfl ? '/nfl' : career ? '/' : '/exhibition' })
+                    void navigate({ to: view.nfl && !user ? '/nfl' : career ? '/' : '/exhibition' })
                   }}
                 >
-                  {view.nfl ? 'Back to the NFL' : career ? 'Continue' : 'Back to the exhibition'}
+                  {view.nfl && !user ? 'Back to the NFL' : career ? 'Continue' : 'Back to the exhibition'}
                 </Button>
               </div>
             </>

@@ -15,10 +15,17 @@ carried over are the club's own (``nfl_dead_money``, ``nfl_cap``).
 
 **Rosters.** Up to 90 in the offseason; in the season 53 active, a practice squad of 16
 (``slot`` "practice") and injured reserve ("reserve", not counted in the 53).
+
+**The user's club** (N4b, nfl/gm.py). While the user himself acts, ``acting`` is his club, and a few
+rules more hold for it (``leagues/nfl/gm.yaml``), so that nothing can be farmed: what a free agent
+or his own player asks (``wants``), players he let go who won't come back that year, bids instead
+of signings while free agency's waves are on, no trades after the deadline, no money pushed into
+next year beyond what next year's cap can bear, and his cap worked out to the dollar. For the AI's
+clubs, and for his own while his assistant acts for it, ``acting`` is None and none of it applies.
 """
 
 import json
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import date
@@ -27,7 +34,8 @@ from typing import Any
 from sqlalchemy import Connection, bindparam, delete, func, insert, select, update
 
 from cfbcoach.core.rng import derive_random, normal
-from cfbcoach.defs.nfl_front import FrontOfficeDef, load_front_office
+from cfbcoach.defs.nfl_front import FrontOfficeDef, interpolate, load_front_office
+from cfbcoach.defs.nfl_gm import GmDef, load_gm
 from cfbcoach.nfl import contracts as deals
 from cfbcoach.nfl.contracts import Contract, Terms
 from cfbcoach.nfl.tables import (
@@ -193,6 +201,7 @@ class Verdict:
     cap_change: int = 0  # what it adds to the club's cap charge this league year
     dead_money: int = 0  # dead money it leaves, this year and next
     room_after: int | None = None
+    cap_next: int = 0  # what it adds to what the club owes next league year
 
 
 @dataclass
@@ -240,6 +249,12 @@ class FrontOffice:
                 self.free.add(p.id)
             elif p.team in self.rosters:
                 self.rosters[p.team].add(p.id)
+        self.gm: GmDef = load_gm()
+        self.acting: int | None = None  # the user's club, while he acts himself
+        self.fresh: set[int] = set()  # players it signed or re-signed lately: no trade value yet
+        self.let_go: dict[int, int] = {}  # those it cut this league year: what each was paid a year
+        self.form: dict[int, tuple[float, int]] = {}  # this season so far: (win share, games)
+        self.hearing = False  # a wave of free agency is under way: the user's bids may sign
         self.overbook = 0  # players over the limit a trade may leave for a moment (nfl/trades.py)
         self.waivers: dict[int, Contract] = {}  # cut this step, waiting for claims
         self._next_contract, self._next_pick = next_contract, next_pick
@@ -395,6 +410,55 @@ class FrontOffice:
         level = self.ask_level if p.team is None else 1.0
         return max(floor, round(self.market(p) * level * max(0.85, min(1.15, proud))))
 
+    def _structure(self, p: Pro, terms: Terms, season: int) -> float:
+        """How the shape of the user's offer moves what a player wants a year (1.0: the usual deal
+        for the money): less guaranteed than usual, or a single year for a good player, costs more;
+        more guaranteed, a little less."""
+        g = self.gm.terms
+        share = terms.average / self.defs.cap.cap(season)
+        usual = interpolate(self.defs.contracts.guaranteed, share)
+        out = 1.0
+        if usual > 0:
+            sure = max(terms.guaranteed_share, terms.bonus_share)
+            missing = (usual - sure) / usual
+            out += g.no_guarantee * missing if missing > 0 \
+                else max(-g.all_guaranteed, g.more_guarantee * (usual - sure))
+        if terms.years == 1 and share >= g.one_year_from:
+            out += g.one_year
+        return out
+
+    def tests_the_market(self, p: Pro) -> bool:
+        """Whether one of the user's own would rather see what free agency brings (this season)."""
+        roll = derive_random(self.seed, "nfl-gm-mood", self.year, p.key).random()
+        return roll < self.gm.resign.tests_market
+
+    def wants(self, p: Pro, terms: Terms | None = None) -> int:
+        """The least the user can sign him for a year, for a deal shaped like ``terms`` (None: the
+        usual shape). A free agent: his ask, never far under his market, and only a one-year deal
+        comes cheaper when nobody signed him in the spring. One of his own: next year's market, as
+        much more as his mood says, a little less from a club that wins."""
+        level = self.ask_level if p.team is None else 1.0
+        season = self.year if p.team is None else self.year + 1
+        if p.team is None:
+            f = self.gm.free_agents
+            level = max(level, f.lowest)
+            if terms is not None and terms.years > 1 and level < f.long_deals:
+                level = 1.0
+            proud = 1.0 + normal(derive_random(self.seed, "nfl-ask", self.year, p.key), 0.0, 0.05)
+            asks = self.market(p) * level * max(f.floor, min(1.15, proud))
+        else:
+            r = self.gm.resign
+            roll = derive_random(self.seed, "nfl-gm-resign", self.year, p.key).random()
+            won = float((self.meta.get("pct") or {}).get(str(p.team), 0.5))
+            mood = r.mood[0] + (r.mood[1] - r.mood[0]) * roll - r.winning * (won - 0.5) * 2
+            asks = self.market(p, season) * max(0.95, mood)
+            if self.tests_the_market(p):
+                asks *= 1 + r.test_premium
+        years = p.years_pro + max(0, season - self.season)
+        floor = deals.minimum_salary(years, season, self.defs)
+        shape = 1.0 if terms is None or asks <= floor * 1.25 else self._structure(p, terms, season)
+        return max(floor, round(asks * shape))
+
     def depth(self, team: int, position: str) -> list[Pro]:
         """A club's players at a position, best first (practice squad and reserve too)."""
         key = (team, position)
@@ -448,6 +512,47 @@ class FrontOffice:
         """What it already owes in a coming league year."""
         return self.dead[(year, team)] + sum(
             c.hit(year) for i in self.rosters[team] if (c := self.pros[i].contract) is not None)
+
+    def charge_if(self, team: int, *, out: Iterable[int] = (), dead: int = 0,
+                  into: Iterable[tuple[int, int]] = ()) -> int:
+        """The club's cap charge this year without the players ``out``, with ``dead`` money more
+        and the hits (hit, its bonus part) ``into``: the top-51 rule and all."""
+        gone = set(out)
+        hits = [(c.hit(self.year), c.bonus_in(self.year)) for i in self.rosters[team]
+                if i not in gone and (c := self.pros[i].contract) is not None]
+        hits += into
+        total = self.dead[(self.year, team)] + dead
+        if not self.offseason:
+            return total + sum(h for h, _ in hits)
+        hits.sort(reverse=True)
+        top = self.defs.cap.top
+        return total + sum(h for h, _ in hits[:top]) + sum(b for _, b in hits[top:])
+
+    def sunk(self, team: int, year: int) -> int:
+        """The least a coming league year can cost the club, whoever it cuts in March: its dead
+        money, each player at the cheaper of keeping and cutting him, and minimum players enough
+        for the cap's count."""
+        total = self.dead[(year, team)]
+        kept = 0
+        for i in self.rosters[team]:
+            c = self.pros[i].contract
+            if c is None or c.end < year:
+                continue
+            total += min(c.hit(year), sum(c.dead(year, late=False)))
+            kept += c.hit(year) <= sum(c.dead(year, late=False))
+        return total + max(0, self.defs.cap.top - kept) * deals.minimum_salary(0, year, self.defs)
+
+    def _prudent(self, team: int, adds: int) -> None:
+        """The user can't owe more next year than its cap can bear (his AI rivals never come near
+        it): no sequence of deals may leave a club that can't be made legal in March."""
+        if team != self.acting or adds <= 0:
+            return
+        y = self.year + 1
+        most = round(self.gm.sunk_most * self.defs.cap.cap(y))
+        after = self.sunk(team, y) + adds
+        if after > most:
+            raise Refused(f"that would leave {money(after)} on the {y} cap that can't be got out "
+                          f"of: {money(most)} is the most an owner allows")
 
     def _touch(self, team: int | None, position: str | None = None) -> None:
         if team is None:
@@ -665,11 +770,18 @@ class FrontOffice:
         if len(self.active(team)) >= self.roster_limit():
             raise Refused(f"the roster is full ({self.roster_limit()} players): make room first")
 
-    def _affords(self, team: int, change: int, dead: int = 0) -> Verdict:
+    def _affords(self, team: int, change: int, dead: int = 0, later: int = 0) -> Verdict:
         after = self.room(team) - change
         if after < 0 and change > 0:
             raise Refused(f"that is {money(-after)} over the salary cap")
-        return Verdict(True, None, change, dead, after)
+        return Verdict(True, None, change, dead, after, later)
+
+    def _change(self, team: int, change: int, *, out: Iterable[int] = (), dead: int = 0,
+                into: Iterable[tuple[int, int]] = ()) -> int:
+        """``change`` for the AI (its quick sums); for the user's club, the charge worked out."""
+        if team != self.acting:
+            return change
+        return self.charge_if(team, out=out, dead=dead, into=into) - self.used(team)
 
     def added(self, team: int, hit: int, bonus: int = 0) -> int:
         """What a new cap hit adds to the club's charge (in the offseason only the top 51 count, so
@@ -702,27 +814,57 @@ class FrontOffice:
         if terms.years > longest:
             raise Refused(f"at {self.age(p)}, {p.name} would only get "
                           f"{longest} {'year' if longest == 1 else 'years'}")
-        wants = self.ask(p)
+        wants = self.ask(p) if self.acting is None else self.wants(p, terms)
         if terms.average < wants:
-            raise Refused(f"{p.name} wants about {money(wants)} a year")
+            shape = "" if self.acting is None or wants <= self.wants(p) else " for a deal like that"
+            raise Refused(f"{p.name} wants about {money(wants)} a year{shape}")
+
+    @property
+    def waves_on(self) -> bool:
+        """Free agency has opened and its waves aren't over: free agents hear every offer."""
+        last = f"wave-{len(self.defs.free_agency.waves) - 1}"
+        return self.offseason and self.year > self.season and last not in self.meta.get("steps", [])
+
+    def in_demand(self, p: Pro) -> bool:
+        """Whether a free agent is good enough to wait for the clubs' offers in a wave."""
+        return self.share(p) >= self.gm.free_agents.waits
+
+    def _may_sign(self, p: Pro) -> None:
+        """What only the user is told about a free agent."""
+        paid = self.let_go.get(p.id, 0)
+        if paid > 1.5 * deals.minimum_salary(p.years_pro, self.year, self.defs):
+            raise Refused(f"you let {p.name} go this year: he won't come back before next March")
+        if self.waves_on and not self.hearing and self.in_demand(p):
+            raise Refused(f"{p.name} hears every club's offer when the next wave signs: put in a "
+                          "bid")
 
     def _check_Sign(self, a: Sign) -> Verdict:
         p = self._available(a.player)
+        if a.team == self.acting:
+            self._may_sign(p)
         self._space(a.team)
         if a.terms is not None:
             self._terms_ok(p, a.terms)
+        elif a.team == self.acting and self.wants(p) > 1.25 * deals.minimum_salary(
+                p.years_pro, self.year, self.defs):
+            raise Refused(f"{p.name} wants about {money(self.wants(p))} a year")
         elif self.offseason and self.ask(p) > deals.minimum_salary(p.years_pro, self.year,
                                                                    self.defs) * 1.25:
             raise Refused(f"{p.name} wants about {money(self.ask(p))} a year")
         deal = self._deal(a)
+        self._prudent(a.team, min(deal.hit(self.year + 1), sum(deal.dead(self.year + 1,
+                                                                          late=False))))
         return self._affords(a.team, self.added(a.team, deal.hit(self.year),
-                                                deal.bonus_in(self.year)))
+                                                deal.bonus_in(self.year)),
+                             later=deal.hit(self.year + 1))
 
     def _do_Sign(self, a: Sign) -> None:
         p = self.pros[a.player]
         deal = self._deal(a)
         last = self.meta.get("last_team", {}).pop(str(p.id), None)
         self._join(p, a.team, deal)
+        if a.team == self.acting:
+            self.fresh.add(p.id)
         self.log("signed", team=a.team, player=p.id, other=last, years=deal.years,
                  amount=deal.average, minor=deal.kind == "minimum")
 
@@ -738,7 +880,9 @@ class FrontOffice:
         coming = self.committed(a.team, self.year + 1) + new.hit(self.year + 1)
         if coming > self.defs.cap.cap(self.year + 1) + max(0, self.room(a.team)):
             raise Refused(f"the {self.year + 1} cap can't take it")
-        return Verdict(True, None, 0, 0, self.room(a.team))
+        y = self.year + 1
+        self._prudent(a.team, min(new.hit(y), sum(new.dead(y, late=False))))
+        return Verdict(True, None, 0, 0, self.room(a.team), new.hit(y))
 
     def _do_ReSign(self, a: ReSign) -> None:
         """His last season is played out on the old deal; the new one is added to it."""
@@ -753,6 +897,8 @@ class FrontOffice:
         joined = replace(joined, id=self._next_contract)
         self._next_contract += 1
         self._rewrite(p, joined)
+        if a.team == self.acting:
+            self.fresh.add(p.id)
         self.log("resigned", team=a.team, player=p.id, years=a.terms.years, amount=a.terms.average)
 
     def tag_price(self, position: str) -> int:
@@ -763,6 +909,18 @@ class FrontOffice:
         price = sum(top) / len(top) if top else 0.0
         return max(deals.minimum_salary(7, self.year + 1, self.defs),
                    round(price * (1 + self.defs.cap.growth) / 1000) * 1000)
+
+    @property
+    def tag_window(self) -> bool:
+        """Whether the user can use the tag now: from the season's end until the window closes."""
+        steps = self.meta.get("steps", [])
+        return self.year == self.season and "retirements" in steps and "tags" not in steps
+
+    def tag_for(self, p: Pro) -> int:
+        """His tag's price: a player tagged a second year running costs the user a fifth more."""
+        price = self.tag_price(p.position)
+        again = p.team == self.acting and p.contract is not None and p.contract.kind == "tag"
+        return round(price * (1 + self.gm.tag_again) / 1000) * 1000 if again else price
 
     def tagged(self, team: int) -> int | None:
         """The player the club tagged this offseason, if any."""
@@ -780,15 +938,18 @@ class FrontOffice:
             raise Refused(f"{p.name} is on the practice squad")
         if (tagged := self.tagged(a.team)) is not None:
             raise Refused(f"the tag went to {self.pros[tagged].name}: a club has one a year")
-        price = self.tag_price(p.position)
+        if a.team == self.acting and not self.tag_window:
+            raise Refused("the franchise tag is for the two weeks after the Super Bowl")
+        price = self.tag_for(p)
         coming = self.committed(a.team, self.year + 1) + price
         if coming > self.defs.cap.cap(self.year + 1) + max(0, self.room(a.team)):
             raise Refused(f"the {self.year + 1} cap can't take the {money(price)} tag")
-        return Verdict(True, None, 0, 0, self.room(a.team))
+        self._prudent(a.team, price)
+        return Verdict(True, None, 0, 0, self.room(a.team), price)
 
     def _do_FranchiseTag(self, a: FranchiseTag) -> None:
         p, old = self._own(a.team, a.player)
-        price = self.tag_price(p.position)
+        price = self.tag_for(p)
         i = self.year - old.start
         self._changes.ended[old.id] = "ended"
         tag = replace(old, id=self._next_contract, kind="tag", start=self.year,
@@ -810,6 +971,10 @@ class FrontOffice:
             raise Refused("only a first-round pick's rookie deal has a fifth-year option")
         if contract.years != self.defs.rookies.years or contract.years_left(self.year) != 2:
             raise Refused("the option is decided after his third season")
+        y = self.year + 1
+        new = deals.with_option(contract, self.option_price(p.position))
+        self._prudent(a.team, min(new.hit(y), sum(new.dead(y, late=False)))
+                      - min(contract.hit(y), sum(contract.dead(y, late=False))))
         return Verdict(True, None, 0, 0, self.room(a.team))
 
     def _do_PickUpOption(self, a: PickUpOption) -> None:
@@ -821,14 +986,22 @@ class FrontOffice:
     def _check_Release(self, a: Release) -> Verdict:
         p, contract = self._own(a.team, a.player)
         now, after = contract.dead(self.year, late=self.late, earned=self.earned)
-        change = now - contract.hit(self.year)
+        change = self._change(a.team, now - contract.hit(self.year), out=(p.id,), dead=now)
         room = self.room(a.team) - change
-        return Verdict(True, None, change, now + after, room)
+        if a.team == self.acting and change > 0 and room < 0:
+            raise Refused(f"his {money(now)} of dead money would put the club {money(-room)} over "
+                          "the salary cap")
+        if after:
+            self._prudent(a.team, after - min(contract.hit(self.year + 1), sum(
+                contract.dead(self.year + 1, late=False))))
+        return Verdict(True, None, change, now + after, room, after - contract.hit(self.year + 1))
 
     def _do_Release(self, a: Release) -> None:
         p, contract = self._own(a.team, a.player)
         amounts = contract.dead(self.year, late=self.late, earned=self.earned)
         waived = p.years_pro < self.defs.waivers_seasons and contract.kind != "practice"
+        if a.team == self.acting:
+            self.let_go[p.id] = contract.average
         self._leave(p, "cut")
         self._dead(a.team, p, amounts, "cut")
         if waived:
@@ -844,7 +1017,13 @@ class FrontOffice:
         saved = contract.hit(self.year) - new.hit(self.year)
         if saved <= 0:
             raise Refused(f"{p.name}'s salary is already the minimum")
-        return Verdict(True, None, -saved, 0, self.room(a.team) + saved)
+        y = self.year + 1
+        self._prudent(a.team, min(new.hit(y), sum(new.dead(y, late=False)))
+                      - min(contract.hit(y), sum(contract.dead(y, late=False))))
+        change = self._change(a.team, -saved, out=(p.id,),
+                              into=((new.hit(self.year), new.bonus_in(self.year)),))
+        return Verdict(True, None, change, 0, self.room(a.team) - change,
+                       new.hit(y) - contract.hit(y))
 
     def _restructured(self, p: Pro, contract: Contract) -> Contract:
         floor = deals.minimum_salary(p.years_pro, self.year, self.defs)
@@ -866,11 +1045,14 @@ class FrontOffice:
             raise Refused(f"the {self.name(a.team)} just waived him")
         self._space(a.team)
         return self._affords(a.team, self.added(
-            a.team, round(contract.base_in(self.year) * self.rest)))
+            a.team, round(contract.base_in(self.year) * self.rest)),
+            later=contract.base_in(self.year + 1))
 
     def _do_Claim(self, a: Claim) -> None:
         p = self.pros[a.player]
         contract = self.waivers[p.id]
+        if a.team == self.acting:
+            self.fresh.add(p.id)
         self._join(p, a.team, deals.taken_on(contract, a.team, self.year, self.day.isoformat(),
                                              self.rest))
         self.log("claimed", team=a.team, player=p.id, other=contract.team_id,
@@ -884,6 +1066,8 @@ class FrontOffice:
         squad = [q for i in self.rosters[a.team] if (q := self.pros[i]).slot == PRACTICE]
         if len(squad) >= r.practice:
             raise Refused(f"the practice squad is full ({r.practice} players)")
+        if p.overall > r.practice_best:
+            raise Refused("he is too good for a practice squad: he wants a place on a roster")
         if p.years_pro > 2 and sum(q.years_pro > 2 for q in squad) >= r.practice_veterans:
             raise Refused(f"a practice squad has {r.practice_veterans} places for veterans")
         deal = deals.practice(p.id, a.team, start=self.year, signed="", share=self.rest,
@@ -947,22 +1131,65 @@ class FrontOffice:
     def trade_change(self, a: Trade, team: int) -> tuple[int, int]:
         """What a trade does to one of its clubs: (its cap charge's change, dead money left)."""
         out, into = (a.players, a.other_players) if team == a.team else (a.other_players, a.players)
-        change = dead = 0
+        change = dead = this_year = 0
         for i in out:
             c = self.pros[i].contract
             assert c is not None
             now, after = c.traded_dead(self.year, late=self.late, earned=self.earned)
             change += now - c.hit(self.year)
+            this_year += now
             dead += now + after
+        hits = []
         for i in into:
             c = self.pros[i].contract
             assert c is not None
-            change += round(c.base_in(self.year) * self.rest)
-        return change, dead
+            hits.append((round(c.base_in(self.year) * self.rest), 0))
+            change += hits[-1][0]
+        return self._change(team, change, out=out, dead=this_year, into=hits), dead
+
+    def _makes_way(self, team: int, n: int, out: Iterable[int],
+                   into: Iterable[int]) -> list[Pro] | None:
+        """The ``n`` men a club would let go for those a trade with the user brings: the last at
+        positions where it has more than its plan (None: it hasn't so many)."""
+        r = self.defs.roster
+        gone = set(out)
+        stay = [p for p in self.active(team) if p.id not in gone]
+        counts = Counter(p.position for p in stay)
+        counts.update(self.pros[i].position for i in into)
+        found: list[Pro] = []
+        for p in sorted(stay, key=lambda p: (p.overall, p.id)):
+            if len(found) >= n:
+                break
+            if counts[p.position] > max(r.thin[p.position], r.plan[p.position] - 1) \
+                    and (p.contract is None or p.contract.average < 4_000_000):
+                found.append(p)
+                counts[p.position] -= 1
+        return found if len(found) >= n else None
+
+    def _trade_next(self, a: Trade) -> int:
+        """What a trade adds to what the user's club owes next year; refused when it is too much."""
+        y, change, sunk = self.year + 1, 0, 0
+        for i in a.players:
+            c = self.pros[i].contract
+            assert c is not None
+            left = c.traded_dead(self.year, late=self.late, earned=self.earned)[1]
+            change += left - c.hit(y)
+            sunk += left - min(c.hit(y), sum(c.dead(y, late=False)))
+        for i in a.other_players:
+            c = self.pros[i].contract
+            assert c is not None
+            change += c.base_in(y)
+            sunk += min(c.base_in(y), sum(c.guaranteed[max(0, y - c.start):]))
+        self._prudent(a.team, sunk)
+        return change
 
     def _check_Trade(self, a: Trade) -> Verdict:
         if a.team == a.other:
             raise Refused("a trade needs two clubs")
+        if a.team == self.acting and not self.offseason \
+                and self.meta.get("deadline") == self.season:
+            raise Refused("the trade deadline has passed: trades open again with the new league "
+                          "year in March")
         if not (a.players or a.picks) or not (a.other_players or a.other_picks):
             raise Refused("both clubs must give something")
         for team, ids, picks in ((a.team, a.players, a.picks),
@@ -978,18 +1205,28 @@ class FrontOffice:
                     raise Refused(f"the {self.name(team)} don't hold that pick")
         for team, out, into in ((a.team, a.players, a.other_players),
                                 (a.other, a.other_players, a.players)):
-            size = len(self.active(team)) - len(out) + len(into)
-            if size > max(self.roster_limit() + self.overbook, len(self.active(team))):
+            size = len(self.active(team)) - sum(self.pros[i].slot == ACTIVE for i in out) \
+                + len(into)
+            extra = size - self.roster_limit()
+            if size > max(self.roster_limit() + self.overbook, len(self.active(team))) \
+                    and not (a.team == self.acting and team == a.other
+                             and self._makes_way(team, extra, out, into) is not None):
                 raise Refused(f"the {self.name(team)} would have too many players")
             change, _ = self.trade_change(a, team)
             if change > 0 and self.room(team) - change < 0:
                 raise Refused(f"the {self.name(team)} would be "
                               f"{money(change - self.room(team))} over the salary cap")
         change, dead = self.trade_change(a, a.team)
-        return Verdict(True, None, change, dead, self.room(a.team) - change)
+        later = self._trade_next(a) if a.team == self.acting else 0
+        return Verdict(True, None, change, dead, self.room(a.team) - change, later)
 
     def _do_Trade(self, a: Trade) -> None:
         stamp = self.day.isoformat()
+        over = len(self.active(a.other)) - sum(self.pros[i].slot == ACTIVE
+                                               for i in a.other_players) \
+            + len(a.players) - self.roster_limit()
+        way = self._makes_way(a.other, over, a.other_players, a.players) or [] \
+            if a.team == self.acting and over > 0 else []
         sent = (self.assets(a.players, a.picks), self.assets(a.other_players, a.other_picks))
         moves = [(i, a.team, a.other) for i in a.players]
         moves += [(i, a.other, a.team) for i in a.other_players]
@@ -1009,6 +1246,9 @@ class FrontOffice:
         for i, seller, buyer in moves:
             if i != best:  # his own page's line; the trade itself is one row
                 self.log("traded", team=seller, other=buyer, player=i, minor=True)
+        for p in way:
+            self._do_Release(Release(a.other, p.id))
+            self.waivers.pop(p.id, None)
 
     def pick_name(self, pick: Pick) -> str:
         if pick.overall is not None:

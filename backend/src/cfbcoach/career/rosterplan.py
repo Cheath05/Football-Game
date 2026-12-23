@@ -190,6 +190,8 @@ def refresh(conn: Connection, meta: CareerMeta, *, force: bool = False) -> None:
 
     from cfbcoach.career.teams import load_teams_info
 
+    if meta.league == "nfl":  # he has no recruiting to plan
+        return
     sign = _signature(conn, meta)
     kept = cached(conn, meta.season)
     if (not force and kept is not None and kept.get("signature") == sign

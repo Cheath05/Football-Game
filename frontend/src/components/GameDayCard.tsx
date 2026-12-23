@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router'
 
 import type { GameLine } from '../api/types'
 import { useContinue } from '../lib/advance'
+import { watchRequest } from '../lib/league'
 import GameCard from './GameCard'
 import LivePrefsCard from './live/LivePrefsCard'
 import ScoutingReport from './ScoutingReport'
@@ -20,7 +21,7 @@ export default function GameDayCard({ game, mine }: { game: GameLine; mine: stri
       </h3>
       <GameCard game={game} mine={mine} />
       <div className="cc-game-buttons cc-gameday-buttons">
-        <WatchButton request={{ game_id: game.game_id }} size="lg" />
+        <WatchButton request={watchRequest(game)} size="lg" />
         <Button size="lg" variant="default" loading={pending} onClick={() => run('user_game')}>
           Sim
         </Button>

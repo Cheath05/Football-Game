@@ -408,11 +408,12 @@ def load_board(conn: Connection, *, seed: int, season: int, user_key: str, auto:
     defs = defs or load_recruiting()
     class_year = season + 1
     programs = load_programs(conn, defs, season, user_key)
-    user_id = next(p.id for p in programs.values() if p.is_user)
+    # 0 while the user coaches in the NFL: every program's recruiting is then the AI's.
+    user_id = next((p.id for p in programs.values() if p.is_user), 0)
     from cfbcoach.career.rosterplan import cached
 
     plan = cached(conn, season)  # the user's roster plan: his needs
-    if plan is not None:
+    if plan is not None and user_id:
         programs[user_id].planned = {k: int(v) for k, v in plan["planned"].items()}
         programs[user_id].reserved = {k: int(v) for k, v in plan.get("from_portal", {}).items()}
     wm = defs.rules.prospects.what_matters

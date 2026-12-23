@@ -78,9 +78,15 @@ def load_plan(conn: Connection, meta: CareerMeta, user: TeamRow, sim: Simulator,
 
 def _restore_depth(conn: Connection, meta: CareerMeta, user: TeamRow, sim: Simulator,
                    saved: dict[str, list[int]]) -> dict[str, int]:
-    roster = {int(i) for (i,) in conn.execute(select(player.c.id).where(
-        player.c.team_id == user.id, player.c.status == "active"))}
-    auto = sim.auto_depth(conn, user.key, season=meta.season)
+    if user.level == "NFL":  # only the men who can dress
+        from cfbcoach.nfl import club
+
+        roster = set(club.active_roster(conn, user.id))
+        auto = club.auto_chart(conn, meta, sim, user.id)
+    else:
+        roster = {int(i) for (i,) in conn.execute(select(player.c.id).where(
+            player.c.team_id == user.id, player.c.status == "active"))}
+        auto = sim.auto_depth(conn, user.key, season=meta.season)
     sizes = depth.chart_sizes()
     chart: dict[str, list[int]] = {}
     kept = dropped = 0

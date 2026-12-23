@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from conftest import USER, FakeSim
+from conftest import SEED, USER, FakeSim
 from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 
@@ -35,7 +35,9 @@ def season(generated_world: Path, tmp_path_factory: pytest.TempPathFactory
                             sim=FakeSim())
     out: dict[str, Any] = {}
     with TestClient(create_app(session=session, frontend=None)) as client:
-        assert client.post("/api/career/new", json=NEW).status_code == 200
+        with pytest.MonkeyPatch.context() as mp:  # (in a few random careers nobody has left yet)
+            mp.setattr("cfbcoach.api.career.secrets.randbelow", lambda _limit: SEED)
+            assert client.post("/api/career/new", json=NEW).status_code == 200
         for _ in range(4):  # to week 0, its games, the user's game day, then his game
             assert client.post("/api/career/advance", json={"to": "week"}).status_code == 200
         out["mid_alumni"] = client.get("/api/alumni").json()

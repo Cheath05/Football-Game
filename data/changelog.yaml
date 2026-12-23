@@ -30,6 +30,19 @@
 # backend/tests/unit/test_changelog.py checks this file: every entry's fields, each version once,
 # and newest first.
 
+- version: "1.44"
+  date: "2026-12-22"
+  title: "Coach an NFL team"
+  changes:
+    - "Start a career with any of the 32 NFL teams, or work your way up from a weak one in Coach mode."
+    - "Your NFL season works like your college one: Continue, Sim to, byes, the playoffs and the Super Bowl, with college football playing on alongside."
+    - "Watch your NFL games and call the plays, with your playbook, game plan and depth chart, a scouting report before and a summary after."
+    - "NFL owners set goals and a hot seat. In Coach mode, win in college and the NFL may call; get fired and colleges may."
+    - "Run the front office yourself: the cap, contracts, the franchise tag, bids in free agency, waivers, the practice squad and trades with any team."
+    - "A live draft room: your scouts' grades, the clock, trades during the draft, and undrafted signings."
+    - "Or let your assistant GM run it. Choose when you start, and change it any time, area by area."
+    - "Your history and record count both leagues, and the menu follows the league you coach in."
+
 - version: "1.43"
   date: "2026-12-22"
   title: "Easier to read on bright team colors"

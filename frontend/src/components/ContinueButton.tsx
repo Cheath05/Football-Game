@@ -5,6 +5,7 @@ import { useCalendar } from '../api/hooks'
 import type { AdvanceTo } from '../api/types'
 import { useCareerPhase, useContinue } from '../lib/advance'
 import { shortDate } from '../lib/games'
+import { useLeague } from '../lib/league'
 
 /** Continue: plays the next week (in the offseason, starts the next season). Its menu sims further,
  * by phase: to the next event (a game day or a key date: selection day, the awards, the signing
@@ -32,13 +33,17 @@ const MENU: Record<string, { to: AdvanceTo; label: string }[]> = {
   ],
   offseason: [{ to: 'next_event', label: 'Sim to next event' }],
 }
+// An NFL user's offseason: Continue goes a front-office day at a time until the draft is over.
+const SPRING: { to: AdvanceTo; label: string }[] = [{ to: 'next_season', label: 'Start next season' }]
 
 export default function ContinueButton({ hero = false, detail, extra }: { hero?: boolean; detail?: string | null; extra?: ReactNode }) {
   const { run, pending } = useContinue()
   const phase = useCareerPhase()
-  const offseason = phase === 'offseason'
-  const items = MENU[phase] ?? MENU.regular
+  const nfl = useLeague() === 'nfl'
   const calendar = useCalendar().data
+  const spring = nfl && phase === 'offseason' && !!calendar?.last_stop && calendar.today < calendar.last_stop
+  const offseason = phase === 'offseason' && !spring
+  const items = spring ? SPRING : nfl && phase === 'offseason' ? [] : (MENU[phase] ?? MENU.regular)
   const targets = (calendar?.targets ?? []).filter((t) => t.date > (calendar?.today ?? ''))
   return (
     <div className="cc-continue" data-hero={hero || undefined} data-alone={(items.length === 0 && targets.length === 0 && !extra) || undefined}>

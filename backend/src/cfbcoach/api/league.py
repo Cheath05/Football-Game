@@ -143,7 +143,7 @@ class QuickResultsIn(BaseModel):
 
 class QuickResultsOut(BaseModel):
     on: bool
-    own: str  # the user's conference: always followed
+    own: str  # the user's conference: always followed ("" for an NFL user)
     followed: list[str]  # the others he follows
     conferences: list[ConferenceRef]  # the FBS conferences (and independents) to pick from
 
@@ -151,7 +151,8 @@ class QuickResultsOut(BaseModel):
 def _quick_out(conn: Connection) -> QuickResultsOut:
     meta = read_career(conn)
     teams = load_teams_info(conn, meta.season)
-    own = teams.by_key[meta.team].conference
+    # an NFL user's own club is always played in full (nfl/season.py): no conference is his
+    own = teams.by_key[meta.team].conference if meta.league == "ncaa" else ""
     short: dict[str, str] = {}
     for t in teams.by_key.values():
         if t.level == "FBS":

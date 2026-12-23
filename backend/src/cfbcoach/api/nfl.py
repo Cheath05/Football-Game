@@ -11,7 +11,9 @@ from pydantic import BaseModel, ConfigDict
 
 from cfbcoach.api.career import _answers
 from cfbcoach.api.routes import Session
+from cfbcoach.career.meta import CareerError, read_career
 from cfbcoach.nfl import favorite, front_queries, queries
+from cfbcoach.nfl import home as pro_home
 
 router = APIRouter(prefix="/api/nfl")
 
@@ -65,6 +67,16 @@ def leaders(session: Session, season: int | None = None) -> dict[str, Any]:
     """The NFL's leaders in each stat (the Leaders page's NFL switch)."""
     with session.read() as conn, _answers():
         return queries.leaders(conn, season)
+
+
+@router.get("/home")
+def home(session: Session) -> dict[str, Any]:
+    """An NFL user's Home: his division, the playoff picture, injuries, leaders, coordinators,
+    front-office decisions and the days ahead (422 for a college coach)."""
+    with session.read() as conn, _answers():
+        if read_career(conn).league != "nfl":
+            raise CareerError("you coach in college football")
+        return pro_home.home(conn)
 
 
 @router.get("/around")

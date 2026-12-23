@@ -1,0 +1,143 @@
+# The user's career in the NFL (docs/NFL.md, N4a): what his owner expects, the hot seat, firing, the
+# job offers between the two leagues, and his coordinators. Tuning assumptions. Reputation is one
+# number for both leagues (coach.yaml), 0-100.
+
+# A new career: coach mode offers `openings` clubs drawn from the `pool` weakest by roster rating.
+# Classic mode's reputation is classic_base, and classic_per_rank for each place its club's rating
+# is above the league's middle.
+start:
+  openings: 5
+  pool: 10
+  classic_base: 60
+  classic_per_rank: 1.0
+  # The clubs' real 2025 records, shown when a career starts (wins, losses, ties).
+  last_season: 2025
+  last_records:
+    seattle-seahawks: 14-3
+    denver-broncos: 14-3
+    new-england-patriots: 14-3
+    jacksonville-jaguars: 13-4
+    los-angeles-rams: 12-5
+    san-francisco-49ers: 12-5
+    buffalo-bills: 12-5
+    houston-texans: 12-5
+    philadelphia-eagles: 11-6
+    chicago-bears: 11-6
+    los-angeles-chargers: 11-6
+    pittsburgh-steelers: 10-7
+    green-bay-packers: 9-7-1
+    minnesota-vikings: 9-8
+    detroit-lions: 9-8
+    carolina-panthers: 8-9
+    atlanta-falcons: 8-9
+    tampa-bay-buccaneers: 8-9
+    baltimore-ravens: 8-9
+    indianapolis-colts: 8-9
+    dallas-cowboys: 7-9-1
+    miami-dolphins: 7-10
+    new-orleans-saints: 6-11
+    cincinnati-bengals: 6-11
+    kansas-city-chiefs: 6-11
+    washington-commanders: 5-12
+    cleveland-browns: 5-12
+    new-york-giants: 4-13
+    arizona-cardinals: 3-14
+    tennessee-titans: 3-14
+    new-york-jets: 3-14
+    las-vegas-raiders: 3-14
+
+# The owner's expected wins: an even season's wins, moved by the roster's rating against the
+# league's mean on the day the season starts.
+expected: {even: 8.5, per_point: 1.0, low: 3.5, high: 13.0}
+
+# Each season's change of reputation, at the season's end (the Super Bowl).
+reputation:
+  per_win_over: 1.8           # per win above (or below) the owner's expected wins; a tie is half
+  division_title: 3.0
+  playoffs: 3.0
+  playoff_win: 2.0
+  conference_title: 3.0
+  super_bowl: 8.0
+  fired: -8.0
+  max_change: 15.0
+
+contract:
+  years: {coach: 4, classic: 5, new_job: 5}
+  extend_below: 1
+  extend_when: 55
+  extension: 3
+  salary: [500000000, 1800000000]   # a year, US cents: at reputation 40 and at 95 (a straight line)
+
+# The same rules as college's (coach.yaml's hot_seat), over 17 games. A club in the playoffs keeps
+# its coach whatever the heat.
+hot_seat:
+  base: 25
+  per_win_short: 9
+  last_season: 5
+  reputation: 0.4
+  first_season: 15
+  labels:
+    - {at: 80, label: On the brink}
+    - {at: 60, label: Hot}
+    - {at: 35, label: Warm}
+    - {at: 0, label: Secure}
+  fire_from: 60
+  fire_chance_at_100: 1.0
+
+# The owner's goals for a season, by the club's place in the league's roster ratings (1 the best).
+# Taken in order; a kind is used once, up to `most`.
+goals:
+  most: 4
+  wins_lowest: 4
+  wins_highest: 12
+  rules:
+    - {kind: wins}
+    - {kind: super_bowl, worst_rank: 3}
+    - {kind: division_title, worst_rank: 9}
+    - {kind: playoffs, worst_rank: 18}
+    - {kind: division_top, best_rank: 10, top: 2}
+    - {kind: division_record, best_rank: 6, target: 3}    # wins in the division's six games
+    - {kind: division_record, worst_rank: 5, target: 4}
+    - {kind: points}                                      # outscore opponents over the season
+  effects:
+    heat_per_missed: 4
+    heat_per_met: 3
+    in_play_share: 0.5
+    heat_cap: 10
+    last_missed: 3
+    last_met: 2
+    last_cap: 6
+    reputation_per_met: 1.0
+    reputation_per_missed: 1.0
+
+# The verdict and the jobs, the day after the NFL's regular season. Clubs out of the playoffs with
+# fewer wins than their rosters promised may fire their coach.
+jobs:
+  fire_per_win_short: 0.13    # a club's chance of an opening, per win short of what was expected...
+  fire_most: 0.75
+  fire_below: 0.45            # ...when its winning percentage is below this
+  days: 14                    # offers stay open this long
+  # NFL offers: each club wants a reputation between `bar`'s ends, the worst roster's the low one.
+  bar: [52, 80]
+  from_college: 6             # a college coach needs this much more
+  step_up: 2                  # a working NFL coach hears only from rosters rated this much better
+  max: 2
+  chance: 0.7
+  # College offers to an NFL coach: programs up to above_reputation over his reputation. A working
+  # coach hears only from the biggest.
+  college: {max: 2, pool: 12, chance: 0.35, above_reputation: 12, working_prestige: 82, working_chance: 0.12}
+
+# The club's coordinators: three men, their ratings made as a college program of `level` prestige
+# would hire (management.yaml's staff), and the coaches looking for work.
+staff:
+  level: 35
+  free_agents: 18
+  budget: 900000000           # a year, US cents, for the three
+  leave_chance: 0.12          # a good one is hired away as a head coach this often, after a season
+  leave_rating: 72
+
+# Practice focuses the club can pick (management.yaml's practice): pros don't grow in practice.
+practice: [balanced, offense, defense, special_teams, conditioning, game_prep]
+
+# Home and the reports.
+home: {recent: 5, leaders: 3, news: 8}

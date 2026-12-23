@@ -174,21 +174,21 @@ def start_live(body: LiveIn, session: Session, request: Request) -> LiveOut:
 
 def _start_nfl(body: LiveIn, session: CareerSession, reg: Registry, live_id: str) -> LiveOut:
     """An NFL game (nfl/watch.py): one of the coming game day's, stored when it ends, or a
-    finished one again. Nobody coaches: it's just watched."""
+    finished one again. The user coaches his own club's; the rest are just watched."""
     from cfbcoach.career.meta import CareerError
     from cfbcoach.career.sim import default_sim
     from cfbcoach.nfl import watch
 
     live_mod = _engine_live()
     if body.user_side is not None:
-        raise HTTPException(422, "an NFL game is only watched: nobody coaches it")
+        raise HTTPException(422, "the side is the club's he coaches: it isn't given")
     if body.replay is not None:
         with session.read() as conn:
             try:
-                setup = watch.again(conn, body.replay)
+                setup, commands = watch.again(conn, body.replay)
             except (watch.NflWatchError, CareerError) as exc:
                 raise HTTPException(400, str(exc)) from exc
-        reg.open(live_mod.LiveGame(live_id, setup, replay=[]), None)
+        reg.open(live_mod.LiveGame(live_id, setup, replay=commands), None)
         return LiveOut(live_id=live_id)
     if body.game_id is None:
         raise HTTPException(422, "give an NFL game's game_id or replay")
@@ -210,7 +210,7 @@ def _start_nfl(body: LiveIn, session: CareerSession, reg: Registry, live_id: str
             reg.release(holder["live"])
         return started.game_id
 
-    live = live_mod.LiveGame(live_id, started.setup, on_end=on_end)
+    live = live_mod.LiveGame(live_id, started.setup, user_side=started.user_side, on_end=on_end)
     holder["live"] = live
     reg.open(live, session)
     return LiveOut(live_id=live_id)

@@ -21,14 +21,15 @@ from typing import Any
 
 from sqlalchemy import Connection, func, select
 
-from cfbcoach.career.meta import CareerMeta, read_career
+from cfbcoach.career.meta import CareerMeta, read_career, write_career
 from cfbcoach.career.sim import Played, Simulator
 from cfbcoach.engine.inputs import GameSetup
-from cfbcoach.nfl import replays
+from cfbcoach.nfl import club, replays
 from cfbcoach.nfl import season as nfl_season
 from cfbcoach.nfl.state import NflState, write_state
 from cfbcoach.nfl.tables import nfl_game
 from cfbcoach.nfl.teams import load_nfl_teams
+from cfbcoach.nfl.user import user_club
 
 AHEAD = 7  # days before a game day from which its games can be watched
 
@@ -44,6 +45,7 @@ class NflWatch:
     setup: GameSetup
     day: str  # ISO date
     name: str | None  # a playoff game's name
+    user_side: str | None = None  # "home" or "away" in a game of the club the user coaches
 
 
 def game_day(conn: Connection, meta: CareerMeta, state: NflState | None = None) -> date | None:
@@ -100,6 +102,10 @@ def start(conn: Connection, game_id: int, sim: Simulator) -> NflWatch:
         teams = load_nfl_teams(conn, meta.season)
         home, away = teams.by_id[row.home_id].key, teams.by_id[row.away_id].key
         nfl_season.start_week(conn, meta, state, int(row.week), date.fromisoformat(row.date))
+        his = user_club(conn, meta)
+        side = club.side_of(row, his)
+        if side is not None and his is not None:
+            club.before_game(conn, meta, his, date.fromisoformat(row.date))
         loaded = nfl_season.load_day(conn, sim, meta.season, [home, away],
                                      nfl_season.injured(conn))
     finally:
@@ -109,7 +115,7 @@ def start(conn: Connection, game_id: int, sim: Simulator) -> NflWatch:
                              playoff=row.kind != "regular")
     if setup is None:
         raise NflWatchError("live games need the game engine")
-    return NflWatch(game_id, setup, str(row.date), row.name)
+    return NflWatch(game_id, setup, str(row.date), row.name, side)
 
 
 def played_of(report: dict[str, Any]) -> Played:
@@ -119,7 +125,7 @@ def played_of(report: dict[str, Any]) -> Played:
                   periods=(tuple(h["periods"]), tuple(a["periods"])),
                   team_stats=(report["team_stats"]["home"], report["team_stats"]["away"]),
                   players=(report["players"]["home"], report["players"]["away"]),
-                  injuries=tuple(report["injuries"]))
+                  injuries=tuple(report["injuries"]), report=report)
 
 
 def finish(conn: Connection, w: NflWatch, report: dict[str, Any], sim: Simulator) -> None:
@@ -135,8 +141,15 @@ def finish(conn: Connection, w: NflWatch, report: dict[str, Any], sim: Simulator
         state = _up_to(conn, meta, sim, day)
         nfl_season.start_week(conn, meta, state, int(row.week), day)
         played = played_of(report)
+        his = user_club(conn, meta) if w.user_side is not None else None
+        if his is not None and w.user_side is not None:
+            club.before_game(conn, meta, his, day)
+            played = club.heal(conn, his, w.user_side, played)
         nfl_season.store_result(conn, row, played)
-        replays.keep(conn, w.game_id, w.setup)
+        replays.keep(conn, w.game_id, w.setup, report.get("commands", ()))
+        if his is not None:
+            replays.keep_report(conn, meta.season, w.game_id, report)
+            club.finished(conn, meta, load_nfl_teams(conn, meta.season), his, row, played)
         nfl_season.record_injuries(conn, played.injuries)
         left = conn.execute(select(func.count()).select_from(nfl_game).where(
             nfl_game.c.season == meta.season, nfl_game.c.date == w.day,
@@ -144,12 +157,16 @@ def finish(conn: Connection, w: NflWatch, report: dict[str, Any], sim: Simulator
         if not left:
             nfl_season.end_day(conn, meta, load_nfl_teams(conn, meta.season), state, day)
         write_state(conn, state)
+        if his is not None:
+            write_career(conn, meta.model_copy(update={"record": nfl_season.records(
+                conn, meta.season, load_nfl_teams(conn, meta.season))[meta.team]}))
 
 
-def again(conn: Connection, game_id: int) -> GameSetup:
-    """A finished NFL game's setup, to watch it again: checked to give the stored result (after
-    an update to the engine it may not)."""
+def again(conn: Connection, game_id: int) -> tuple[GameSetup, list[Any]]:
+    """A finished NFL game's setup and commands (the user's calls in a game he coached), to watch
+    it again: checked to give the stored result (after an update to the engine it may not)."""
     from cfbcoach.engine import Game
+    from cfbcoach.live.session import LiveGame
 
     meta = read_career(conn)
     row = _row(conn, game_id)
@@ -158,7 +175,13 @@ def again(conn: Connection, game_id: int) -> GameSetup:
     setup = replays.load(conn, int(row.season), game_id)
     if setup is None:
         raise NflWatchError(replays.why_not(row, meta.season))
-    score = Game(setup).run().score
+    commands = replays.commands(conn, int(row.season), game_id)
+    if commands:
+        live = LiveGame("check", setup, replay=commands)
+        live.handle({"type": "finish"})
+        score = tuple(live.game.state.score)
+    else:
+        score = tuple(Game(setup).run().score)
     if (score[0], score[1]) != (row.home_score, row.away_score):
         raise NflWatchError(replays.CHANGED)
-    return setup
+    return setup, commands

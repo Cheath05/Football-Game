@@ -10,12 +10,12 @@ weekly.yaml's ``scouting.rules``, matched against ``METRICS``. Read only.
 """
 
 import json
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 from sqlalchemy import Connection, or_, select
 
-from cfbcoach.career.meta import CareerError
+from cfbcoach.career.meta import CareerError, read_career
 from cfbcoach.career.potential import class_of
 from cfbcoach.career.queries import NotFound, Record, View
 from cfbcoach.career.scheme import plan_defaults
@@ -43,6 +43,10 @@ COACHES = {"OC": "offensive coordinator", "DC": "defensive coordinator"}
 def scouting_report(conn: Connection, game_id: int | None = None) -> dict[str, Any]:
     """docs/SEASON.md's ScoutingOut for ``game_id`` (by default the user's next game)."""
     cfg = load_weekly().scouting
+    if read_career(conn).league == "nfl":
+        from cfbcoach.nfl import gameday
+
+        return gameday.scouting_report(conn, game_id)
     view = View(conn)
     meta = view.meta
     user = view.team(meta.team)
@@ -73,7 +77,7 @@ def scouting_report(conn: Connection, game_id: int | None = None) -> dict[str, A
         "offense": offense,
         "defense": defense,
         "stats": stats if stats.get("games") else None,
-        "suggestions": _suggestions(conn, user, metrics, cfg),
+        "suggestions": suggestions(conn, user.id, metrics, cfg),
     }
 
 
@@ -116,20 +120,28 @@ def _season_stats(conn: Connection, view: View, them: TeamRow,
     """Its box scores this season, summed: per game, and what it allows."""
     games = {int(r.id): r for r in view.games(
         game.c.status == "final", or_(game.c.home_id == them.id, game.c.away_id == them.id))}
+    boxes = conn.execute(select(team_game_stat.c.game_id, team_game_stat.c.team_id,
+                                team_game_stat.c.stats)
+                         .where(team_game_stat.c.game_id.in_(list(games))))
+    return season_stats(games, boxes, them.id, cfg)
+
+
+def season_stats(games: Mapping[int, Any], boxes: Iterable[Any], team_id: int,
+                 cfg: ScoutingDef) -> dict[str, Any]:
+    """The numbers of a team's ``games`` (final ones, by id) from their box scores (game id,
+    team id, stats JSON)."""
     own: dict[str, float] = {}
     allowed: dict[str, float] = {}
     boxed = set()
-    for gid, tid, raw in conn.execute(select(team_game_stat.c.game_id, team_game_stat.c.team_id,
-                                             team_game_stat.c.stats)
-                                      .where(team_game_stat.c.game_id.in_(list(games)))):
-        target = own if tid == them.id else allowed
+    for gid, tid, raw in boxes:
+        target = own if tid == team_id else allowed
         boxed.add(int(gid))
         for k, v in json.loads(raw).items():
             if isinstance(v, int | float):
                 target[k] = target.get(k, 0.0) + float(v)
     n = len(games)
-    points = sum((r.home_score if r.home_id == them.id else r.away_score) for r in games.values())
-    against = sum((r.away_score if r.home_id == them.id else r.home_score)
+    points = sum((r.home_score if r.home_id == team_id else r.away_score) for r in games.values())
+    against = sum((r.away_score if r.home_id == team_id else r.home_score)
                   for r in games.values())
     out: dict[str, Any] = {"games": n, "points_per_game": None, "points_allowed_per_game": None,
                            "yards_per_game": None, "yards_allowed_per_game": None,
@@ -161,23 +173,29 @@ def _season_stats(conn: Connection, view: View, them: TeamRow,
 
 def _tendencies(conn: Connection, them: TeamRow, cfg: ScoutingDef
                 ) -> tuple[list[dict[str, str]], list[dict[str, str]], dict[str, float]]:
-    """What its playbooks and plan call, at a neutral down and distance: the offense's and the
+    """What its playbooks and plan call (``tendencies``)."""
+    row = conn.execute(select(team_scheme).where(team_scheme.c.team_id == them.id)).first()
+    if row is None:
+        return [], [], {}
+    return tendencies(row.offense, row.defense, json.loads(row.plan or "{}"), cfg)
+
+
+def tendencies(offense_book: str | None, defense_book: str | None, stored: Mapping[str, Any],
+               cfg: ScoutingDef, league: str = "ncaa"
+               ) -> tuple[list[dict[str, str]], list[dict[str, str]], dict[str, float]]:
+    """What two playbooks and a plan call, at a neutral down and distance: the offense's and the
     defense's lines for the report, and the metrics for the tips."""
     from cfbcoach.engine.config import PASS, RPO, RUN, SCREEN, load_football
     from cfbcoach.engine.coordinator import _tilt
 
-    row = conn.execute(select(team_scheme).where(team_scheme.c.team_id == them.id)).first()
-    if row is None:
-        return [], [], {}
-    fb = load_football()
-    plan: dict[str, int] = {**plan_defaults(row.offense, row.defense),
-                            **{k: int(v) for k, v in json.loads(row.plan or "{}").items()
-                               if isinstance(v, int)}}
+    fb = load_football(league)
+    plan: dict[str, int] = {**plan_defaults(offense_book or "", defense_book or ""),
+                            **{k: int(v) for k, v in stored.items() if isinstance(v, int)}}
     tilt = fb.coord.tilt
     metrics: dict[str, float] = {}
     offense: list[dict[str, str]] = []
     defense: list[dict[str, str]] = []
-    book = fb.offense_books.get(row.offense)
+    book = fb.offense_books.get(offense_book or "")
     if book is not None:
         d = book.plan
         pass_tilt = _tilt(tilt.run_pass, plan.get("run_pass", d.run_pass), d.run_pass)
@@ -210,7 +228,7 @@ def _tendencies(conn: Connection, them: TeamRow, cfg: ScoutingDef
              "value": _top({f.name: w for f, w in book.formations}, cfg.formations)},
             {"key": "concepts", "label": "Favourite plays", "value": _top(weighted, cfg.concepts)},
         ]
-    dbook = fb.defense_books.get(row.defense)
+    dbook = fb.defense_books.get(defense_book or "")
     if dbook is not None:
         dd = dbook.plan
         more = _tilt(tilt.blitz, plan.get("blitz_rate", dd.blitz_rate), dd.blitz_rate)
@@ -259,12 +277,13 @@ def _top(weights: Mapping[str, float], n: int) -> str:
     return ", ".join(f"{name} ({100 * w / total:.0f}%)" for name, w in best)
 
 
-def _suggestions(conn: Connection, user: TeamRow, metrics: Mapping[str, float],
-                 cfg: ScoutingDef) -> list[dict[str, Any]]:
-    """The first of weekly.yaml's tips that fit, from the user's coordinators."""
+def suggestions(conn: Connection, team_id: int, metrics: Mapping[str, float], cfg: ScoutingDef,
+                status: str = "active") -> list[dict[str, Any]]:
+    """The first of weekly.yaml's tips that fit, from the user's coordinators (``status``:
+    theirs in ``staff``)."""
     names = {r.role: f"{r.first_name} {r.last_name}" for r in conn.execute(
         select(staff.c.role, staff.c.first_name, staff.c.last_name).where(
-            staff.c.team_id == user.id, staff.c.status == "active",
+            staff.c.team_id == team_id, staff.c.status == status,
             staff.c.role.in_(tuple(COACHES))))}
     out: list[dict[str, Any]] = []
     taken: dict[str, int] = {}

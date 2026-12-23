@@ -7,16 +7,22 @@ import Layout from './components/Layout'
 import type { ResultTab } from './lib/exhibition'
 import { POSITIONS, UNITS, type Unit } from './lib/positions'
 import { CLASSES } from './lib/rosterFilter'
+import type { RoomView } from './pages/NflDraftRoomPage'
+import type { OfficeTab } from './pages/NflOfficePage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import HomePage from './pages/HomePage'
 
 // The shell (Layout, with the start page) and the career's home load with the app; every other
 // page is its own chunk, fetched when the route is first visited (the router waits for it before
 // it switches pages, so there is no blank frame). Chunks are under /assets beside the main one.
+const NflOfficePage = lazyRouteComponent(() => import('./pages/NflOfficePage'))
 const NflTransactionsPage = lazyRouteComponent(() => import('./pages/NflTransactionsPage'))
 const NflFreeAgentsPage = lazyRouteComponent(() => import('./pages/NflFreeAgentsPage'))
 const NflDraftPage = lazyRouteComponent(() => import('./pages/NflDraftPage'))
 const NflFormerPage = lazyRouteComponent(() => import('./pages/NflFormerPage'))
+const NflMarketPage = lazyRouteComponent(() => import('./pages/NflMarketPage'))
+const NflTradesPage = lazyRouteComponent(() => import('./pages/NflTradesPage'))
+const NflDraftRoomPage = lazyRouteComponent(() => import('./pages/NflDraftRoomPage'))
 const ExhibitionPage = lazyRouteComponent(() => import('./pages/ExhibitionPage'))
 const GamePage = lazyRouteComponent(() => import('./pages/GamePage'))
 const HistoryPage = lazyRouteComponent(() => import('./pages/HistoryPage'))
@@ -328,6 +334,46 @@ const career = [
     component: NflDraftPage,
   }),
   createRoute({ getParentRoute: () => rootRoute, path: '/nfl/former', component: NflFormerPage }),
+  // The user's own NFL front office (N4b): the cap and contracts, free agency, trades, the draft room.
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/nfl/office',
+    validateSearch: (search: Record<string, unknown>): { tab?: OfficeTab; show?: 'expiring' | 'off'; sort?: 'overall' | 'position' | 'age' } => ({
+      tab: (['contracts', 'assistant'] as const).find((t) => t === search.tab),
+      show: (['expiring', 'off'] as const).find((s) => s === search.show),
+      sort: (['overall', 'position', 'age'] as const).find((s) => s === search.sort),
+    }),
+    component: NflOfficePage,
+  }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/nfl/market',
+    validateSearch: (search: Record<string, unknown>): { view?: 'practice' | 'waivers'; position?: string } => ({
+      view: (['practice', 'waivers'] as const).find((v) => v === search.view),
+      position: position(search.position),
+    }),
+    component: NflMarketPage,
+  }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/nfl/trades',
+    validateSearch: (search: Record<string, unknown>): { view?: 'offers'; club?: string; want?: number; pick?: number } => ({
+      view: search.view === 'offers' ? 'offers' : undefined,
+      club: text(search.club),
+      want: whole(search.want),
+      pick: whole(search.pick),
+    }),
+    component: NflTradesPage,
+  }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/nfl/draft-room',
+    validateSearch: (search: Record<string, unknown>): { view?: RoomView; position?: string } => ({
+      view: (['picks', 'needs', 'undrafted'] as const).find((v) => v === search.view),
+      position: position(search.position),
+    }),
+    component: NflDraftRoomPage,
+  }),
   createRoute({
     getParentRoute: () => rootRoute,
     path: '/nfl/games/$id',

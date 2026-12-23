@@ -4,6 +4,9 @@ the preseason polls (docs/SEASON.md, "New career").
 
 Coach mode starts at one of a few low-prestige programs (``openings``): a seeded draw from the
 weakest FBS programs, the same for a given world and season.
+
+With ``league`` "nfl" the career begins at one of the NFL's clubs instead (nfl/job.py's ``start``):
+college football is set up the same way, with every program an AI's.
 """
 
 import json
@@ -19,6 +22,7 @@ from cfbcoach.career.meta import (
     CareerMeta,
     CareerMode,
     CareerSettings,
+    League,
     calendar_format_season,
     write_career,
 )
@@ -93,10 +97,12 @@ START_STAGES = ("Copying the world", "Building the schedules", "Choosing every t
 def start_career(conn: Connection, *, mode: CareerMode, team: str, coach: str, seed: int,
                  settings: CareerSettings | None = None,
                  sim: Simulator | None = None,
-                 progress: Callable[[int], None] | None = None) -> CareerMeta:
+                 progress: Callable[[int], None] | None = None,
+                 league: League = "ncaa", assistant: bool = False) -> CareerMeta:
     """Make the database a career at the start of the first season. ``CareerError`` when the
     team isn't an FBS team (or, in coach mode, isn't one of the openings) or the coach has no
-    name. ``progress`` hears each stage as it starts (its index in ``START_STAGES``)."""
+    name. ``progress`` hears each stage as it starts (its index in ``START_STAGES``).
+    ``assistant``: in the NFL, whether his assistant GM runs the front office."""
     report = progress or (lambda _stage: None)
     name = " ".join(coach.split())
     if not name or len(name) > COACH_NAME_MAX:
@@ -107,14 +113,22 @@ def start_career(conn: Connection, *, mode: CareerMode, team: str, coach: str, s
         raise CareerError(f"the world is for {year}, but careers start in "
                           f"{game_def.first_season}: rebuild the world")
     teams = load_teams_info(conn, year)
-    chosen = teams.by_key.get(team)
-    if chosen is None or chosen.level != "FBS":
-        raise CareerError(f"{team!r} isn't an FBS team")
-    if mode == "coach" and team not in {t.key for t in openings(conn, teams)}:
-        raise CareerError(f"{chosen.school} isn't one of the openings")
-    meta = CareerMeta(mode=mode, team=team, school=chosen.school, abbr=chosen.abbr, coach=name,
+    if league == "nfl":
+        from cfbcoach.nfl import job
+
+        club = job.check_start(conn, mode, team, year)
+        school, abbr, record = club.name, club.abbr, "0-0"
+        chosen = None
+    else:
+        chosen = teams.by_key.get(team)
+        if chosen is None or chosen.level != "FBS":
+            raise CareerError(f"{team!r} isn't an FBS team")
+        if mode == "coach" and team not in {t.key for t in openings(conn, teams)}:
+            raise CareerError(f"{chosen.school} isn't one of the openings")
+        school, abbr, record = chosen.school, chosen.abbr, "0-0 (0-0)"
+    meta = CareerMeta(mode=mode, league=league, team=team, school=school, abbr=abbr, coach=name,
                       season=year, game_date=game_def.career_start.isoformat(),
-                      phase="preseason", week=0, record="0-0 (0-0)", seed=seed,
+                      phase="preseason", week=0, record=record, seed=seed,
                       settings=settings or CareerSettings())
     report(1)
     config = load_season_config()
@@ -133,7 +147,8 @@ def start_career(conn: Connection, *, mode: CareerMode, team: str, coach: str, s
     setup_management(conn, meta, teams, simulator, schemes)
     report(4)
     setup_money(conn, seed=seed, season=year, today=game_def.career_start)
-    start_coach(conn, meta, teams)
+    if chosen is not None:
+        start_coach(conn, meta, teams)
     report(5)
     recruiting_hooks.start(conn, meta)  # M7: the class recruited this season
     report(6)
@@ -142,6 +157,19 @@ def start_career(conn: Connection, *, mode: CareerMode, team: str, coach: str, s
     desk = NewsDesk(conn, year)
     verb = "takes over" if mode == "classic" else "is hired"
     kickoff = calendar.week(first).saturday - timedelta(days=5)
+    if chosen is None:
+        from cfbcoach.career.pro_loop import settle
+        from cfbcoach.nfl import club as clubs
+        from cfbcoach.nfl import job
+        from cfbcoach.nfl.season import ensure as nfl_ensure
+
+        write_career(conn, meta)
+        nfl_ensure(conn, meta)
+        clubs.post(conn, meta, club.id, meta.game_date, f"{name} {verb} in {club.school}",
+                   f"{name} is the new head coach and general manager of the {club.name}. Rosters "
+                   "are cut to 53 at the end of August, and the season starts in September.")
+        job.start(conn, meta, simulator, assistant)
+        return settle(conn, meta)
     desk.post(meta.game_date, "career", chosen, f"{name} {verb} at {chosen.school}",
               f"{name} is the new head coach of the {chosen.school} {chosen.nickname}. Camp "
               f"opens {calendar.camp_opens:%B} {calendar.camp_opens.day}, and game week "
@@ -177,7 +205,8 @@ def setup_management(conn: Connection, meta: CareerMeta, teams: Teams, sim: Simu
     generate_staffs(conn, meta, teams, book_lists(scores), schemes)
     choose_schemes(conn, sim, [k for k in fbs if k != meta.team], season=meta.season,
                    scores=scores)
-    fill_depth(conn, sim, meta.team, season=meta.season)
+    if meta.league == "ncaa":
+        fill_depth(conn, sim, meta.team, season=meta.season)
 
 
 def ensure_management(conn: Connection, meta: CareerMeta, sim: Simulator) -> bool:

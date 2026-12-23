@@ -23,11 +23,11 @@ from typing import Any
 from sqlalchemy import Connection, or_, select
 
 from cfbcoach.career.coach import read_coach
-from cfbcoach.career.depth import CHART_KEYS, read_depth
+from cfbcoach.career.depth import CHART_KEYS, hurt_players, read_depth
 from cfbcoach.career.meta import CareerMeta, read_career
 from cfbcoach.defs.management import load_management
 from cfbcoach.defs.weekly import TodoDef, load_weekly
-from cfbcoach.persistence.schema import game, game_meta, player, player_state, team
+from cfbcoach.persistence.schema import game, game_meta, player, team
 
 PLAN_KEY = "weekly_plan"  # game_meta: {"game_id": the game the user last set his plan for}
 
@@ -61,7 +61,12 @@ def _school(conn: Connection, team_id: int, fallback: str) -> str:
 
 
 def next_user_game(conn: Connection, meta: CareerMeta, user_id: int) -> Any | None:
-    """The user's next game still to play this season (its ``game`` row), if any."""
+    """The user's next game still to play this season (its ``game`` row, or an NFL user's
+    ``nfl_game`` row), if any."""
+    if meta.league == "nfl":
+        from cfbcoach.nfl.season import next_club_game
+
+        return next_club_game(conn, meta, user_id)
     return conn.execute(select(game).where(
         game.c.season == meta.season, game.c.status == "scheduled",
         or_(game.c.home_id == user_id, game.c.away_id == user_id))
@@ -104,13 +109,39 @@ def todo(conn: Connection) -> dict[str, Any]:
     # postseason has nothing left for the team (an injury "out for the season" then is old news).
     playing = meta.phase in ("preseason", "regular") or (
         meta.phase == "postseason" and next_user_game(conn, meta, user_id) is not None)
-    items = [*(_depth_items(conn, user_id) if playing else []),
-             *_plan_items(conn, meta, user_id, cfg),
-             *_recruiting_items(conn, meta, user_id, cfg)]
+    items = [*(_depth_items(conn, user_id, meta.league) if playing else []),
+             *_plan_items(conn, meta, user_id, cfg)]
+    if meta.league == "nfl":
+        items = [*_office_items(conn, meta), *items, *_staff_items(conn, user_id)]
+    else:
+        items += _recruiting_items(conn, meta, user_id, cfg)
     return {"items": items[:cfg.max_items], "total": len(items)}
 
 
-def _depth_items(conn: Connection, user_id: int) -> list[dict[str, Any]]:
+def _office_items(conn: Connection, meta: CareerMeta) -> list[dict[str, Any]]:
+    """What an NFL user's front office has to decide by today (nfl/user_stops.py)."""
+    from cfbcoach.nfl import user_stops
+
+    return [_item(f"office-{s.key}", "office", s.label, getattr(s, "detail", "") or None,
+                  {"to": s.page})
+            for s in user_stops.pending(conn, meta, date.fromisoformat(meta.game_date))]
+
+
+def _staff_items(conn: Connection, user_id: int) -> list[dict[str, Any]]:
+    """The open coordinator jobs of an NFL user's club."""
+    from cfbcoach.nfl import coaches
+
+    names = load_management().staff.roles
+    have = coaches.by_role(conn, user_id)
+    return [_item(f"staff-{r}", "staff", f"You have no {names[r].name.lower()}",
+                  "Your play-calling suffers while the job is open.", {"to": "/staff"})
+            for r in coaches.ROLES if r not in have]
+
+
+NO_NEED = ("FB",)  # positions a pro roster may leave empty
+
+
+def _depth_items(conn: Connection, user_id: int, league: str = "ncaa") -> list[dict[str, Any]]:
     stored = read_depth(conn, user_id)
     if not stored:
         return []
@@ -120,10 +151,7 @@ def _depth_items(conn: Connection, user_id: int) -> list[dict[str, Any]]:
         select(player.c.id, player.c.first_name, player.c.last_name, player.c.position)
         .where(player.c.id.in_(ids), player.c.team_id == user_id,
                player.c.status == "active"))}
-    hurt = {int(r.player_id): r for r in conn.execute(
-        select(player_state.c.player_id, player_state.c.injury, player_state.c.injury_weeks,
-               player_state.c.season_ending)
-        .where(player_state.c.player_id.in_(ids), player_state.c.injury_weeks > 0))}
+    hurt = hurt_players(conn, ids, league)
     holes, injured = [], []
     for position in CHART_KEYS:
         starting = len(slots.get(position, ()))
@@ -131,6 +159,8 @@ def _depth_items(conn: Connection, user_id: int) -> list[dict[str, Any]]:
             continue
         listed = [i for i in stored.get(position, []) if i in people]
         healthy = [i for i in listed if i not in hurt]
+        if league == "nfl" and position in NO_NEED and not listed:
+            continue  # a club without one: a back or a tight end fills in
         if len(healthy) < starting:
             short = starting - len(healthy)
             spots = "the starting spot" if starting == 1 else \

@@ -37,7 +37,7 @@ export default function QuickResultsCard() {
             {on && (
               <div className="cc-follow">
                 <Text size="sm" c="dark.1" id="quick-follow">
-                  Conferences you follow (played in full). Yours, the {q.conferences.find((c) => c.key === q.own)?.short_name ?? q.own}, always is.
+                  {q.own ? `Conferences you follow (played in full). Yours, the ${q.conferences.find((c) => c.key === q.own)?.short_name ?? q.own}, always is.` : 'Who else you follow (played in full). Your own club’s games always are.'}
                 </Text>
                 <div className="cc-follow-list" role="group" aria-labelledby="quick-follow">
                   {q.conferences

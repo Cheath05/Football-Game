@@ -10,6 +10,8 @@ import SeasonPicker from '../components/SeasonPicker'
 import TeamCrest from '../components/TeamCrest'
 import { TrophyGlyph } from '../components/TeamSeasons'
 import { briefColors, matchup, rankPrefix, resultFor, shortDate, weekLabel } from '../lib/games'
+import { gamePath } from '../lib/league'
+import { clubName, placeName } from '../lib/nfl'
 import { usePageHeader } from '../lib/pageHeader'
 
 type Row = { week: number; game: GameLine } | { week: number; game: null }
@@ -50,13 +52,13 @@ export default function SchedulePage() {
         <>
           <Text size="sm" c="dimmed">
             {data.season} · {rankPrefix(data.team.rank)}
-            {data.team.school} · {data.team.record}
+            {data.team.level === 'NFL' ? clubName(data.team) : data.team.school} · {data.team.record}
           </Text>
           {rows.length === 0 ? (
             <Text c="dimmed">No games scheduled.</Text>
           ) : (
             <ol className="cc-schedule">
-              {rows.map((row, i) => (row.game ? <ScheduleRow key={row.game.game_id} game={row.game} team={data.team.key} trophy={trophyOfGame(trophies.data, row.game.game_id)} /> : <ByeRow key={`bye-${row.week}-${i}`} week={row.week} />))}
+              {rows.map((row, i) => (row.game ? <ScheduleRow key={row.game.game_id} game={row.game} team={data.team.key} trophy={row.game.league === 'nfl' ? undefined : trophyOfGame(trophies.data, row.game.game_id)} /> : <ByeRow key={`bye-${row.week}-${i}`} week={row.week} nfl={data.team.level === 'NFL'} />))}
             </ol>
           )}
         </>
@@ -69,12 +71,12 @@ function ScheduleRow({ game, team, trophy }: { game: GameLine; team: string; tro
   const m = matchup(game, team)
   if (!m) return null
   const result = resultFor(game, team)
-  const notes = [result ? null : m.them.record, game.name, game.conference_game && 'Conference', game.neutral && 'Neutral site'].filter(Boolean).join(' · ')
+  const notes = [result ? null : m.them.record, game.name, game.league !== 'nfl' && game.conference_game && 'Conference', game.division_game && 'Division', game.neutral && 'Neutral site'].filter(Boolean).join(' · ')
   const prize = trophy ? trophyNote(trophy, game, team) : null
   const body = (
     <>
       <span className="cc-sched-when">
-        <span className="cc-sched-week">{weekLabel(game.week)}</span>
+        <span className="cc-sched-week">{game.league === 'nfl' && game.kind !== 'regular' ? 'Playoffs' : weekLabel(game.week)}</span>
         <span className="cc-sched-date">{shortDate(game.date)}</span>
       </span>
       <span className="cc-sched-opp">
@@ -82,7 +84,7 @@ function ScheduleRow({ game, team, trophy }: { game: GameLine; team: string; tro
         <span className="cc-sched-opp-text">
           <span className="cc-sched-opp-name">
             <span className="cc-sched-where">{m.where}</span> {rankPrefix(m.them.rank)}
-            {m.them.school}
+            {placeName(m.them)}
           </span>
           {notes && <span className="cc-sched-notes">{notes}</span>}
           {prize && (
@@ -97,11 +99,11 @@ function ScheduleRow({ game, team, trophy }: { game: GameLine; team: string; tro
       </span>
     </>
   )
-  const label = `${weekLabel(game.week)}, ${m.where} ${m.them.school}${result ? `, ${result.text}` : ''}`
+  const label = `${weekLabel(game.week)}, ${m.where} ${placeName(m.them)}${result ? `, ${result.text}` : ''}`
   return (
     <li>
       {game.status === 'final' ? (
-        <Link to="/games/$id" params={{ id: String(game.game_id) }} className="cc-sched-row" data-final aria-label={label}>
+        <Link to={gamePath(game)} params={{ id: String(game.game_id) }} className="cc-sched-row" data-final aria-label={label}>
           {body}
         </Link>
       ) : (
@@ -113,13 +115,13 @@ function ScheduleRow({ game, team, trophy }: { game: GameLine; team: string; tro
   )
 }
 
-function ByeRow({ week }: { week: number }) {
+function ByeRow({ week, nfl }: { week: number; nfl: boolean }) {
   return (
     <li className="cc-sched-row cc-sched-bye">
       <span className="cc-sched-when">
         <span className="cc-sched-week">{weekLabel(week)}</span>
       </span>
-      <span className="cc-dim">Open date</span>
+      <span className="cc-dim">{nfl ? (week === 19 ? 'First-round bye' : 'Bye') : 'Open date'}</span>
     </li>
   )
 }

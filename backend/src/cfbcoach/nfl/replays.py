@@ -11,6 +11,10 @@ of bulk data (``persistence.schema.BULK``: left out when a save's metadata is re
   position, number, ratings). The next game points at the same squad while every one of its players
   is in it unchanged (the injured are simply left off its list), so a team has a few a season.
 
+The games of the club the user coaches also keep their commands (in the game's row: what he called,
+so watching it again plays the same game) and, in ``bulk:nfl-report:<season>:<game id>``, their
+whole report: the plays and drives the game page and the reports show.
+
 Values are JSON strings of zlib-compressed JSON. ``prune`` keeps this season's and last season's, as
 college football keeps its reports. A quick result has no setup: its ``nfl_game.periods`` says
 ``"quick": true``.
@@ -19,6 +23,7 @@ college football keeps its reports. A quick result has no setup: its ``nfl_game.
 import base64
 import json
 import zlib
+from collections.abc import Sequence
 from typing import Any
 
 from sqlalchemy import Connection, select
@@ -28,6 +33,7 @@ from cfbcoach.persistence.schema import BULK, game_meta
 
 GAME = f"{BULK}nfl-game:"
 SQUAD = f"{BULK}nfl-squad:"
+REPORT = f"{BULK}nfl-report:"
 SEASONS = 2  # this season's and last season's replays are kept (as college's reports are)
 
 QUICK = ("This game was a quick result: a score and a made-up box score, with no plays behind "
@@ -76,8 +82,10 @@ def _squad(conn: Connection, season: int, team: str, players: list[list[Any]]) -
     return n
 
 
-def keep(conn: Connection, game_id: int, setup: GameSetup) -> None:
-    """Keep ``setup`` with the NFL game ``game_id``, which was just played from it."""
+def keep(conn: Connection, game_id: int, setup: GameSetup,
+         commands: Sequence[Any] = ()) -> None:
+    """Keep ``setup`` with the NFL game ``game_id``, which was just played from it (and the
+    user's ``commands``, when he coached it)."""
     from cfbcoach.live.setup import setup_json
 
     out = setup_json(setup)
@@ -86,6 +94,8 @@ def keep(conn: Connection, game_id: int, setup: GameSetup) -> None:
         players = team.pop("players")
         team["squad"] = _squad(conn, setup.season, team["key"], players)
         team["ids"] = [p[0] for p in players]
+    if commands:
+        out["commands"] = list(commands)
     key = f"{GAME}{setup.season}:{game_id}"
     conn.execute(game_meta.delete().where(game_meta.c.key == key))
     conn.execute(game_meta.insert(), [{"key": key, "value": _pack(out)}])
@@ -108,6 +118,7 @@ def load(conn: Connection, season: int, game_id: int) -> GameSetup | None:
     data = _read(conn, f"{GAME}{season}:{game_id}")
     if data is None:
         return None
+    data.pop("commands", None)
     for side in ("home", "away"):
         team = data[side]
         squad = _read(conn, f"{SQUAD}{season}:{team['key']}:{team.pop('squad')}")
@@ -116,6 +127,26 @@ def load(conn: Connection, season: int, game_id: int) -> GameSetup | None:
         by_id = {p[0]: p for p in squad}
         team["players"] = [by_id[i] for i in team.pop("ids")]
     return setup_from_json(data)
+
+
+def commands(conn: Connection, season: int, game_id: int) -> list[Any]:
+    """What the user called in the game, as ``LiveGame`` replays it."""
+    data = _read(conn, f"{GAME}{season}:{game_id}")
+    return [] if data is None else list(data.get("commands", []))
+
+
+def keep_report(conn: Connection, season: int, game_id: int, report: dict[str, Any]) -> None:
+    """Keep the user's game's report (its setup and commands are kept with the game)."""
+    slim = {k: v for k, v in report.items() if k not in ("live_setup", "commands")}
+    key = f"{REPORT}{season}:{game_id}"
+    conn.execute(game_meta.delete().where(game_meta.c.key == key))
+    conn.execute(game_meta.insert(), [{"key": key, "value": _pack(slim)}])
+
+
+def report(conn: Connection, season: int, game_id: int) -> dict[str, Any] | None:
+    """The whole report of a game the user coached, or None."""
+    found: dict[str, Any] | None = _read(conn, f"{REPORT}{season}:{game_id}")
+    return found
 
 
 def kept(conn: Connection, season: int) -> frozenset[int]:
@@ -134,7 +165,7 @@ def why_not(row: Any, current: int) -> str:
 
 def prune(conn: Connection, current: int) -> None:
     """At the start of season ``current``: the replays from before last season go."""
-    for prefix in (GAME, SQUAD):
+    for prefix in (GAME, SQUAD, REPORT):
         old = [k for k in _keys(conn, prefix)
                if int(k[len(prefix):].split(":", 1)[0]) <= current - SEASONS]
         for i in range(0, len(old), 500):

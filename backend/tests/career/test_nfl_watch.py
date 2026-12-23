@@ -123,13 +123,16 @@ def test_a_watched_game_is_the_one_the_season_plays(week_one: dict[str, Any]) ->
 def test_and_can_be_watched_again(week_one: dict[str, Any]) -> None:
     with week_one["engine"].connect() as conn:
         for game_id, report in week_one["reports"].items():
-            again = LiveGame("r", watch.again(conn, game_id), replay=[]).finish()[-1]["report"]
+            setup, commands = watch.again(conn, game_id)
+            assert commands == []  # nobody's calls: he coaches a college
+            again = LiveGame("r", setup, replay=commands).finish()[-1]["report"]
             assert again["plays"] == report["plays"]
             assert again["players"] == report["players"]
         # a game nobody watched, too: the engine played it
         other = week_one["sunday"][0]
         row = conn.execute(select(nfl_game).where(nfl_game.c.id == other)).one()
-        end = LiveGame("r", watch.again(conn, other), replay=[]).finish()[-1]["report"]
+        setup, commands = watch.again(conn, other)
+        end = LiveGame("r", setup, replay=commands).finish()[-1]["report"]
         assert (end["home"]["score"], end["away"]["score"]) == (row.home_score, row.away_score)
         assert queries.game_report(conn, other)["watchable"] is True
         with pytest.raises(watch.NflWatchError, match="has been played"):

@@ -15,14 +15,15 @@ const TEAM = { label: 'Team', value: (r: StandingsRow) => <TeamCell team={r.team
  * conference game, the overall record. */
 export default function StandingsTable({ table, mine, full = false, title }: { table: Table; mine?: string | null; full?: boolean; title?: string }) {
   const overall = table.ordered_by === 'overall'
+  const pro = table.rows[0]?.team.level === 'NFL' // his division, in a season's summary
   const records: Column<StandingsRow>[] = [
-    { label: 'CONF', title: 'Conference record', value: (r) => `${r.conf_w}-${r.conf_l}`, sorted: !overall },
-    { label: 'OVR', title: 'Overall record', value: (r) => `${r.w}-${r.l}`, sorted: overall },
+    { label: pro ? 'DIV' : 'CONF', title: pro ? 'Division record' : 'Conference record', value: (r) => `${r.conf_w}-${r.conf_l}`, sorted: !overall },
+    { label: 'OVR', title: 'Overall record', value: (r) => (r.t ? `${r.w}-${r.l}-${r.t}` : `${r.w}-${r.l}`), sorted: overall },
   ]
   return (
     <StatTable
       title={title ?? table.name}
-      note={overall ? 'By overall record until conference play starts' : 'By conference record, then tiebreakers'}
+      note={pro ? 'In the NFL’s tiebreaker order' : overall ? 'By overall record until conference play starts' : 'By conference record, then tiebreakers'}
       rows={table.rows}
       rowKey={(r) => r.team.key}
       first={TEAM}

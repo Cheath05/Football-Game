@@ -6,11 +6,11 @@ program's finances (budget, ledger, facilities and upgrades). Thin: the work is 
 from datetime import date
 from typing import Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Connection, select
 
-from cfbcoach.api.career import _answers, _mine, _user
+from cfbcoach.api.career import _answers, _mine, _user, college_only
 from cfbcoach.api.routes import Session
 from cfbcoach.api.session import CareerSession
 from cfbcoach.career import portal
@@ -20,7 +20,7 @@ from cfbcoach.career.teams import load_teams_info
 from cfbcoach.money import finance, pay
 from cfbcoach.persistence.schema import player, player_pay, portal_offer
 
-router = APIRouter(prefix="/api")
+router = APIRouter(prefix="/api", dependencies=[Depends(college_only)])
 
 
 # --- Shapes -------------------------------------------------------------------------------------

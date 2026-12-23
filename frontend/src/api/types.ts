@@ -453,6 +453,7 @@ export type CfpFormat = 'auto' | '12' | '24'
 /** The career's state: the save's `career` meta row. */
 export interface CareerMeta {
   mode: CareerMode
+  league?: League // where he coaches (a save from before the NFL careers says nothing: college)
   team: string // team key: "ohio-state"
   school: string
   abbr: string
@@ -475,9 +476,27 @@ export interface CareerSettings {
 export interface NewCareerRequest {
   slot: number // 1-3
   mode: CareerMode
+  league?: League // 'nfl': head coach and general manager of a club
+  assistant?: boolean // in the NFL: the assistant GM runs the front office
   team: string | null
   coach: string
   opening?: string
+}
+
+/** GET /api/career/nfl-clubs: the clubs an NFL career can start with. */
+export interface StartClub {
+  team: TeamBrief
+  division: string
+  rank: number // its roster's place in the league by rating
+  cap_room: number | null // US dollars
+  last_season: string | null // "14-3"
+  expected_wins: number // the owner's
+  opening: boolean // one of coach mode's jobs
+}
+export interface StartClubsOut {
+  season: number
+  last_season: number
+  divisions: { name: string; clubs: StartClub[] }[]
 }
 
 export interface TeamBrief {
@@ -508,6 +527,7 @@ export type GameTeam = RankedTeam & { score: number | null }
 
 /** A game in a list: a schedule, a scoreboard, the dashboard. */
 export interface GameLine {
+  league?: League // whose game: the two leagues' ids overlap
   game_id: number
   season: number
   week: number
@@ -516,6 +536,7 @@ export interface GameLine {
   name: string | null // a rivalry's or a bowl's name
   neutral: boolean
   conference_game: boolean
+  division_game?: boolean // an NFL game's
   status: 'scheduled' | 'final'
   home: GameTeam
   away: GameTeam
@@ -551,6 +572,7 @@ export interface StandingsRow {
   conf_l: number
   w: number
   l: number
+  t?: number // ties (the NFL's)
   pf: number
   pa: number
   streak: string // "W3"
@@ -949,6 +971,7 @@ export interface DepthPlayer {
   class_year?: number // year in the program, 1 = first season
   class_label?: string // Fr, So, Jr, Sr or 5th
   seasons_left?: number // of eligibility, counting this one (5-in-5)
+  years_pro?: number | null // a pro's NFL seasons before this one
   potential?: Potential | null // the staff's estimate
   overall_start?: number | null // his overall as the season began
 }
@@ -1582,6 +1605,7 @@ export interface CfpProjectionOut {
 /** GET /api/season-summary: a season in brief, the pop-up when it ends. */
 export interface SeasonSummaryOut {
   season: number
+  league?: League // the NFL's: the conference is his division, the nation the league
   over: boolean
   team: RankedTeam
   lines: string[] // the user's season in two or three lines
@@ -1704,7 +1728,7 @@ export interface KeyDate {
   end: string // the same as start for a single day
 }
 export interface SimTarget {
-  key: 'next-game' | 'early-signing' | 'selection' | 'portal' | 'signing-day' | 'nfl-team' | 'super-bowl'
+  key: string // 'next-game', 'signing-day', 'super-bowl'…
   label: string
   date: string
 }

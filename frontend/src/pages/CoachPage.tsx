@@ -1,10 +1,12 @@
 import { Skeleton, Title } from '@mantine/core'
 
-import { type CoachOut, type CoachSeason, useCoach } from '../api/coach'
+import { type CoachOut, useCoach } from '../api/coach'
 import AdGoals from '../components/AdGoals'
 import { HotSeatMeter } from '../components/CoachCard'
+import CoachHistory from '../components/CoachHistory'
 import { Fired, Offers } from '../components/CoachSheets'
 import QueryProblem from '../components/QueryProblem'
+import { bossOf } from '../lib/league'
 import { money } from '../lib/management'
 import { usePageHeader } from '../lib/pageHeader'
 
@@ -33,15 +35,15 @@ export default function CoachPage() {
           <h3 className="cc-stat-title" id="coach-heat">
             Hot seat
           </h3>
-          <HotSeatMeter heat={c.hot_seat} />
+          <HotSeatMeter heat={c.hot_seat} league={c.league} />
         </section>
       )}
       {c.status === 'employed' && c.goals && (
         <section className="cc-stat-section" aria-labelledby="coach-goals">
           <h3 className="cc-stat-title" id="coach-goals">
-            {c.goals.season} goals from the athletic director
+            {c.goals.season} goals from the {bossOf(c.league)}
           </h3>
-          <AdGoals goals={c.goals} explain />
+          <AdGoals goals={c.goals} explain league={c.league} />
         </section>
       )}
       {c.offers.length > 0 && (
@@ -60,7 +62,7 @@ export default function CoachPage() {
           <Fired coach={c} />
         </section>
       )}
-      <History coach={c} />
+      <CoachHistory coach={c} />
     </div>
   )
 }
@@ -72,7 +74,7 @@ function Standing({ coach: c }: { coach: CoachOut }) {
     <section className="cc-stat-section" aria-label="Reputation and contract">
       <div className="cc-budget">
         <div>
-          <div className="cc-label" title="0-100: wins, titles, recruiting and development raise it">
+          <div className="cc-label" title="0-100: wins, titles and, in college, recruiting and development raise it. One number for both leagues.">
             Reputation
           </div>
           <div className="cc-budget-value" data-testid="coach-reputation">
@@ -98,79 +100,6 @@ function Standing({ coach: c }: { coach: CoachOut }) {
       <div className="cc-bar cc-budget-bar" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(c.reputation)} aria-label="Reputation">
         <span className="cc-bar-fill" style={{ width: `${c.reputation}%`, background: 'var(--cc-accent)' }} />
       </div>
-    </section>
-  )
-}
-
-const postseason = (s: CoachSeason): string => {
-  const parts: string[] = []
-  if (s.cfp_seed !== null) parts.push(`CFP #${s.cfp_seed}${s.cfp_result ? `, ${s.cfp_result}` : ''}`)
-  else if (s.bowl) parts.push(`${s.bowl}${s.bowl_result ? `, ${s.bowl_result}` : ''}`)
-  if (s.conference_champion) parts.unshift('Conference champions')
-  return parts.join(' · ') || '-'
-}
-
-const outcome = { coached: '', fired: 'Fired', left: 'Left' } as const
-
-/** Every season he has coached, newest first, and the career's totals. */
-function History({ coach: c }: { coach: CoachOut }) {
-  const s = c.summary
-  return (
-    <section className="cc-stat-section" aria-labelledby="coach-history">
-      <div className="cc-section-head">
-        <h3 className="cc-stat-title" id="coach-history">
-          Career
-        </h3>
-        <span className="cc-staff-sub" data-testid="coach-summary">
-          {s.seasons} {s.seasons === 1 ? 'season' : 'seasons'} · {s.wins}-{s.losses} · {s.conference_titles} conference {s.conference_titles === 1 ? 'title' : 'titles'} · bowls{' '}
-          {s.bowl_wins}-{s.bowls - s.bowl_wins} · {s.playoffs} playoffs · {s.national_titles} national {s.national_titles === 1 ? 'title' : 'titles'}
-          {s.fired > 0 ? ` · fired ${s.fired}x` : ''}
-        </span>
-      </div>
-      {c.history.length === 0 ? (
-        <p className="cc-stat-empty">No seasons finished yet.</p>
-      ) : (
-        <div className="cc-table-scroll" tabIndex={0} role="region" aria-label="Seasons coached">
-          <table className="cc-stat-table">
-            <thead>
-              <tr>
-                <th>Season</th>
-                <th>School</th>
-                <th>Record</th>
-                <th>Conf</th>
-                <th title="The athletic director's expected wins">Exp</th>
-                <th>AP</th>
-                <th>Postseason</th>
-                <th title="The athletic director's goals met">Goals</th>
-                <th title="Reputation after the season">Rep</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {c.history.map((row) => (
-                <tr key={`${row.season}-${row.team}`}>
-                  <td>{row.season}</td>
-                  <td>{row.school}</td>
-                  <td>
-                    {row.wins}-{row.losses}
-                  </td>
-                  <td>
-                    {row.conf_wins}-{row.conf_losses}
-                  </td>
-                  <td>{row.expected_wins === null ? '-' : row.expected_wins.toFixed(1)}</td>
-                  <td>{row.ap_rank ?? '-'}</td>
-                  <td>{postseason(row)}</td>
-                  <td title={row.goals?.map((g) => `${g.met ? '✓' : '✗'} ${g.text}`).join('\n') || undefined}>
-                    {row.goals?.length ? `${row.goals.filter((g) => g.met).length}/${row.goals.length}` : '-'}
-                  </td>
-                  <td>{Math.round(row.reputation)}</td>
-                  <td title={row.note ?? undefined}>{outcome[row.outcome]}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
     </section>
   )
 }

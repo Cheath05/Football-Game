@@ -2,6 +2,7 @@
 // gives up, and how a game's summary reads. Pure, so it's tested on its own (weekly.test.ts).
 import type { GameSummaryOut, RankStatus, TodoItem, TodoKind, UndoOut } from '../api/weekly'
 import { longDate } from './format'
+import { placeName } from './nfl'
 
 /** The page a to-do item fixes, as an address: "/roster?view=depth". */
 export function todoHref(link: TodoItem['link']): string {
@@ -15,6 +16,8 @@ const TAGS: Record<TodoKind, string> = {
   plan: 'Game plan',
   recruiting: 'Recruiting',
   deadline: 'Deadline',
+  office: 'Front office',
+  staff: 'Staff',
 }
 
 /** The small tag above a to-do item. */
@@ -40,7 +43,7 @@ export const UNDO_LOSES =
 
 /** "W 31-24 vs Michigan" (the user's score first). */
 export function summaryHeadline(s: GameSummaryOut): string {
-  return `${s.result} ${s.score} vs ${s.opponent.school}`
+  return `${s.result} ${s.score} vs ${placeName(s.opponent)}`
 }
 
 /** How a ranking move reads: good, bad, or neither. */

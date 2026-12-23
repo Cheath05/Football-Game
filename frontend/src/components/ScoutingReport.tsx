@@ -2,6 +2,8 @@ import { Skeleton, Text } from '@mantine/core'
 import { Link } from '@tanstack/react-router'
 
 import { type ScoutingOut, type ScoutLine, useScouting } from '../api/weekly'
+import { gamePath } from '../lib/league'
+import { placeName } from '../lib/nfl'
 import TeamCell from './TeamCell'
 
 /** The scouting report before one of the player's games (by default his next): the coordinators'
@@ -16,7 +18,7 @@ export default function ScoutingReport({ gameId, open = false }: { gameId?: numb
     <div className="cc-scout">
       <Tips s={s} />
       <details className="cc-scout-more" open={open}>
-        <summary>Scouting report: {s.opponent.school}</summary>
+        <summary>Scouting report: {placeName(s.opponent)}</summary>
         <Details s={s} />
       </details>
     </div>
@@ -56,7 +58,7 @@ function Details({ s }: { s: ScoutingOut }) {
         <TeamCell team={o} rank={o.rank} />
         <Text size="sm" c="dimmed">
           {o.record}
-          {o.level === 'FBS' ? ` · ${o.conference_record} in conference` : ''}
+          {o.level === 'FBS' ? ` · ${o.conference_record} in conference` : o.level === 'NFL' ? ` · ${o.conference_record} in the division` : ''}
         </Text>
       </div>
       {s.recent.length > 0 && (
@@ -65,8 +67,8 @@ function Details({ s }: { s: ScoutingOut }) {
           <ul className="cc-scout-recent">
             {s.recent.map((r) => (
               <li key={r.game_id}>
-                <Link to="/games/$id" params={{ id: String(r.game_id) }} className="cc-scout-result" data-result={r.result}>
-                  <span className="cc-scout-wl">{r.result}</span> {r.score} {r.where} {r.opponent.school}
+                <Link to={gamePath(s.game)} params={{ id: String(r.game_id) }} className="cc-scout-result" data-result={r.result}>
+                  <span className="cc-scout-wl">{r.result}</span> {r.score} {r.where} {placeName(r.opponent)}
                 </Link>
               </li>
             ))}

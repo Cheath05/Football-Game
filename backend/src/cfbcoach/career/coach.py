@@ -19,16 +19,27 @@ The state is the ``game_meta`` row ``coach``:
   stays behind (M6), some of his old recruits decommit (M7), and his old job joins the
   carousel. Offers not taken go to AI coaches when they expire.
 - **History:** each season's school, record, titles, bowls and playoff, and what happened.
+
+In the NFL (``meta.league`` "nfl") the same coach answers to a club's owner: nfl/job.py has his hot
+seat, goals, verdict, offers and seasons, and the functions here hand over to it. The history, the
+record and the titles of both leagues are one career's (``CoachSeason.league``).
 """
 
 import json
 from datetime import date
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializationInfo,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+)
 from sqlalchemy import Connection, select, update
 
-from cfbcoach.career.meta import CareerError, CareerMeta, write_career
+from cfbcoach.career.meta import CareerError, CareerMeta, League, write_career
 from cfbcoach.career.news import NewsDesk
 from cfbcoach.career.teams import TeamRow, Teams
 from cfbcoach.core.rng import chance, derive_random
@@ -56,8 +67,26 @@ class Contract(BaseModel):
     signed: int  # the season it was signed
 
 
-class Offer(BaseModel):
+class _BothLeagues(BaseModel):
+    """A record whose NFL fields are stored only when they say something: a college career's
+    ``coach`` row stays what it was before the NFL had jobs."""
+
     model_config = ConfigDict(extra="forbid")
+    NFL_ONLY: ClassVar[frozenset[str]] = frozenset()
+
+    @model_serializer(mode="wrap")
+    def _stored(self, handler: SerializerFunctionWrapHandler, info: SerializationInfo
+                ) -> dict[str, Any]:
+        out: dict[str, Any] = handler(self)
+        if info.mode == "json":
+            fields = type(self).model_fields
+            out = {k: v for k, v in out.items()
+                   if k not in self.NFL_ONLY or v != fields[k].default}
+        return out
+
+
+class Offer(_BothLeagues):
+    NFL_ONLY = frozenset({"league"})
 
     team: str
     school: str
@@ -66,6 +95,7 @@ class Offer(BaseModel):
     years: int
     expires: str  # date
     status: Literal["open", "accepted", "declined", "expired"] = "open"
+    league: League = "ncaa"
 
 
 class GoalResult(BaseModel):
@@ -79,8 +109,9 @@ class GoalResult(BaseModel):
     progress: str = ""
 
 
-class CoachSeason(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+class CoachSeason(_BothLeagues):
+    NFL_ONLY = frozenset({"league", "ties", "division_champion", "playoff_seed", "playoff_wins",
+                          "playoff_result", "champion"})
 
     season: int
     team: str
@@ -100,6 +131,15 @@ class CoachSeason(BaseModel):
     outcome: Literal["coached", "fired", "left"] = "coached"
     note: str | None = None
     goals: list[GoalResult] = Field(default_factory=list)  # the AD's, and which were met
+    # In the NFL, ``conf_wins`` and ``conf_losses`` are the division's and
+    # ``conference_champion`` the AFC's or NFC's.
+    league: League = "ncaa"
+    ties: int = 0
+    division_champion: bool = False
+    playoff_seed: int | None = None
+    playoff_wins: int = 0
+    playoff_result: str | None = None
+    champion: bool = False  # the Super Bowl
 
 
 class CoachState(BaseModel):
@@ -218,8 +258,12 @@ def hot_seat(conn: Connection, meta: CareerMeta, teams: Teams,
     """docs/SEASON.md's HotSeat for the user at his school."""
     from cfbcoach.career import goals
 
-    c = load_coach().hot_seat
     state = state or ensure_coach(conn, meta, teams)
+    if meta.league == "nfl":
+        from cfbcoach.nfl import job
+
+        return job.hot_seat(conn, meta, state)
+    c = load_coach().hot_seat
     t = teams.by_key[meta.team]
     wins, losses, total = _record(conn, meta.season, t.id)
     if state.since > meta.season:  # hired for next season: this one's record isn't his
@@ -257,6 +301,10 @@ def goals_view(conn: Connection, meta: CareerMeta, teams: Teams,
 
     if state.status != "employed":
         return None
+    if meta.league == "nfl":
+        from cfbcoach.nfl import job
+
+        return job.goals_view(conn, meta, state)
     e = load_coach().goals.effects
     items = _goal_items(conn, meta, teams, state)
     last = _last_goals(state, meta)
@@ -378,6 +426,10 @@ def accept(conn: Connection, meta: CareerMeta, teams: Teams, team_key: str, desk
     offer = next((o for o in open_offers(state) if o.team == team_key), None)
     if offer is None:
         raise CareerError(f"no open offer from {team_key!r}")
+    if "nfl" in (meta.league, offer.league):
+        from cfbcoach.nfl import job
+
+        return job.move(conn, meta, teams, offer, desk, sim)
     new = teams.by_key[team_key]
     old = teams.by_key[meta.team]
     day = date.fromisoformat(meta.game_date)
@@ -425,6 +477,8 @@ def decline(conn: Connection, meta: CareerMeta, teams: Teams, team_key: str, des
         raise CareerError(f"no open offer from {team_key!r}")
     offer.status = "declined"
     write_coach(conn, state)
+    if offer.league == "nfl" or _has_head_coach(conn, teams.by_key[team_key].id):
+        return  # nobody else to find: only the user was asked
     user_id = teams.by_key[meta.team].id if state.status == "employed" else None
     fill_head_job(conn, meta, teams.by_key[team_key], _books(conn, sim, meta), desk,
                   user_id=user_id)
@@ -498,9 +552,15 @@ def at_rollover(conn: Connection, meta: CareerMeta, development: float | None) -
         state.reputation = _clamp(state.reputation + c.reputation.development * development)
     if state.contract is not None:
         state.contract.years = max(0, state.contract.years - 1)
-        if state.contract.years <= c.contract.extend_below \
-                and state.reputation >= c.contract.extend_when:
-            state.contract.years += c.contract.extension
+        below, when, extension = (c.contract.extend_below, c.contract.extend_when,
+                                  c.contract.extension)
+        if meta.league == "nfl":
+            from cfbcoach.defs.nfl_coach import load_nfl_coach
+
+            n = load_nfl_coach().contract
+            below, when, extension = n.extend_below, n.extend_when, n.extension
+        if state.contract.years <= below and state.reputation >= when:
+            state.contract.years += extension
     state.offers = []
     write_coach(conn, state)
 
@@ -509,7 +569,16 @@ def summary(state: CoachState) -> dict[str, Any]:
     seasons = state.history
     return {"seasons": len({h.season for h in seasons}),
             "wins": sum(h.wins for h in seasons), "losses": sum(h.losses for h in seasons),
+            "ties": sum(h.ties for h in seasons),
             "conference_titles": sum(h.conference_champion for h in seasons),
+            "super_bowls": sum(h.champion for h in seasons),
+            "division_titles": sum(h.division_champion for h in seasons),
+            "nfl_playoffs": sum(h.playoff_seed is not None for h in seasons),
+            "nfl_playoff_wins": sum(h.playoff_wins for h in seasons),
+            # his record in each league, once he has coached in the NFL
+            "leagues": [_league_record(seasons, k) for k in ("ncaa", "nfl")
+                        if any(h.league == k for h in seasons)]
+            if any(h.league == "nfl" for h in seasons) else [],
             "bowls": sum(h.bowl is not None for h in seasons),
             "bowl_wins": sum(h.bowl_result == "W" for h in seasons),
             "playoffs": sum(h.cfp_seed is not None for h in seasons),
@@ -518,12 +587,23 @@ def summary(state: CoachState) -> dict[str, Any]:
             "fired": sum(h.outcome == "fired" for h in seasons)}
 
 
+def _league_record(seasons: list[CoachSeason], league: str) -> dict[str, Any]:
+    mine = [h for h in seasons if h.league == league]
+    return {"league": league, "name": "NFL" if league == "nfl" else "College",
+            "seasons": len({h.season for h in mine}), "wins": sum(h.wins for h in mine),
+            "losses": sum(h.losses for h in mine), "ties": sum(h.ties for h in mine),
+            "titles": sum(h.champion if league == "nfl" else h.cfp_result == "champion"
+                          for h in mine),
+            "teams": list(dict.fromkeys(h.school for h in mine))}
+
+
 def coach_view(conn: Connection, meta: CareerMeta, teams: Teams) -> dict[str, Any]:
     """docs/SEASON.md's CoachOut."""
     state = ensure_coach(conn, meta, teams)
     c = state.contract
     share = load_coach().contract.buyout_share
-    return {"name": meta.coach, "mode": meta.mode, "status": state.status,
+    return {"name": meta.coach, "mode": meta.mode, "league": meta.league,
+            "status": state.status,
             "team": meta.team if state.status == "employed" else None,
             "school": meta.school if state.status == "employed" else None,
             "reputation": round(state.reputation, 1),

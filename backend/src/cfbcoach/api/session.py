@@ -13,7 +13,14 @@ from sqlalchemy.engine.interfaces import DBAPIConnection
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.pool import ConnectionPoolEntry, QueuePool
 
-from cfbcoach.career.meta import CareerError, CareerMeta, CareerMode, CareerSettings, read_career
+from cfbcoach.career.meta import (
+    CareerError,
+    CareerMeta,
+    CareerMode,
+    CareerSettings,
+    League,
+    read_career,
+)
 from cfbcoach.career.new import START_STAGES, start_career
 from cfbcoach.career.sim import Simulator
 from cfbcoach.core.paths import data_dir, saves_dir
@@ -224,7 +231,8 @@ class CareerSession:
 
     def new_career(self, slot: int, *, mode: CareerMode, team: str, coach: str, seed: int,
                    settings: CareerSettings | None = None,
-                   sim: Simulator | None = None) -> CareerMeta:
+                   sim: Simulator | None = None, league: League = "ncaa",
+                   assistant: bool = False) -> CareerMeta:
         """Start a career in the empty ``slot`` from the base world, open it and save it.
         ``seed`` is drawn by the caller (the API), never by the simulation. On any failure the
         slot stays empty and a career open in another slot stays open."""
@@ -237,12 +245,14 @@ class CareerSession:
             self.starting = 0
             try:
                 return self._new_career(slot, mode=mode, team=team, coach=coach, seed=seed,
-                                        settings=settings, sim=sim)
+                                        settings=settings, sim=sim, league=league,
+                                        assistant=assistant)
             finally:
                 self.starting = None
 
     def _new_career(self, slot: int, *, mode: CareerMode, team: str, coach: str, seed: int,
-                    settings: CareerSettings | None, sim: Simulator | None) -> CareerMeta:
+                    settings: CareerSettings | None, sim: Simulator | None,
+                    league: League, assistant: bool) -> CareerMeta:
         if self.slot == slot:
             self.close()
         working = self.saves.new_career(slot, self.base_world)
@@ -253,7 +263,8 @@ class CareerSession:
             with engine.connect() as conn:
                 meta = start_career(conn, mode=mode, team=team, coach=coach, seed=seed,
                                     settings=settings, sim=sim or self.sim,
-                                    progress=self._started)
+                                    progress=self._started, league=league,
+                                    assistant=assistant)
                 conn.commit()
         except Exception:
             engine.dispose()

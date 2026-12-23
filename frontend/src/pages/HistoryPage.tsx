@@ -2,13 +2,18 @@ import { Skeleton, Stack, Text, Title } from '@mantine/core'
 import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 
+import { useCoach } from '../api/coach'
 import { useHistory, usePostseason } from '../api/hooks'
+import { useNflPlayoffs } from '../api/nfl'
 import type { ConferenceChampion, HistoryOut, ProgramSummary, TeamBrief } from '../api/types'
+import CoachHistory from '../components/CoachHistory'
 import QueryProblem from '../components/QueryProblem'
+import TeamCell from '../components/TeamCell'
 import TeamCrest from '../components/TeamCrest'
 import TeamSeasons, { TrophyGlyph } from '../components/TeamSeasons'
 import TrophiesSection from '../components/Trophies'
 import { briefColors } from '../lib/games'
+import { useLeague } from '../lib/league'
 import { usePageHeader } from '../lib/pageHeader'
 
 const HONOURS = [
@@ -26,6 +31,84 @@ const HONOURS = [
 // titles marked with a trophy.
 export default function HistoryPage() {
   usePageHeader('History')
+  const league = useLeague()
+  return league === 'nfl' ? <NflHistory /> : <CollegeHistory />
+}
+
+const NFL_HONOURS = [
+  { to: '/nfl/awards', title: 'NFL awards', about: 'The MVP, the other honors and the All-Pro teams' },
+  { to: '/nfl/draft', title: 'NFL Draft', about: 'Every pick of every draft' },
+  { to: '/nfl/former', title: 'Your players', about: 'The pros from the schools you coached' },
+  { to: '/awards', title: 'College awards', about: 'The Heisman, every national award, All-Americans' },
+  { to: '/records', title: 'College records', about: 'Single-game, season and career' },
+  { to: '/hall-of-fame', title: 'Hall of Fame', about: 'College football’s greats, players and coaches' },
+] as const
+
+/** An NFL user's history (docs/NFL.md, N4a): his seasons in both leagues (as the Coach page has
+ * them), every Super Bowl, and college football's champions. */
+function NflHistory() {
+  const history = useHistory()
+  const playoffs = useNflPlayoffs()
+  const coach = useCoach()
+  if (history.error) return <QueryProblem error={history.error} onRetry={() => void history.refetch()} />
+  const h = history.data
+  const mine = coach.data?.team
+  return (
+    <Stack gap="lg">
+      <Title order={2}>History</Title>
+      <nav className="cc-honours-nav" aria-label="Honours">
+        {NFL_HONOURS.map((x) => (
+          <Link key={x.to} to={x.to} className="cc-honours-link">
+            <span className="cc-honours-link-title">{x.title}</span>
+            <span className="cc-honours-link-about">{x.about}</span>
+          </Link>
+        ))}
+      </nav>
+      {coach.data && <CoachHistory coach={coach.data} />}
+      <section className="cc-stat-section" aria-labelledby="history-bowls">
+        <h3 className="cc-stat-title" id="history-bowls">
+          Super Bowls
+        </h3>
+        {!playoffs.data ? (
+          <Skeleton h={80} radius="lg" />
+        ) : playoffs.data.history.length === 0 ? (
+          <p className="cc-stat-empty">No Super Bowl has been played yet: the first is in February.</p>
+        ) : (
+          <ul className="cc-nfl-seeds">
+            {playoffs.data.history.map((b) => (
+              <li key={b.season} data-mine={b.champion.key === mine || undefined}>
+                <span className="cc-nfl-seed">{b.season}</span>
+                <TeamCell team={b.champion} rank={null} />
+                <Link className="cc-nfl-link" to="/nfl/games/$id" params={{ id: String(b.game_id) }}>
+                  {b.score}
+                </Link>
+                <span className="cc-dim">over the {b.runner_up.nickname}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <section className="cc-stat-section" aria-labelledby="history-college">
+        <h3 className="cc-stat-title" id="history-college">
+          College champions
+        </h3>
+        {!h ? (
+          <Skeleton h={80} radius="lg" />
+        ) : h.champions.length === 0 ? (
+          <p className="cc-stat-empty">No college season has finished yet.</p>
+        ) : (
+          <div className="cc-history">
+            {h.champions.map((c) => (
+              <SeasonChampions key={c.season} season={c.season} national={c.national} fcs={c.fcs} conference={null} />
+            ))}
+          </div>
+        )}
+      </section>
+    </Stack>
+  )
+}
+
+function CollegeHistory() {
   const history = useHistory()
   if (history.error) return <QueryProblem error={history.error} onRetry={() => void history.refetch()} />
   const h = history.data

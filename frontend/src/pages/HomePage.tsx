@@ -1,19 +1,17 @@
-import { Button, NativeSelect, Skeleton, Text, Title } from '@mantine/core'
+import { Button, Skeleton, Text, Title } from '@mantine/core'
 import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 
-import { errorText } from '../api/client'
-import { useDashboard, useHeismanWatch, usePostseason, usePractice, useSetPractice } from '../api/hooks'
+import { useDashboard, usePostseason } from '../api/hooks'
 import type { DashboardOut, GameLine, RankedTeam } from '../api/types'
 import AroundNflCard from '../components/AroundNflCard'
 import CoachCard from '../components/CoachCard'
 import ContinueButton from '../components/ContinueButton'
-import WatchButton from '../components/WatchButton'
-import { useContinue } from '../lib/advance'
+import { HeismanWatch, PracticeCard, SimToGameWeek, WatchOrSim } from '../components/HomeBits'
+import NflHome from '../components/NflHome'
 import { noNextGame, postseasonStatus } from '../lib/weekly'
 import GameCard from '../components/GameCard'
 import GameDayCard from '../components/GameDayCard'
-import HonourRow from '../components/HonourRow'
 import NewsSections from '../components/NewsSections'
 import QueryProblem from '../components/QueryProblem'
 import ScoutingReport from '../components/ScoutingReport'
@@ -24,7 +22,6 @@ import TodoCard from '../components/TodoCard'
 import { useDevice } from '../lib/device'
 import { longDate } from '../lib/format'
 import { briefColors, matchup, rankPrefix, weekLabel } from '../lib/games'
-import { practiceEffects } from '../lib/management'
 import { usePageHeader } from '../lib/pageHeader'
 import { bannerColors } from '../lib/teamColors'
 
@@ -48,6 +45,7 @@ export default function HomePage() {
       </div>
     )
   }
+  if (d.career.league === 'nfl') return <NflHome d={d} />
   const mine = d.career.team
   const top25 = allTop25 ? d.top25 : d.top25.slice(0, TOP)
   const gameDay = !!d.game_day && !!d.next_game
@@ -70,7 +68,7 @@ export default function HomePage() {
               Next game
             </h3>
             {d.next_game ? <GameCard game={d.next_game} mine={mine} /> : <NoNextGame phase={d.career.phase} />}
-            {d.next_game && (d.career.phase === 'regular' || d.career.phase === 'postseason') && (d.next_game.week === d.career.week ? <WatchOrSim gameId={d.next_game.game_id} /> : <SimToGameWeek />)}
+            {d.next_game && (d.career.phase === 'regular' || d.career.phase === 'postseason') && (d.next_game.week === d.career.week ? <WatchOrSim game={d.next_game} /> : <SimToGameWeek />)}
             {d.next_game && (d.career.phase === 'regular' || d.career.phase === 'postseason') && d.next_game.week === d.career.week && <ScoutingReport gameId={d.next_game.game_id} />}
           </section>
         )}
@@ -187,32 +185,6 @@ function Top25Row({ team, mine }: { team: RankedTeam; mine: boolean }) {
   )
 }
 
-/** The coming game: watch it live, or sim to it (and through it) at once. */
-function WatchOrSim({ gameId }: { gameId: number }) {
-  const { run, pending } = useContinue()
-  return (
-    <div className="cc-game-buttons">
-      <WatchButton request={{ game_id: gameId }} />
-      <Button size="md" variant="default" loading={pending} onClick={() => run('user_game')}>
-        Sim
-      </Button>
-    </div>
-  )
-}
-
-/** The user's next game is in a later week (a bye first): Continue goes on to its game day (only the
- * coming week's game can be watched live). */
-function SimToGameWeek() {
-  const { run, pending } = useContinue()
-  return (
-    <div className="cc-game-buttons">
-      <Button size="md" variant="default" loading={pending} onClick={() => run('week')}>
-        Continue to game day
-      </Button>
-    </div>
-  )
-}
-
 /** No next game: the season is over, or its postseason isn't set yet. */
 function NoNextGame({ phase }: { phase: string }) {
   const post = usePostseason() // shared with the postseason card above
@@ -249,87 +221,6 @@ function PostseasonCard({ team }: { team: string }) {
       <Link to="/postseason" className="cc-text-link">
         The whole postseason ›
       </Link>
-    </section>
-  )
-}
-
-/** The week's practice focus (M6): what the team works on before each of its games, and what that
- * does. */
-function PracticeCard() {
-  const practice = usePractice()
-  const set = useSetPractice()
-  const p = practice.data
-  if (!p) return null
-  const focus = (set.isPending ? set.variables : undefined) ?? p.focus
-  const chosen = p.options.find((o) => o.key === focus) ?? p.options[0]
-  return (
-    <section className="cc-stat-section cc-practice" aria-labelledby="home-practice">
-      <h3 className="cc-stat-title" id="home-practice">
-        Practice
-      </h3>
-      <NativeSelect
-        className="cc-select"
-        label="This week’s focus"
-        value={focus}
-        onChange={(e) => set.mutate(e.currentTarget.value)}
-        data={p.options.map((o) => ({ value: o.key, label: o.name }))}
-        size="md"
-      />
-      {chosen && (
-        <ul className="cc-practice-effects" aria-label={`${chosen.name}: what it does`}>
-          {practiceEffects(chosen).map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
-      )}
-      {set.error && (
-        <Text size="sm" c="red" role="alert">
-          {errorText(set.error)}
-        </Text>
-      )}
-      <details className="cc-practice-all">
-        <summary>What each focus does</summary>
-        <dl>
-          {p.options.map((o) => (
-            <div key={o.key}>
-              <dt>{o.name}</dt>
-              <dd>{practiceEffects(o).join('. ')}.</dd>
-            </div>
-          ))}
-        </dl>
-      </details>
-    </section>
-  )
-}
-
-/** The Heisman watch (M9): the leaders on the season's stats, or the vote once it's in. */
-function HeismanWatch({ mine }: { mine: string }) {
-  const watch = useHeismanWatch()
-  const w = watch.data
-  if (!w || w.players.length === 0) return null
-  return (
-    <section className="cc-stat-section" aria-labelledby="home-heisman">
-      <div className="cc-section-head">
-        <h3 className="cc-stat-title" id="home-heisman">
-          {w.final ? `${w.season} Heisman vote` : 'Heisman watch'}
-        </h3>
-        {w.final ? (
-          <Link to="/awards" className="cc-text-link">
-            All awards ›
-          </Link>
-        ) : (
-          <Link to="/leaders" search={{ view: 'heisman' }} className="cc-text-link">
-            Leaders ›
-          </Link>
-        )}
-      </div>
-      <ol className="cc-honours-list" aria-label={w.final ? 'Heisman vote' : 'Heisman watch'}>
-        {w.players.slice(0, 5).map((p) => (
-          <li key={p.rank}>
-            <HonourRow lead={p.rank} player={p.player} team={p.team} line={p.reason ?? p.line} mine={p.team?.key === mine} />
-          </li>
-        ))}
-      </ol>
     </section>
   )
 }

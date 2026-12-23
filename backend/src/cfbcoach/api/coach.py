@@ -38,6 +38,7 @@ class HotSeatOut(BaseModel):
     goal: str | None
     wins: int
     losses: int
+    ties: int = 0
     projected_wins: float
     firing: bool  # whether he can be fired
     goals_heat: float = 0.0  # the AD's goals this season: + hotter, - cooler
@@ -45,9 +46,10 @@ class HotSeatOut(BaseModel):
 
 
 class OfferOut(BaseModel):
+    league: Literal["ncaa", "nfl"] = "ncaa"
     team: str
     school: str
-    prestige: int
+    prestige: int  # an NFL club's: its roster's standing in the league, 0-100
     salary: int
     years: int
     expires: str
@@ -62,6 +64,7 @@ class GoalResultOut(BaseModel):
 
 
 class CoachSeasonOut(BaseModel):
+    league: Literal["ncaa", "nfl"] = "ncaa"
     season: int
     team: str
     school: str
@@ -79,7 +82,26 @@ class CoachSeasonOut(BaseModel):
     reputation: float
     outcome: Literal["coached", "fired", "left"]
     note: str | None
-    goals: list[GoalResultOut]  # the AD's goals that season, and which were met
+    goals: list[GoalResultOut]  # the AD's (or owner's) that season, and which were met
+    # In the NFL: ``conf_wins`` and ``conf_losses`` are the division's, ``conference_champion``
+    # the AFC's or NFC's.
+    ties: int = 0
+    division_champion: bool = False
+    playoff_seed: int | None = None
+    playoff_wins: int = 0
+    playoff_result: str | None = None  # "Lost in the Divisional Round"
+    champion: bool = False  # the Super Bowl
+
+
+class LeagueRecordOut(BaseModel):
+    league: Literal["ncaa", "nfl"]
+    name: str  # "College", "NFL"
+    seasons: int
+    wins: int
+    losses: int
+    ties: int
+    titles: int  # national titles, or Super Bowls
+    teams: list[str]
 
 
 class SummaryOut(BaseModel):
@@ -93,6 +115,12 @@ class SummaryOut(BaseModel):
     national_titles: int
     schools: list[str]
     fired: int
+    ties: int = 0
+    super_bowls: int = 0
+    division_titles: int = 0
+    nfl_playoffs: int = 0
+    nfl_playoff_wins: int = 0
+    leagues: list[LeagueRecordOut] = []  # by league, once he has coached in the NFL
 
 
 class GoalOut(BaseModel):
@@ -130,6 +158,7 @@ class GoalsOut(BaseModel):
 class CoachOut(BaseModel):
     name: str
     mode: Literal["classic", "coach"]
+    league: Literal["ncaa", "nfl"] = "ncaa"  # where he coaches (or coached last)
     status: Literal["employed", "unemployed", "retired"]
     team: str | None  # his school, while employed
     school: str | None
@@ -201,7 +230,12 @@ def test_hook(body: TestIn, session: Session) -> CoachOut:
         if body.reputation is not None:
             state.reputation = body.reputation
             coach.write_coach(conn, state)
-        if body.expected_wins is not None:
+        if body.expected_wins is not None and meta.league == "nfl":
+            from cfbcoach.nfl import job
+
+            job.write_season(conn, job.read_season(conn, meta.season).model_copy(
+                update={"expected": body.expected_wins}))
+        elif body.expected_wins is not None:
             conn.execute(update(finance).where(finance.c.season == meta.season,
                                                finance.c.team_id == teams.by_key[meta.team].id)
                          .values(expected_wins=body.expected_wins))

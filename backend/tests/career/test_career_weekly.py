@@ -13,7 +13,7 @@ from sqlalchemy import insert, select
 
 from cfbcoach.api.app import create_app
 from cfbcoach.api.session import CareerSession
-from cfbcoach.career.scout_report import _suggestions
+from cfbcoach.career.scout_report import suggestions
 from cfbcoach.career.sim import Played
 from cfbcoach.career.teams import load_teams_info
 from cfbcoach.defs.weekly import ScoutingDef, ScoutRuleDef, load_weekly
@@ -171,13 +171,10 @@ def test_tips_follow_the_rules() -> None:
         def execute(self, *_a: object) -> list[object]:
             return []
 
-    class _User:
-        id = 1
-
-    tips = _suggestions(_Empty(), _User(), {"blitz_share": 41, "pass_share": 35,  # type: ignore[arg-type]
-                                            "sacks_per_game": 3.25, "tempo": 80}, cfg)
+    tips = suggestions(_Empty(), 1, {"blitz_share": 41, "pass_share": 35,  # type: ignore[arg-type]
+                                     "sacks_per_game": 3.25, "tempo": 80}, cfg)
     assert [t["text"] for t in tips] == ["Blitz 41%", "Run 35", "Sacks 3.2"]  # 2 OC at most
-    quiet = _suggestions(_Empty(), _User(), {"blitz_share": 10}, cfg)  # type: ignore[arg-type]
+    quiet = suggestions(_Empty(), 1, {"blitz_share": 10}, cfg)  # type: ignore[arg-type]
     assert [t["text"] for t in quiet] == [base.quiet]
     with pytest.raises(ValueError):
         ScoutRuleDef(metric="x", coach="OC", text="neither bound")

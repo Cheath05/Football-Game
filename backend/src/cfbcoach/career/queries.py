@@ -164,6 +164,8 @@ class View:
 
     def team(self, key: str) -> TeamRow:
         found = self.teams.by_key.get(key)
+        if found is None and self.meta.league == "nfl" and key == self.meta.team:
+            return self.teams.by_key[key]  # his NFL club (career/teams.py)
         if found is None:
             raise NotFound(f"no team {key!r}")
         return found
@@ -174,6 +176,8 @@ class View:
 
 def dashboard(conn: Connection) -> dict[str, Any]:
     view = View(conn)
+    if view.meta.league == "nfl":
+        return _pro_dashboard(view)
     meta = view.meta
     user = view.team(meta.team)
     records = view.records()
@@ -207,6 +211,21 @@ def dashboard(conn: Connection) -> dict[str, Any]:
     }
 
 
+def _pro_dashboard(view: View) -> dict[str, Any]:
+    from cfbcoach.nfl.home import dashboard as pro
+    from cfbcoach.nfl.teams import load_nfl_teams
+
+    conn, meta = view.conn, view.meta
+    ap, records = view.ap_ranks(), view.records()
+    top = [view.ranked(view.teams.by_key[k], ap, records)
+           for k, _ in sorted(ap.items(), key=lambda kv: kv[1])[:25]]
+    clubs = load_nfl_teams(conn, meta.season)
+    rivals = clubs.divisions[clubs.division_of(meta.team)]
+    items = _news_sections(conn, meta, view.team(meta.team),
+                           frozenset(clubs.by_key[k].id for k in rivals))
+    return pro(conn, top, items)
+
+
 NEWS_PER_SECTION = 8  # Home keeps this many of each section's newest
 NEWS_LOOK_BACK = 120  # of the season's newest items
 
@@ -224,7 +243,7 @@ def _news_sections(conn: Connection, meta: CareerMeta, user: TeamRow,
                                  news.c.body).where(news.c.season == meta.season)
                           .order_by(news.c.date.desc(), news.c.id.desc())
                           .limit(NEWS_LOOK_BACK)):
-        section = section_of(n.kind, n.team_id, user.id, conference_ids)
+        section = section_of(n.kind, n.team_id, user.id, conference_ids, meta.league)
         if taken[section] < NEWS_PER_SECTION:
             taken[section] += 1
             out.append({"date": n.date, "kind": n.kind, "section": section,
@@ -239,6 +258,10 @@ def game_day_game(conn: Connection) -> int | None:
     from cfbcoach.career.postseason import read_state
 
     meta = read_career(conn)
+    if meta.league == "nfl":
+        from cfbcoach.career import pro_loop
+
+        return pro_loop.game_day_game(conn, meta)
     day = read_state(conn, meta.season).extra.get("game_day")
     if not day:
         return None
@@ -269,6 +292,11 @@ def _latest_rank(view: View, key: str, team_key: str) -> int | None:
 def schedule(conn: Connection, team_key: str | None = None,
              season: int | None = None) -> dict[str, Any]:
     view = View(conn, season)
+    if view.meta.league == "nfl" and team_key in (None, view.meta.team):
+        from cfbcoach.nfl.queries import team_season
+
+        pro = team_season(conn, view.meta.team, season)
+        return {"team": pro["team"], "season": pro["season"], "games": pro["games"]}
     t = view.team(team_key or view.meta.team)
     records, ranks = view.records(), view.ap_ranks()
     rows = view.games(or_(game.c.home_id == t.id, game.c.away_id == t.id))
@@ -419,7 +447,9 @@ def poll_labels(weeks: Sequence[int], *, final: bool) -> dict[int, str]:
 
 
 def _season_over(view: View) -> bool:
-    return view.season < view.meta.season or view.meta.phase == "offseason"
+    from cfbcoach.career.postseason import college_phase
+
+    return view.season < view.meta.season or college_phase(view.conn, view.meta) == "offseason"
 
 
 def game_report(conn: Connection, game_id: int) -> dict[str, Any]:
@@ -488,7 +518,9 @@ def current_ranks(conn: Connection) -> dict[str, Any]:
     found_weeks: list[int] = list(conn.execute(select(poll.c.week).distinct().where(
         poll.c.season == found.season, poll.c.poll == "ap").order_by(poll.c.week)).scalars())
     weeks = [int(w) for w in found_weeks]
-    over = found.season < meta.season or meta.phase == "offseason"
+    from cfbcoach.career.postseason import college_phase
+
+    over = found.season < meta.season or college_phase(conn, meta) == "offseason"
     label = poll_labels(weeks, final=over).get(found.week, f"Week {found.week}")
     if found.season != meta.season:
         label = f"{found.season} {label.lower()}"
@@ -513,10 +545,22 @@ def game_lines(conn: Connection, game_ids: Sequence[int]) -> list[dict[str, Any]
     """GameLines for the given games (an advance's user games), in that order."""
     if not game_ids:
         return []
+    if read_career(conn).league == "nfl":
+        return _pro_lines(conn, game_ids)
     view = View(conn)
     records, ranks = view.records(), view.ap_ranks()
     rows = {r.id: r for r in view.games(game.c.id.in_(list(game_ids)))}
     return [view.line(rows[i], ranks, records) for i in game_ids if i in rows]
+
+
+def _pro_lines(conn: Connection, game_ids: Sequence[int]) -> list[dict[str, Any]]:
+    from cfbcoach.nfl.queries import NflView
+    from cfbcoach.nfl.tables import nfl_game
+
+    rows = {int(r.id): r for r in conn.execute(
+        select(nfl_game).where(nfl_game.c.id.in_(list(game_ids))))}
+    views = {s: NflView(conn, s) for s in sorted({int(r.season) for r in rows.values()})}
+    return [views[int(rows[i].season)].line(rows[i]) for i in game_ids if i in rows]
 
 
 def openings_briefs(teams: Sequence[TeamRow]) -> list[dict[str, Any]]:

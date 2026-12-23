@@ -84,7 +84,8 @@ class NflView:
         """A GameLine (docs/SEASON.md), as the college pages show one, plus the NFL's round,
         site and seeds."""
         home, away = self.teams.by_id[r.home_id], self.teams.by_id[r.away_id]
-        return {"game_id": int(r.id), "season": int(r.season), "week": int(r.week),
+        return {"league": "nfl", "game_id": int(r.id), "season": int(r.season),
+                "week": int(r.week),
                 "date": r.date, "kind": r.kind, "round": r.round, "name": r.name,
                 "neutral": bool(r.neutral), "site": r.site,
                 "conference_game": bool(r.conference_game),
@@ -336,7 +337,8 @@ def _team_leaders(conn: Connection, view: NflView, t: NflTeam) -> list[dict[str,
 
 
 def game_report(conn: Connection, game_id: int) -> dict[str, Any]:
-    """An NFL game's report, rebuilt from its box score and player lines (no plays)."""
+    """An NFL game's report, rebuilt from its box score and player lines (no plays, except in
+    the games of the user's own club)."""
     row = conn.execute(select(nfl_game).where(nfl_game.c.id == game_id)).first()
     if row is None:
         raise NotFound(f"no NFL game {game_id}")
@@ -372,6 +374,8 @@ def game_report(conn: Connection, game_id: int) -> dict[str, Any]:
                 "record": records.get(t.key)}
 
     zero = dict.fromkeys(TEAM_STAT_KEYS, 0)
+    # A game the user coached keeps its whole report: its plays, drives and scoring too.
+    whole = replays.report(conn, int(row.season), game_id) or {}
     again = game_id in replays.kept(conn, int(row.season))
     tie = row.home_score == row.away_score
     return {
@@ -382,7 +386,8 @@ def game_report(conn: Connection, game_id: int) -> dict[str, Any]:
         "winner": None if tie else "home" if row.home_score > row.away_score else "away",
         "team_stats": {"home": stats.get(home.id, zero), "away": stats.get(away.id, zero)},
         "players": {"home": lines[home.id], "away": lines[away.id]},
-        "scoring": [], "drives": [], "plays": [], "injuries": [], "watchable": again,
+        **{k: whole.get(k, []) for k in ("scoring", "drives", "plays", "injuries")},
+        "watchable": again,
         "watch_note": None if again else replays.why_not(row, meta.season),
     }
 

@@ -7,16 +7,19 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from cfbcoach.api.career import TeamBrief
+from cfbcoach.api.career import TeamBrief, college_only
 from cfbcoach.api.routes import Session
 from cfbcoach.career import queries as career_queries
 from cfbcoach.career.meta import CareerError
 from cfbcoach.recruiting import actions, queries
 
-router = APIRouter(prefix="/api/recruiting")
+router = APIRouter()
+open_to_all = APIRouter(prefix="/api/recruiting")
+# The user's own recruiting: a college coach's. The classes and their rankings are for anyone.
+mine = APIRouter(prefix="/api/recruiting", dependencies=[Depends(college_only)])
 
 
 @contextmanager
@@ -332,21 +335,21 @@ class AssistantIn(BaseModel):
 # --- Routes -------------------------------------------------------------------------------------
 
 
-@router.get("")
+@mine.get("")
 def overview(session: Session) -> RecruitingOut:
     with session.write() as conn, _answers():  # starts the season's recruiting if need be
         queries.ensure(conn)
         return RecruitingOut.model_validate(queries.overview(conn))
 
 
-@router.get("/board")
+@mine.get("/board")
 def board(session: Session) -> BoardOut:
     with session.write() as conn, _answers():
         queries.ensure(conn)
         return BoardOut.model_validate(queries.user_board(conn))
 
 
-@router.get("/prospects")
+@mine.get("/prospects")
 def prospects(session: Session, position: str | None = None, stars: int | None = None,
               state: str | None = None, min_interest: float | None = None,
               status: str | None = None, sort: Literal["rank", "interest"] = "rank",
@@ -358,55 +361,55 @@ def prospects(session: Session, position: str | None = None, stars: int | None =
             status=status, sort=sort, limit=limit, offset=offset, realistic=realistic))
 
 
-@router.get("/prospects/{recruit_id}")
+@mine.get("/prospects/{recruit_id}")
 def prospect(recruit_id: int, session: Session) -> ProspectOut:
     with session.write() as conn, _answers():
         queries.ensure(conn)
         return ProspectOut.model_validate(queries.prospect(conn, recruit_id))
 
 
-@router.get("/class")
+@open_to_all.get("/class")
 def team_class(session: Session, team: str | None = None,
                class_year: int | None = None) -> ClassOut:
     with session.read() as conn, _answers():
         return ClassOut.model_validate(queries.team_class(conn, team, class_year))
 
 
-@router.get("/rankings")
+@open_to_all.get("/rankings")
 def class_rankings(session: Session, class_year: int | None = None) -> ClassRankingsOut:
     with session.read() as conn, _answers():
         return ClassRankingsOut.model_validate(queries.rankings(conn, class_year))
 
 
-@router.get("/assistant")
+@mine.get("/assistant")
 def assistant(session: Session) -> AssistantOut:
     with session.write() as conn, _answers():
         queries.ensure(conn)
         return AssistantOut.model_validate(queries.assistant(conn))
 
 
-@router.put("/assistant")
+@mine.put("/assistant")
 def set_assistant(body: AssistantIn, session: Session) -> AssistantOut:
     with session.write() as conn, _answers():
         actions.set_auto(conn, body.auto)
         return AssistantOut.model_validate(queries.assistant(conn))
 
 
-@router.post("/board")
+@mine.post("/board")
 def set_board(body: BoardIn, session: Session) -> BoardOut:
     with session.write() as conn, _answers():
         actions.set_board(conn, body.recruit_id, body.on)
         return BoardOut.model_validate(queries.user_board(conn))
 
 
-@router.post("/plan")
+@mine.post("/plan")
 def set_plan(body: PlanIn, session: Session) -> BoardOut:
     with session.write() as conn, _answers():
         actions.set_plan(conn, body.recruit_id, body.calls, body.texts, body.coach_visit)
         return BoardOut.model_validate(queries.user_board(conn))
 
 
-@router.post("/plan/top")
+@mine.post("/plan/top")
 def plan_top(session: Session) -> BoardOut:
     """Contact top targets: the week's hours spent on the board's best chances (every plan is
     replaced)."""
@@ -415,28 +418,32 @@ def plan_top(session: Session) -> BoardOut:
         return BoardOut.model_validate(queries.user_board(conn))
 
 
-@router.post("/offers")
+@mine.post("/offers")
 def offer(body: OfferIn, session: Session) -> ProspectOut:
     with session.write() as conn, _answers():
         actions.offer(conn, body.recruit_id)
         return ProspectOut.model_validate(queries.prospect(conn, body.recruit_id))
 
 
-@router.delete("/offers/{recruit_id}")
+@mine.delete("/offers/{recruit_id}")
 def pull_offer(recruit_id: int, session: Session) -> ProspectOut:
     with session.write() as conn, _answers():
         actions.pull_offer(conn, recruit_id)
         return ProspectOut.model_validate(queries.prospect(conn, recruit_id))
 
 
-@router.post("/visits")
+@mine.post("/visits")
 def visit(body: VisitIn, session: Session) -> ProspectOut:
     with session.write() as conn, _answers():
         actions.schedule_visit(conn, body.recruit_id, body.kind, body.game_id)
         return ProspectOut.model_validate(queries.prospect(conn, body.recruit_id))
 
 
-@router.post("/scout")
+@mine.post("/scout")
 def scout(body: ScoutIn, session: Session) -> ScoutOut:
     with session.write() as conn, _answers():
         return ScoutOut(knowledge=actions.scout(conn, body.recruit_id))
+
+
+router.include_router(open_to_all)
+router.include_router(mine)

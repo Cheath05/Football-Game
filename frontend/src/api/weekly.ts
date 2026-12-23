@@ -12,7 +12,7 @@ const useLoaded = () => useCareer().data !== undefined
 
 // --- Home's to-do card -------------------------------------------------------------------------------
 
-export type TodoKind = 'depth' | 'injury' | 'plan' | 'recruiting' | 'deadline'
+export type TodoKind = 'depth' | 'injury' | 'plan' | 'recruiting' | 'deadline' | 'office' | 'staff'
 
 export interface TodoItem {
   key: string
@@ -60,7 +60,7 @@ export interface ScoutPlayer {
 
 export interface RecentResult {
   game_id: number
-  result: 'W' | 'L'
+  result: 'W' | 'L' | 'T'
   score: string // theirs first
   where: 'vs' | 'at'
   opponent: TeamBrief
@@ -130,7 +130,7 @@ export interface GameInjury {
 
 export interface GameSummaryOut {
   game_id: number
-  result: 'W' | 'L'
+  result: 'W' | 'L' | 'T'
   score: string // the user's first
   opponent: TeamBrief
   player_of_game: { id: number; name: string; position: string; team: TeamBrief | null; line: string } | null

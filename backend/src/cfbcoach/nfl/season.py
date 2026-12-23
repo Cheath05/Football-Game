@@ -34,13 +34,13 @@ from typing import Any
 from sqlalchemy import Connection, and_, func, select, update
 
 from cfbcoach.career import quick
-from cfbcoach.career.meta import CareerMeta
+from cfbcoach.career.meta import CareerMeta, read_career
 from cfbcoach.career.sim import Played, Simulator, play_league
 from cfbcoach.core.paths import data_dir
 from cfbcoach.core.rng import chance, derive_random
 from cfbcoach.defs.loader import load_world
 from cfbcoach.defs.nfl_season import load_nfl_calendar, load_nfl_season
-from cfbcoach.nfl import offseason, replays
+from cfbcoach.nfl import club, offseason, replays
 from cfbcoach.nfl.calendar import NflCalendar, nfl_calendar
 from cfbcoach.nfl.playoffs import ROUNDS, Matchup, next_round, round_name
 from cfbcoach.nfl.power import power_rankings
@@ -56,6 +56,7 @@ from cfbcoach.nfl.tables import (
     nfl_team_game_stat,
 )
 from cfbcoach.nfl.teams import NflTeams, has_nfl, load_nfl_teams
+from cfbcoach.nfl.user import user_club
 from cfbcoach.persistence.schema import STAT_GROUPS, champion, game_meta, news
 from cfbcoach.world.leagues import NFL
 
@@ -248,10 +249,12 @@ def next_event(conn: Connection, meta: CareerMeta) -> tuple[date, str] | None:
     state = read_state(conn, meta.season)
     if state is None:
         return None
-    step = offseason.next_step(conn, meta, state)
+    from cfbcoach.nfl import job
+
+    step, work = offseason.next_step(conn, meta, state), job.next_step(conn, meta, state)
     if not state.scheduled or state.done:
-        return step
-    options: list[tuple[date, str]] = [] if step is None else [step]
+        return min((e for e in (step, work) if e is not None), default=None)
+    options: list[tuple[date, str]] = [e for e in (step, work) if e is not None]
     first = conn.execute(select(func.min(nfl_game.c.date)).where(
         nfl_game.c.season == meta.season, nfl_game.c.status == "scheduled")).scalar()
     if first is not None:
@@ -274,8 +277,10 @@ def run_event(conn: Connection, meta: CareerMeta, sim: Simulator, day: date,
               kind: str) -> list[str]:
     """Run one NFL event (not committed). Returns the headlines worth showing in the advance's
     summary (the Super Bowl's champion)."""
-    from cfbcoach.nfl import awards
+    from cfbcoach.nfl import awards, job
 
+    if kind in job.KINDS:
+        return job.run_step(conn, meta, sim, day, kind)
     if kind in offseason.KINDS:
         return offseason.run_step(conn, meta, day, kind)
     state = active_state(conn, meta)
@@ -397,27 +402,38 @@ def start_week(conn: Connection, meta: CareerMeta, state: NflState, week: int, d
 def load_day(conn: Connection, sim: Simulator, season: int, keys: Sequence[str],
              out: frozenset[int]) -> Mapping[str, object]:
     """The teams ``keys`` as they play that day, the injured (``out``) left out: the same for a
-    game the season loop plays and one that's watched (nfl/watch.py)."""
+    game the season loop plays and one that's watched (nfl/watch.py). The club the user coaches
+    plays his way (nfl/club.py)."""
     if not keys:
         return {}
-    return sim.load_teams(conn, sorted(keys), season=season, unavailable=out, playbooks={})
+    his = {"playbooks": {}, **club.tactics(conn, read_career(conn), keys)}
+    return sim.load_teams(conn, sorted(keys), season=season, unavailable=out, **his)
 
 
 def play_day(conn: Connection, meta: CareerMeta, sim: Simulator, day: date,
-             state: NflState) -> list[str]:
-    """Play, store and report one NFL game day."""
+             state: NflState, *, only: int | None = None) -> list[str]:
+    """Play, store and report one NFL game day. With ``only`` (the user's game, Sim on his game
+    day), that game alone, as a watched game is stored: the rest of the day comes with the next
+    advance."""
     season = meta.season
     rows = conn.execute(select(nfl_game).where(and_(
         nfl_game.c.season == season, nfl_game.c.date == day.isoformat(),
         nfl_game.c.status == "scheduled")).order_by(nfl_game.c.key)).all()
+    if only is not None:
+        rows = [r for r in rows if int(r.id) == only]
     if not rows:
         return []
     teams = load_nfl_teams(conn, season)
     start_week(conn, meta, state, max(int(r.week) for r in rows), day)
+    his = user_club(conn, meta)
+    if any(club.side_of(r, his) for r in rows) and his is not None:
+        club.before_game(conn, meta, his, day)
     out = injured(conn)
     favorite = teams.by_key.get(meta.settings.nfl_team or "")
-    # Quick results never cover the user's favourite team: its games can be watched again.
+    # Quick results never cover the user's own club or his favourite: their games can be watched
+    # again.
     fast = {int(r.id) for r in rows if r.kind == "regular" and quick_games(meta)
+            and club.side_of(r, his) is None
             and (favorite is None or favorite.id not in (r.home_id, r.away_id))}
     squads = quick.rosters(conn, (tid for r in rows if int(r.id) in fast
                                   for tid in (r.home_id, r.away_id)), out) if fast else {}
@@ -426,6 +442,7 @@ def play_day(conn: Connection, meta: CareerMeta, sim: Simulator, day: date,
         for tid in (r.home_id, r.away_id)}), out)
     cfg = load_nfl_season()
     injuries: list[dict[str, Any]] = []
+    headlines: list[str] = []
     for r in rows:
         home, away = teams.by_id[r.home_id], teams.by_id[r.away_id]
         regular = r.kind == "regular"
@@ -439,20 +456,44 @@ def play_day(conn: Connection, meta: CareerMeta, sim: Simulator, day: date,
             played = replace(played, team_stats=stats, players=lines)
             store_result(conn, r, played, quick_result=True)
         else:
+            side = club.side_of(r, his)
             played = play_league(sim, loaded[home.key], loaded[away.key], key=r.key,
                                  seed=meta.seed, season=season, neutral=bool(r.neutral),
-                                 league=NFL, playoff=not regular)
+                                 league=NFL, playoff=not regular, keep_report=side is not None)
             if not regular and played.home == played.away:  # a playoff game never ends tied
                 played = replace(played, home=played.home + 3, overtimes=max(1, played.overtimes))
+            if side is not None and his is not None:
+                played = club.heal(conn, his, side, played)
             store_result(conn, r, played)
             setup = replays.setup_of(loaded[home.key], loaded[away.key], key=r.key,
                                      seed=meta.seed, season=season, neutral=bool(r.neutral),
                                      playoff=not regular)
             if setup is not None:
                 replays.keep(conn, int(r.id), setup)
+            if side is not None and his is not None:
+                if played.report is not None:
+                    replays.keep_report(conn, season, int(r.id), played.report)
+                headlines.append(club.finished(conn, meta, teams, his, r, played))
         injuries += played.injuries
     record_injuries(conn, injuries)
-    return end_day(conn, meta, teams, state, day)
+    if _left_on(conn, season, day):
+        return headlines
+    return headlines + end_day(conn, meta, teams, state, day)
+
+
+def _left_on(conn: Connection, season: int, day: date) -> bool:
+    """Whether games are still to play on ``day``."""
+    return conn.execute(select(nfl_game.c.id).where(
+        nfl_game.c.season == season, nfl_game.c.date == day.isoformat(),
+        nfl_game.c.status == "scheduled").limit(1)).first() is not None
+
+
+def next_club_game(conn: Connection, meta: CareerMeta, team_id: int) -> Any | None:
+    """The club's next game still to play this season (its ``nfl_game`` row), if any."""
+    return conn.execute(select(nfl_game).where(
+        nfl_game.c.season == meta.season, nfl_game.c.status == "scheduled",
+        (nfl_game.c.home_id == team_id) | (nfl_game.c.away_id == team_id))
+        .order_by(nfl_game.c.date, nfl_game.c.key).limit(1)).first()
 
 
 def end_day(conn: Connection, meta: CareerMeta, teams: NflTeams, state: NflState,

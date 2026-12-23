@@ -27,6 +27,10 @@ rounds are created as their teams become known; news is written. Each event is c
 
 Results never depend on how the season is advanced: each depends only on the seed, the game's
 key and the state earlier events left.
+
+An NFL user's career (``meta.league`` "nfl") advances around his club's season instead:
+``advance`` hands over to career/pro_loop.py, which runs these same college events
+(``run_college_event``) with nobody in charge of a college team.
 """
 
 import json
@@ -161,6 +165,11 @@ def advance(conn: Connection, to: AdvanceTo, *, sim: Simulator | None = None,
     coached = read_coach(conn)
     if coached is not None and coached.status == "retired":
         raise CareerError("this career is over: the coach has retired")
+    if meta.league == "nfl":
+        from cfbcoach.career import pro_loop
+
+        return pro_loop.advance(conn, meta, to, sim=sim or default_sim(), on_week=on_week,
+                                until=until)
     if to == "date":
         until = check_until(conn, meta, until)
     simulator = sim or default_sim()
@@ -243,6 +252,9 @@ def advance(conn: Connection, to: AdvanceTo, *, sim: Simulator | None = None,
             # The NFL's event comes first (it never stops the advance).
             extra.extend(nfl_season.run_event(conn, meta, simulator, *pro))
             meta = _nfl_moved_on(conn, meta, pro[0])
+            if _job_news(conn, pro[1]):
+                halted = True
+                break
             continue
         if until is not None and day >= until and (
                 day > until or _user_game_on(conn, meta, teams, day) is None):
@@ -259,8 +271,6 @@ def advance(conn: Connection, to: AdvanceTo, *, sim: Simulator | None = None,
             if morning is not None and day >= morning:
                 meta = arrive(conn, meta, morning)
                 return result()
-        mine: list[int] = []
-        stop = False
         only: int | None = None
         if kind == "games":
             waiting = _user_game_on(conn, meta, teams, day)
@@ -279,43 +289,14 @@ def advance(conn: Connection, to: AdvanceTo, *, sim: Simulator | None = None,
                 break
             if waiting is not None and to == "user_game":
                 only = waiting
-        recruiting_hooks.before_event(conn, meta, day, desk.headlines)  # M7: recruiting weeks
+        meta, mine, stop = run_college_event(conn, meta, simulator, teams, state, calendar, desk,
+                                             day, kind, only=only)
         if kind == "games":
-            mine = play_day(conn, meta, day, simulator, teams, calendar, desk, state, only=only)
             user_games.extend(mine)
             if calendar.week_number(day) not in weeks:
                 weeks.append(calendar.week_number(day))
             if week_ends is None and not _user_week(conn, meta, teams, calendar, day):
                 week_ends = day + timedelta(days=(5 - day.weekday()) % 7)
-            stop = only is not None
-        elif kind == "fcs":
-            fcs_selection(conn, meta, teams, state, calendar, desk)
-        elif kind == "titles":
-            title_setup(conn, meta, teams, state, calendar, desk)
-        elif kind == "selection":
-            cfp_selection(conn, meta, teams, state, calendar, desk)
-        elif kind == "awards":
-            history_hooks.at_awards_show(conn, meta, teams, desk, day.isoformat())
-            state.extra["awards"] = True
-        elif kind == "heisman":
-            history_hooks.at_heisman(conn, meta, teams, desk, day.isoformat())
-            state.extra["heisman"] = True
-        elif kind in ("carousel", "offers", "portal", "round"):
-            stop = offseason_step(conn, meta, simulator, teams, state, calendar, desk, kind, day)
-            meta = read_career(conn)
-        else:
-            results = season_results(conn, meta.season, teams)
-            playoff = cfp_bracket(conn, meta.season, teams, state)
-            weekly_polls(conn, seed=meta.seed, season=meta.season,
-                         played=calendar.week_number(day), teams=teams, results=results,
-                         calendar=calendar, committee=False,
-                         champion=playoff[1].champion if playoff is not None else None)
-            season_end(conn, meta, teams, state, desk)
-            post_payouts(conn, meta.season, day)
-            season_end_coach(conn, meta, teams)
-        post_months(conn, meta.season, day)
-        meta = _moved_on(conn, meta, teams, state, calendar, day)
-        write_state(conn, state)
         write_career(conn, meta)
         conn.commit()
         if kind == "games" and on_week is not None:
@@ -335,6 +316,59 @@ def advance(conn: Connection, to: AdvanceTo, *, sim: Simulator | None = None,
             arrive(conn, meta, until)
         meta = read_career(conn)
     return result()
+
+
+def run_college_event(conn: Connection, meta: CareerMeta, sim: Simulator, teams: Teams,
+                      state: PostseasonState, calendar: SeasonCalendar, desk: NewsDesk, day: date,
+                      kind: str, *, only: int | None = None
+                      ) -> tuple[CareerMeta, list[int], bool]:
+    """Run one of college football's events (``next_event``'s). The state is written; the meta
+    it leaves is the caller's to write, and to commit. Returns it, the user's games played and
+    whether the advance stops for him."""
+    mine: list[int] = []
+    stop = False
+    recruiting_hooks.before_event(conn, meta, day, desk.headlines)  # M7: recruiting weeks
+    if kind == "games":
+        mine = play_day(conn, meta, day, sim, teams, calendar, desk, state, only=only)
+        stop = only is not None
+    elif kind == "fcs":
+        fcs_selection(conn, meta, teams, state, calendar, desk)
+    elif kind == "titles":
+        title_setup(conn, meta, teams, state, calendar, desk)
+    elif kind == "selection":
+        cfp_selection(conn, meta, teams, state, calendar, desk)
+    elif kind == "awards":
+        history_hooks.at_awards_show(conn, meta, teams, desk, day.isoformat())
+        state.extra["awards"] = True
+    elif kind == "heisman":
+        history_hooks.at_heisman(conn, meta, teams, desk, day.isoformat())
+        state.extra["heisman"] = True
+    elif kind in ("carousel", "offers", "portal", "round"):
+        stop = offseason_step(conn, meta, sim, teams, state, calendar, desk, kind, day)
+        if meta.league == "ncaa":
+            meta = read_career(conn)
+    else:
+        results = season_results(conn, meta.season, teams)
+        playoff = cfp_bracket(conn, meta.season, teams, state)
+        weekly_polls(conn, seed=meta.seed, season=meta.season,
+                     played=calendar.week_number(day), teams=teams, results=results,
+                     calendar=calendar, committee=False,
+                     champion=playoff[1].champion if playoff is not None else None)
+        season_end(conn, meta, teams, state, desk)
+        post_payouts(conn, meta.season, day)
+        if meta.league == "ncaa":
+            season_end_coach(conn, meta, teams)
+    post_months(conn, meta.season, day)
+    meta = _moved_on(conn, meta, teams, state, calendar, day)
+    write_state(conn, state)
+    return meta, mine, stop
+
+
+def _job_news(conn: Connection, kind: str) -> bool:
+    """Whether the NFL event ``kind`` brought the user a job to decide on (nfl/job.py)."""
+    from cfbcoach.nfl import job
+
+    return kind == job.VERDICT and job.waiting(conn)
 
 
 def _in_reach(day: date, to: AdvanceTo, until: date | None, calendar: SeasonCalendar,
@@ -692,14 +726,17 @@ def offseason_step(conn: Connection, meta: CareerMeta, sim: Simulator, teams: Te
                 won = res.winner == side
                 records[teams.by_key[side].id] = (w + won, l_ + (not won))
         stamp = meta.model_copy(update={"game_date": day.isoformat()})
-        watch_news(conn, meta, desk, day)  # who may leave early for the draft: ask them to stay
-        fired = evaluate(conn, stamp, teams, desk, day)
+        pro = meta.league == "nfl"  # nobody's college team is the user's
+        jobless = pro and not employed(conn)
+        if not pro:
+            watch_news(conn, meta, desk, day)  # who may leave early for the draft: ask them to stay
+        fired = not pro and evaluate(conn, stamp, teams, desk, day)
         books = book_lists(sim.playbook_scores(conn, [meta.team], season=meta.season))
         expires = calendar.early_signing.start - timedelta(days=1)
         changed = carousel(conn, stamp, meta.season, teams, books, desk, records,
-                           user_employed=employed(conn),
-                           hold=lambda jobs: make_offers(conn, stamp, teams, jobs, desk, day,
-                                                         expires))
+                           user_employed=not pro and employed(conn),
+                           hold=None if pro and not jobless else
+                           lambda jobs: make_offers(conn, stamp, teams, jobs, desk, day, expires))
         choose_schemes(conn, sim, sorted(changed), season=meta.season)
         state.extra["carousel"] = True
         return fired or bool(open_offers(read_coach(conn)))
@@ -744,6 +781,8 @@ def offseason(conn: Connection, meta: CareerMeta, sim: Simulator, desk: NewsDesk
                 desk.headlines.extend(nfl_season.run_event(conn, meta, sim, *pro))
                 meta = _nfl_moved_on(conn, read_career(conn), pro[0])
                 ran = True
+                if to != "next_season" and _job_news(conn, pro[1]):
+                    return True
                 if not steps and to in ("week", "next_event") and pro[1] in nfl_season.STOPS:
                     break  # Continue: an NFL game day (or its spring's big days) at a time
                 continue

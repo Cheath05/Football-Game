@@ -65,6 +65,8 @@ def sundays(cal: SeasonCalendar) -> list[date]:
 
 
 def scouting_points(board: cycle.Board) -> int:
+    if not board.user_id:  # he coaches in the NFL
+        return 0
     return round(board.defs.rules.scouting.points * board.user.staff_skill)
 
 
@@ -115,13 +117,14 @@ def run_until(conn: Connection, meta: CareerMeta, day: date,
     refresh(conn, meta)  # the user's roster plan, so his needs are up to date
     board = cycle.load_board(conn, seed=meta.seed, season=meta.season, user_key=meta.team,
                              auto=state.auto)
-    if state.auto:
+    assisted = state.auto and board.user_id != 0
+    if assisted:
         from cfbcoach.recruiting.assistant import spend_scouting
 
         spend_scouting(board, state)
     for when, kind in steps:
         if kind == "week":
-            if state.auto:
+            if assisted:
                 from cfbcoach.recruiting.assistant import run_week
                 from cfbcoach.recruiting.programs import user_home_games
 
@@ -131,7 +134,7 @@ def run_until(conn: Connection, meta: CareerMeta, day: date,
             cycle.week(conn, board, when)
             state.last_step = when.isoformat()
             state.scouting_left = scouting_points(board)
-            if state.auto:
+            if assisted:
                 from cfbcoach.recruiting.assistant import spend_scouting
 
                 spend_scouting(board, state)
@@ -151,6 +154,8 @@ def run_until(conn: Connection, meta: CareerMeta, day: date,
 def _signing_story(board: cycle.Board, when: date, period: str) -> None:
     from cfbcoach.recruiting.queries import rank_classes
 
+    if not board.user_id:
+        return
     signed = sum(1 for r in board.prospects.values()
                  if r.team_id == board.user_id and r.status == SIGNED)
     ranks = rank_classes(board)

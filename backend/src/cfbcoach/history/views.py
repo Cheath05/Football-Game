@@ -3,12 +3,13 @@ watch, the draft, records and the Hall of Fame. Plain dicts in the documented sh
 
 import copy
 from collections import OrderedDict, defaultdict
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy import Connection, func, select, text
 
-from cfbcoach.career.meta import calendar_format_season, read_career
-from cfbcoach.career.teams import Teams, load_teams_info
+from cfbcoach.career.meta import Phase, calendar_format_season, read_career
+from cfbcoach.career.postseason import college_phase
+from cfbcoach.career.teams import TeamRow, Teams, load_teams_info
 from cfbcoach.defs.season import load_season_config
 from cfbcoach.history.awards import VOTED_KINDS, ap_ranks, team_records, watch_list
 from cfbcoach.history.config import load_history
@@ -93,7 +94,8 @@ def awards(conn: Connection, season: int | None, conference: str | None) -> dict
         listed.append({"key": d.key, "name": d.name, "about": d.about,
                        "winner": entries[0] if entries else None,
                        "finalists": entries[1:] if d.key != "heisman" else []})
-    picked = conference or teams.by_key[meta.team].conference
+    picked = conference or (teams.by_key[meta.team].conference if meta.league == "ncaa"
+                            else _first_conference(teams))
 
     def conf_name(key: str) -> str:
         return teams.conference_names.get(key, key)
@@ -109,6 +111,18 @@ def awards(conn: Connection, season: int | None, conference: str | None) -> dict
             "all_conference": {"conference": picked,
                                "name": teams.conference_names.get(picked, picked),
                                "teams": _all_teams(conn, teams, year, picked)}}
+
+
+def _first_conference(teams: Teams) -> str:
+    """An NFL user's page opens on the first power conference."""
+    power = [(t.conference_name, t.conference) for t in teams.by_key.values() if t.tier == "P4"]
+    return min(power)[1] if power else next(iter(teams.conference_names))
+
+
+def _first_school(teams: Teams) -> TeamRow:
+    """Whose program an NFL user sees when he names none: the biggest."""
+    return min((t for t in teams.by_key.values() if t.level == "FBS"),
+               key=lambda t: (-t.prestige, t.key))
 
 
 def _all_teams(conn: Connection, teams: Teams, season: int, scope: str) -> list[dict[str, Any]]:
@@ -182,7 +196,8 @@ def _watch(conn: Connection) -> dict[str, Any]:
     if played < max(1, after):
         return {"season": meta.season, "final": False, "starts_after": after, **days,
                 "weeks_played": played, "players": []}
-    leaders = watch_list(conn, meta, teams)
+    phase = cast(Phase, college_phase(conn, meta))
+    leaders = watch_list(conn, meta.model_copy(update={"phase": phase}), teams)
     records = team_records(conn, meta.season, VOTED_KINDS)
     ranks = ap_ranks(conn, meta.season)
     return {"season": meta.season, "final": False, "starts_after": after, **days,
@@ -212,7 +227,8 @@ def draft(conn: Connection, year: int | None, team: str | None) -> dict[str, Any
     which = year if year is not None else (years[0] if years else None)
     if year is not None and year not in years:
         raise NotFound(f"no {year} draft")
-    school = teams.by_key.get(team or meta.team)
+    school = teams.by_key.get(team or meta.team) if team or meta.league == "ncaa" \
+        else _first_school(teams)
     if school is None:
         raise NotFound(f"no team {team!r}")
     picks = [] if which is None else list(conn.execute(
@@ -257,7 +273,8 @@ def records(conn: Connection, scope: str, team: str | None) -> dict[str, Any]:
     if scope == "fbs":
         key, school = "fbs", None
     else:
-        school = teams.by_key.get(team or meta.team)
+        school = teams.by_key.get(team or meta.team) if team or meta.league == "ncaa" \
+            else _first_school(teams)
         if school is None:
             raise NotFound(f"no team {team!r}")
         key = school.key

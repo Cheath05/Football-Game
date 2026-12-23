@@ -20,7 +20,7 @@ met goals cool it, missed ones heat it, and during the season goals still in pla
 import math
 from dataclasses import dataclass
 from datetime import date
-from typing import Any, Literal
+from typing import Any, Literal, Protocol
 
 from sqlalchemy import Connection, func, select
 
@@ -33,13 +33,20 @@ from cfbcoach.career.postseason import (
     season_view,
 )
 from cfbcoach.career.teams import TeamRow, Teams
-from cfbcoach.defs.coach import GoalRuleDef, GoalsDef, load_coach
+from cfbcoach.defs.coach import GoalEffectsDef, GoalRuleDef, GoalsDef, load_coach
 from cfbcoach.defs.postseason import load_postseason
 from cfbcoach.defs.season import load_season_config
 from cfbcoach.persistence.schema import finance, game, poll
 
 Status = Literal["met", "missed", "on_track", "behind", "open", "not_started", "in_progress"]
 SETTLED = ("met", "missed")
+
+
+class HasEffects(Protocol):
+    """The goals' settings of either league (coach.yaml, or leagues/nfl/coach.yaml)."""
+
+    @property
+    def effects(self) -> GoalEffectsDef: ...
 
 
 @dataclass(frozen=True)
@@ -380,7 +387,7 @@ def settled(items: list[GoalProgress]) -> list[GoalProgress]:
             for p in items]
 
 
-def heat(items: list[GoalProgress], cfg: GoalsDef | None = None) -> float:
+def heat(items: list[GoalProgress], cfg: HasEffects | None = None) -> float:
     """This season's goals on the hot seat: + heats it, - cools it (bounded)."""
     e = (cfg or load_coach().goals).effects
     value = 0.0
@@ -396,12 +403,12 @@ def heat(items: list[GoalProgress], cfg: GoalsDef | None = None) -> float:
     return max(-e.heat_cap, min(e.heat_cap, value))
 
 
-def last_heat(met: int, missed: int, cfg: GoalsDef | None = None) -> float:
+def last_heat(met: int, missed: int, cfg: HasEffects | None = None) -> float:
     e = (cfg or load_coach().goals).effects
     return max(-e.last_cap, min(e.last_cap, e.last_missed * missed - e.last_met * met))
 
 
-def reputation_change(met: int, missed: int, cfg: GoalsDef | None = None) -> float:
+def reputation_change(met: int, missed: int, cfg: HasEffects | None = None) -> float:
     e = (cfg or load_coach().goals).effects
     return e.reputation_per_met * met - e.reputation_per_missed * missed
 

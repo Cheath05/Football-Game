@@ -456,6 +456,6 @@ The NFL plays alongside college football in every career (`docs/NFL.md`, "What's
 - **Not yet:** an NFL career (N4).
 
 ### N3 — The NFL front office (built 22 Dec 2026)
-All 32 NFL teams are run all year by the AI (`docs/NFL.md`, "What's built", N3): contracts and the salary cap, rosters and practice
+All 32 NFL teams are run all year by the AI, since N4 all but the user's (`docs/NFL.md`, "What's built", N3): contracts and the salary cap, rosters and practice
 squads, aging and retirement, re-signings, the franchise tag, free agency, trades and one draft shared with college football.
-Every decision is an action (`nfl/office.py`) the user's NFL team will share in N4. Schema v13; existing careers gain it when opened.
+Every decision is an action (`nfl/office.py`) the user's NFL team shares (N4). Schema v13; existing careers gain it when opened.

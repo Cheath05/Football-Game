@@ -119,6 +119,9 @@ def seasons(generated_world: Path, college_world: Path,
             select(player.c.id, player.c.status, player.c.team_id).where(
                 player.c.id.in_(sorted(gone))))}
         out["drafted_there"] = set(conn.execute(select(draft_pick.c.player_id)).scalars())
+    with with_nfl.connect() as conn:  # the row of a user who coaches in the NFL (N4a)
+        out["user_row"] = conn.execute(text(
+            "SELECT count(*) FROM game_meta WHERE key = 'nfl-user'")).scalar()
     out["dumps"] = (_college_dump(with_nfl, gone), _college_dump(without, gone))
     with_nfl.dispose()
     without.dispose()
@@ -130,6 +133,11 @@ def test_the_college_season_is_the_same_with_the_nfl(seasons: dict[str, Any]) ->
     assert with_nfl.keys() == without.keys()
     differ = [name for name in with_nfl if with_nfl[name] != without[name]]
     assert differ == [], differ
+
+
+def test_a_college_coach_has_no_nfl_job(seasons: dict[str, Any]) -> None:
+    """Coaching a club (N4a) leaves a college career as it was: nothing of it is stored."""
+    assert seasons["user_row"] == 0
 
 
 def test_only_players_done_with_college_turn_pro(seasons: dict[str, Any]) -> None:

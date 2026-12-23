@@ -22,11 +22,13 @@ NFL_KIND = "nfl"
 
 
 def section_of(kind: str, team_id: int | None, user_id: int,
-               conference_ids: frozenset[int]) -> str:
-    """The section a news item goes under."""
+               conference_ids: frozenset[int], league: str = "ncaa") -> str:
+    """The section a news item goes under (``league``: the user's. An NFL user's club and its
+    division are his team and "conference")."""
     if kind in RECRUITING_KINDS:
         return "recruiting"
-    if kind == NFL_KIND:
+    if kind == NFL_KIND and (league == "ncaa" or team_id is None
+                             or team_id not in conference_ids):
         return "nfl"
     if team_id == user_id:
         return "team"

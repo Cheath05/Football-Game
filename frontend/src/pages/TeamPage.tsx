@@ -266,9 +266,9 @@ function Roster({ team, filter, onFilter, view, onView }: { team: TeamDetail; fi
           )}
         </div>
       )}
-      {view !== 'depth' && (own || career || filtering) && (
+      {view !== 'depth' && ((own && !pro) || career || filtering) && (
         <div className="cc-roster-tools">
-          {own && (
+          {own && !pro && (
             <button type="button" className="cc-rec-chip" aria-pressed={!!filters.leaving} onClick={() => setFilters({ leaving: filters.leaving ? undefined : true })} title="Out of eligibility after this season, or likely to declare for the NFL Draft">
               Leaving after this season
             </button>
@@ -295,7 +295,7 @@ function Roster({ team, filter, onFilter, view, onView }: { team: TeamDetail; fi
       )}
       {view === 'depth' ? (
         <>
-          {own && <ThinWarnings filter={filter} />}
+          {own && !pro && <ThinWarnings filter={filter} />}
           <DepthChart teamKey={team.key} filter={filter} />
         </>
       ) : (
@@ -392,7 +392,7 @@ function Position({ player: p }: { player: RosterPlayer }) {
 
 function RosterRow({ player: p, career, scouted, paid = false, onOpen, pick, own = false }: { player: RosterPlayer; career: boolean; scouted: boolean; paid?: boolean; onOpen: () => void; pick?: { picked: boolean; onPick: () => void }; own?: boolean }) {
   const name = `${p.first_name} ${p.last_name}`
-  const leaving = own ? leavingWhy(p) : null
+  const leaving = own && !isPro(p) ? leavingWhy(p) : null
   const open = (e: MouseEvent) => {
     if (!pick) return onOpen()
     e.preventDefault() // compare mode: the tap picks him

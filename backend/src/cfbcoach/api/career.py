@@ -33,6 +33,9 @@ from cfbcoach.career.new import START_STAGES, ensure_management, openings
 from cfbcoach.career.news import NewsDesk
 from cfbcoach.career.sim import Simulator, default_sim
 from cfbcoach.career.teams import TeamRow, load_teams_info
+from cfbcoach.nfl import club as clubs
+from cfbcoach.nfl import coaches as nfl_coaches
+from cfbcoach.nfl.tables import nfl_slot
 from cfbcoach.persistence.database import read_meta
 from cfbcoach.persistence.schema import staff as staff_table
 from cfbcoach.persistence.schema import team as team_table
@@ -52,6 +55,14 @@ def _answers() -> Iterator[None]:
         raise HTTPException(409, str(exc)) from exc
     except CareerError as exc:
         raise HTTPException(422, str(exc)) from exc
+
+
+def college_only(session: Session) -> None:
+    """A dependency of college football's own pages (recruiting, the portal, NIL, the program's
+    money): 422 for a user who coaches in the NFL, whose front office has its own."""
+    with session.read() as conn, _answers():
+        if read_career(conn).league == "nfl":
+            raise CareerError("this is for a college coach: you coach in the NFL")
 
 
 # --- Shapes (docs/SEASON.md) ------------------------------------------------------------------
@@ -80,6 +91,8 @@ class GameSide(RankedTeam):
 
 
 class GameLine(BaseModel):
+    # Whose game: college football's and the NFL's ids overlap (GET /api/nfl/games/{id}).
+    league: Literal["ncaa", "nfl"] = "ncaa"
     game_id: int
     season: int
     week: int
@@ -92,18 +105,42 @@ class GameLine(BaseModel):
     home: GameSide
     away: GameSide
     overtimes: int
+    division_game: bool = False  # an NFL game's
 
 
 class NewCareerIn(BaseModel):
     slot: int = Field(ge=1, le=3)
     mode: Literal["classic", "coach"]
-    team: str | None = None  # classic: any FBS team
+    league: Literal["ncaa", "nfl"] = "ncaa"  # "nfl": head coach and general manager of a club
+    assistant: bool = False  # in the NFL: his assistant GM runs the front office
+    team: str | None = None  # classic: any FBS team, or any NFL club
     coach: str
-    opening: str | None = None  # coach mode: one of /api/career/openings
+    opening: str | None = None  # coach mode: one of /api/career/openings (or nfl-clubs')
 
 
 class OpeningsOut(BaseModel):
     openings: list[TeamBrief]
+
+
+class StartClub(BaseModel):
+    team: TeamBrief
+    division: str  # "AFC East"
+    rank: int  # its roster's place in the league by rating, 1 the best
+    cap_room: int | None  # US dollars
+    last_season: str | None  # its real record the season before the career: "14-3"
+    expected_wins: float  # what its owner will expect
+    opening: bool  # one of coach mode's jobs
+
+
+class StartDivision(BaseModel):
+    name: str
+    clubs: list[StartClub]
+
+
+class StartClubsOut(BaseModel):
+    season: int
+    last_season: int  # the season of ``StartClub.last_season``
+    divisions: list[StartDivision]  # AFC first, in the league's order
 
 
 class AdvanceIn(BaseModel):
@@ -142,6 +179,7 @@ class StandingsRow(BaseModel):
     l: int  # noqa: E741 (the contract's name)
     pf: int
     pa: int
+    t: int = 0  # ties (the NFL's)
     streak: str
     division: str | None = None  # Sun Belt and SWAC: rows run division by division
 
@@ -171,6 +209,7 @@ class HotSeatBrief(BaseModel):
     goal: str | None
     wins: int
     losses: int
+    ties: int = 0
     projected_wins: float
     firing: bool
 
@@ -401,7 +440,8 @@ def new_career(body: NewCareerIn, session: Session) -> CareerOut:
         raise HTTPException(422, "pick a team" if body.mode == "classic" else "pick an opening")
     with _answers():
         session.new_career(body.slot, mode=body.mode, team=team, coach=body.coach,
-                           seed=secrets.randbelow(SEED_LIMIT))
+                           seed=secrets.randbelow(SEED_LIMIT), league=body.league,
+                           assistant=body.assistant)
     return CareerOut(slot=body.slot, meta=read_meta(session.engine))
 
 
@@ -428,6 +468,16 @@ def career_openings(session: Session) -> OpeningsOut:
     with session.read_base_world() as conn:
         return OpeningsOut(openings=[TeamBrief.model_validate(t.brief())
                                      for t in openings(conn)])
+
+
+@router.get("/career/nfl-clubs")
+def nfl_clubs(session: Session) -> StartClubsOut:
+    """The NFL's 32 clubs for a new career there, by division, with coach mode's openings marked
+    (from the base world, as ``career_openings``)."""
+    from cfbcoach.nfl.start import start_clubs
+
+    with session.read_base_world() as conn, _answers():
+        return StartClubsOut.model_validate(start_clubs(conn))
 
 
 @router.post("/career/advance")
@@ -572,6 +622,9 @@ class SummaryChampions(BaseModel):
 
 class SeasonSummaryOut(BaseModel):
     season: int
+    # An NFL user's: ``conference`` is his division, ``national`` the Super Bowl (``top10`` the
+    # power rankings) and ``champions`` the division winners.
+    league: Literal["ncaa", "nfl"] = "ncaa"
     over: bool  # the season's end has been reached
     team: RankedTeam
     lines: list[str]  # the user's season in two or three lines
@@ -643,6 +696,7 @@ class DepthPlayer(BaseModel):
     class_year: int  # year in the program, 1 = first season
     class_label: str  # Fr, So, Jr, Sr or 5th
     seasons_left: int  # of eligibility, counting this one (5-in-5)
+    years_pro: int | None = None  # a pro's NFL seasons before this one (no class or eligibility)
     potential: PotentialOut | None  # the staff's estimate (career/potential.py)
     overall_start: int | None = None  # his overall as the season began (career/season_start.py)
 
@@ -806,6 +860,23 @@ def _sim(session: SessionType) -> Simulator:
     return session.sim or default_sim()
 
 
+def _off_chart(conn: Connection, meta: CareerMeta, user: TeamRow) -> set[int]:
+    """An NFL club's players who can't be on its chart."""
+    if meta.league != "nfl":
+        return set()
+    return set(conn.execute(select(nfl_slot.c.player_id)).scalars())
+
+
+def _staff_view(conn: Connection, meta: CareerMeta, user: TeamRow) -> StaffOut:
+    return StaffOut.model_validate(nfl_coaches.staff_view(conn, user.id) if meta.league == "nfl"
+                                   else staff.team_staff(conn, user.id))
+
+
+def _practice_view(conn: Connection, meta: CareerMeta, user: TeamRow) -> PracticeOut:
+    return PracticeOut.model_validate(clubs.practice_view(conn, user.id) if meta.league == "nfl"
+                                      else practice.practice_view(conn, user.id))
+
+
 def _mine(conn: Connection) -> tuple[CareerMeta, TeamRow]:
     """The user's team, for changing it: refused while he's out of work."""
     require_job(conn)
@@ -832,8 +903,8 @@ def put_depth_chart(body: DepthChartIn, session: Session) -> DepthChartOut:
     allowed and flagged)."""
     _managed(session)
     with session.write() as conn, _answers():
-        _, user = _mine(conn)
-        flags = depth.validate(conn, user.id, body.chart)
+        meta, user = _mine(conn)
+        flags = depth.validate(conn, user.id, body.chart, _off_chart(conn, meta, user))
         depth.write_depth(conn, user.id, body.chart)
         view = depth.depth_view(conn, user.id)
     return DepthChartOut.model_validate({**view, "flags": flags})
@@ -845,7 +916,10 @@ def auto_depth_chart(session: Session) -> DepthChartOut:
     _managed(session)
     with session.write() as conn, _answers():
         meta, user = _mine(conn)
-        depth.fill_depth(conn, _sim(session), user.key, season=meta.season)
+        if meta.league == "nfl":
+            clubs.fill_depth(conn, meta, _sim(session), user.id)
+        else:
+            depth.fill_depth(conn, _sim(session), user.key, season=meta.season)
         return DepthChartOut.model_validate(depth.depth_view(conn, user.id))
 
 
@@ -872,8 +946,7 @@ def get_staff(session: Session) -> StaffOut:
     """The user's staff, budget and room."""
     _managed(session)
     with session.read() as conn, _answers():
-        _, user = _user(conn)
-        return StaffOut.model_validate(staff.team_staff(conn, user.id))
+        return _staff_view(conn, *_user(conn))
 
 
 @router.get("/staff/candidates")
@@ -881,8 +954,9 @@ def staff_candidates(role: str, session: Session) -> CandidatesOut:
     """Free agents for a role, best first."""
     _managed(session)
     with session.read() as conn, _answers():
+        find = nfl_coaches.candidates if read_career(conn).league == "nfl" else staff.candidates
         return CandidatesOut(role=role, candidates=[Coach.model_validate(c)
-                                                    for c in staff.candidates(conn, role)])
+                                                    for c in find(conn, role)])
 
 
 @router.get("/staff/{staff_id}")
@@ -904,9 +978,12 @@ def hire_coach(body: StaffMove, session: Session) -> StaffOut:
     _managed(session)
     with session.write() as conn, _answers():
         meta, user = _mine(conn)
-        teams = load_teams_info(conn, meta.season)
-        staff.hire(conn, meta, body.staff_id, NewsDesk(conn, meta.season), teams)
-        return StaffOut.model_validate(staff.team_staff(conn, user.id))
+        if meta.league == "nfl":
+            nfl_coaches.hire(conn, meta, user.id, body.staff_id)
+        else:
+            staff.hire(conn, meta, body.staff_id, NewsDesk(conn, meta.season),
+                       load_teams_info(conn, meta.season))
+        return _staff_view(conn, meta, user)
 
 
 @router.post("/staff/fire")
@@ -914,23 +991,28 @@ def fire_coach(body: StaffMove, session: Session) -> StaffOut:
     _managed(session)
     with session.write() as conn, _answers():
         meta, user = _mine(conn)
-        teams = load_teams_info(conn, meta.season)
-        staff.fire(conn, meta, body.staff_id, NewsDesk(conn, meta.season), teams)
-        return StaffOut.model_validate(staff.team_staff(conn, user.id))
+        if meta.league == "nfl":
+            nfl_coaches.fire(conn, meta, user.id, body.staff_id)
+        else:
+            staff.fire(conn, meta, body.staff_id, NewsDesk(conn, meta.season),
+                       load_teams_info(conn, meta.season))
+        return _staff_view(conn, meta, user)
 
 
 @router.get("/practice")
 def get_practice(session: Session) -> PracticeOut:
     _managed(session)
     with session.read() as conn, _answers():
-        _, user = _user(conn)
-        return PracticeOut.model_validate(practice.practice_view(conn, user.id))
+        return _practice_view(conn, *_user(conn))
 
 
 @router.put("/practice")
 def put_practice(body: PracticeIn, session: Session) -> PracticeOut:
     _managed(session)
     with session.write() as conn, _answers():
-        _, user = _mine(conn)
-        practice.set_focus(conn, user.id, body.focus)
-        return PracticeOut.model_validate(practice.practice_view(conn, user.id))
+        meta, user = _mine(conn)
+        if meta.league == "nfl":
+            clubs.set_focus(conn, user.id, body.focus)
+        else:
+            practice.set_focus(conn, user.id, body.focus)
+        return _practice_view(conn, meta, user)

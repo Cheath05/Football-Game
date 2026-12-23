@@ -1403,6 +1403,7 @@ a.cc-sched-row:focus-visible { outline: 2px solid var(--cc-accent); outline-offs
 /* A column whose body grows, so Back and Next sit at the foot of a phone's screen however short
    the step. */
 .cc-new { display: flex; flex-direction: column; }
+.cc-new > .cc-picker-head { flex: none; } /* a long list must not squeeze it: it would show through */
 .cc-new-body { flex: 1 0 auto; padding: 0; }
 .cc-new-foot {
   position: sticky;
@@ -1416,6 +1417,7 @@ a.cc-sched-row:focus-visible { outline: 2px solid var(--cc-accent); outline-offs
   background: var(--cc-surface);
 }
 .cc-modes { display: grid; gap: 10px; padding: 16px; }
+.cc-new-office { padding: 0; }
 .cc-mode {
   display: grid;
   gap: 4px;
@@ -1433,6 +1435,10 @@ a.cc-sched-row:focus-visible { outline: 2px solid var(--cc-accent); outline-offs
 .cc-mode:focus-visible { outline: 2px solid var(--cc-accent); outline-offset: 2px; }
 .cc-mode-title { font-family: var(--cc-heading); font-weight: 700; font-size: 1.35rem; text-transform: uppercase; }
 .cc-mode-about { font-size: 0.875rem; line-height: 1.4; color: #c5ceda; }
+/* A new career's league, over the modes, and the NFL's clubs by division. */
+.cc-new-league { display: grid; gap: 8px; padding: 16px 16px 0; }
+.cc-club-division { margin: 6px 0; }
+.cc-club-facts { font-size: 0.8125rem; line-height: 1.35; color: var(--cc-dim); }
 .cc-openings { overflow: hidden; border-radius: 14px; border: 1px solid var(--cc-border); }
 .cc-openings .cc-opening:first-child { border-top: 0; }
 .cc-figures { display: inline-flex; gap: 12px; }
@@ -2668,6 +2674,8 @@ a.cc-honour:focus-visible { outline: 2px solid var(--cc-accent); outline-offset:
 .cc-postgame-pog { display: grid; gap: 2px; min-width: 0; }
 .cc-postgame-pog-name { font-weight: 700; font-size: 1.05rem; overflow-wrap: anywhere; }
 .cc-postgame-pog-name a, .cc-postgame-injuries a { color: inherit; }
+.cc-postgame-pog-name a { display: inline-flex; align-items: center; min-height: 44px; margin: -10px 0; }
+.cc-postgame-injuries a { display: inline-flex; align-items: center; min-height: 44px; }
 .cc-postgame-line { font-size: 0.875rem; color: var(--cc-dim); }
 .cc-postgame-dim { color: var(--cc-dim); font-weight: 400; font-size: 0.875rem; }
 .cc-postgame-stats { width: 100%; border-collapse: collapse; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
@@ -2735,6 +2743,9 @@ a.cc-honour:focus-visible { outline: 2px solid var(--cc-accent); outline-offset:
 .cc-nfl-round h4 { margin: 0 0 8px; font-size: 1rem; }
 .cc-nfl-seeds { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .cc-nfl-seeds li { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+/* An NFL coach's Home: a leader's name over his line. */
+.cc-home-leaders li { display: grid; grid-template-columns: 5rem minmax(0, 1fr); align-content: center; gap: 0 8px; }
+.cc-home-leaders li > :last-child { grid-column: 2; font-size: 0.875rem; }
 .cc-nfl-seed { min-width: 1.6em; font-weight: 700; text-align: right; }
 .cc-nfl-around summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
 .cc-nfl-power { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
@@ -2766,3 +2777,93 @@ a.cc-honour:focus-visible { outline: 2px solid var(--cc-accent); outline-offset:
 .cc-nfl-pick[data-mine] { box-shadow: inset 3px 0 0 var(--cc-accent); }
 .cc-nfl-pick-name { font-weight: 700; }
 .cc-nfl-round .cc-game-grid { grid-template-columns: minmax(0, 1fr); }
+
+/* The NFL general manager's pages (docs/NFL.md, N4b). */
+.cc-gm > * { min-width: 0; }
+.cc-gm-row {
+  display: grid; grid-template-columns: 2.6em 30px minmax(0, 1fr) auto; align-items: center; gap: 10px;
+  width: 100%; min-height: 56px; padding: 8px 14px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.cc-gm-row:hover { background: var(--cc-surface-2); }
+.cc-gm-row:focus-visible, .cc-gm-chip:focus-visible, .cc-gm-link:focus-visible { outline: 2px solid var(--cc-accent); outline-offset: -2px; }
+.cc-gm-row[data-on] { background: rgba(255, 193, 7, 0.1); box-shadow: inset 3px 0 0 var(--cc-accent); }
+.cc-gm-ovr { font-size: 1.2rem; text-align: center; }
+.cc-gm-tag { padding: 1px 6px; border-radius: 6px; background: rgba(255, 193, 7, 0.14); color: var(--cc-accent-text); font-size: 0.68rem; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; }
+.cc-gm-tick { min-width: 1.4em; font-size: 1.3rem; font-weight: 700; text-align: center; color: var(--cc-accent-text); }
+.cc-gm-with-button { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding-right: 10px; }
+.cc-gm-with-button .mantine-Button-root { min-height: 44px; }
+.cc-gm-answer { margin: 0; padding: 8px 12px; border-radius: 10px; border-left: 4px solid var(--cc-border); background: var(--cc-surface); font-size: 0.92rem; line-height: 1.4; }
+.cc-gm-answer[data-level='yes'] { border-left-color: var(--cc-good); }
+.cc-gm-answer[data-level='maybe'] { border-left-color: var(--cc-accent); }
+.cc-gm-answer[data-level='unlikely'] { border-left-color: #e8590c; }
+.cc-gm-answer[data-level='no'] { border-left-color: #f03e3e; }
+.cc-honours-list .cc-gm-answer { margin: 0 14px 10px; background: var(--cc-surface-2); }
+.cc-gm-bad, .cc-stat-note[data-over] { color: #ff8a8a; }
+.cc-gm-sheet { min-width: 0; }
+.cc-gm-sheet > * { min-width: 0; }
+.cc-gm-sheet .cc-rec-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cc-gm-actions { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.cc-gm-actions > li { display: grid; gap: 4px; }
+.cc-gm .mantine-Button-root, .cc-gm-sheet .mantine-Button-root { min-height: 44px; }
+.cc-gm-effect { font-size: 0.84rem; line-height: 1.4; color: #c5ceda; }
+.cc-gm-effect[data-refused] { color: var(--cc-dim); }
+.cc-gm-quote { display: grid; gap: 8px; }
+.cc-gm-quote[data-waiting] { opacity: 0.6; }
+.cc-gm-quote .cc-stat-note { margin: 0; }
+.cc-gm-hits { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 0; padding: 0; list-style: none; }
+.cc-gm-hits li { display: grid; }
+.cc-gm-needs { margin: 0; padding: 0; list-style: none; border-radius: 14px; border: 1px solid var(--cc-border); background: var(--cc-surface); overflow: hidden; }
+.cc-gm-needs li { display: grid; grid-template-columns: 2.6em 4.2em minmax(0, 1fr); align-items: center; gap: 0 10px; min-height: 44px; padding: 4px 14px; }
+.cc-gm-needs li + li { border-top: 1px solid rgba(42, 54, 68, 0.6); }
+.cc-gm-grade { font-size: 0.8rem; font-weight: 700; color: var(--cc-dim); }
+.cc-gm-needs li[data-grade='need'] .cc-gm-grade { color: #ff8a8a; }
+.cc-gm-needs li[data-grade='thin'] .cc-gm-grade { color: var(--cc-accent-text); }
+.cc-gm-needs li[data-grade='strong'] .cc-gm-grade { color: #69db7c; }
+.cc-gm-need-note { font-size: 0.82rem; color: #c5ceda; }
+.cc-gm-link { grid-column: 3; justify-self: start; min-height: 44px; min-width: 44px; padding: 0; border: 0; background: none; color: var(--cc-accent-text); font: inherit; font-size: 0.88rem; text-align: left; cursor: pointer; }
+.cc-gm-sheet .cc-input .mantine-InputWrapper-label { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--cc-dim); }
+.cc-gm .cc-nfl-tabs { flex-wrap: nowrap; }
+.cc-gm .cc-nfl-tab { padding-inline: 14px; white-space: nowrap; }
+.cc-gm-sort { max-width: 180px; }
+.cc-gm-log { display: grid; margin: 0; padding: 0; list-style: none; border-radius: 14px; border: 1px solid var(--cc-border); background: var(--cc-surface); overflow: hidden; }
+.cc-gm-log li { display: grid; gap: 2px; padding: 10px 14px; border-left: 4px solid transparent; font-size: 0.9rem; line-height: 1.4; overflow-wrap: anywhere; }
+.cc-gm-log li + li { border-top: 1px solid rgba(42, 54, 68, 0.6); }
+.cc-gm-log li[data-forced] { border-left-color: var(--cc-accent); }
+.cc-gm-log li[data-result='signed'] { border-left-color: var(--cc-good); }
+.cc-gm-log li[data-result='lost'], .cc-gm-log li[data-result='refused'], .cc-gm-log li[data-result='blocked'] { border-left-color: #f03e3e; }
+.cc-gm-log li[data-old] { opacity: 0.65; }
+.cc-gm-now { display: flex; flex-wrap: wrap; gap: 8px; }
+.cc-gm-now .mantine-Button-root { min-height: 44px; }
+.cc-gm-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.cc-gm-chip { min-height: 44px; max-width: 100%; padding: 6px 12px; border-radius: 12px; border: 1px solid var(--cc-border); background: var(--cc-surface-2); color: inherit; font: inherit; font-size: 0.88rem; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.cc-gm-add { min-height: 44px; }
+.cc-gm-sides { display: grid; gap: 14px; }
+.cc-gm-side { display: grid; gap: 8px; align-content: start; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--cc-border); background: var(--cc-surface); }
+.cc-gm-their { display: grid; gap: 8px; }
+.cc-gm-their .cc-stat-note { margin: 0; }
+.cc-gm-their .cc-bar { display: block; height: 8px; }
+.cc-gm-package { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 14px; border: 1px solid var(--cc-border); background: var(--cc-surface); font-size: 0.92rem; line-height: 1.4; }
+.cc-gm-package .mantine-Button-root { min-height: 44px; }
+.cc-gm-package .cc-staff-sub { display: block; }
+.cc-gm-choose { max-height: 52dvh; overflow-y: auto; }
+.cc-gm-offers { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.cc-gm-offer { display: grid; gap: 10px; padding: 14px; border-radius: 14px; border: 1px solid var(--cc-border); background: var(--cc-surface); }
+.cc-gm-offer[data-status='open'] { border-color: var(--cc-accent); }
+.cc-gm-offer:not([data-status='open']) { opacity: 0.7; }
+.cc-gm-offer p { margin: 0; line-height: 1.5; }
+.cc-gm-offer .mantine-Button-root { min-height: 44px; }
+.cc-gm-offer-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.cc-gm-clock { display: grid; gap: 12px; padding: 14px; border-radius: 14px; border: 1px solid var(--cc-border); background: var(--cc-surface); }
+.cc-gm-clock[data-yours] { border-color: var(--cc-accent); box-shadow: 0 0 0 1px var(--cc-accent); }
+.cc-gm-clock-team { font-family: var(--cc-heading); font-weight: 700; font-size: 1.5rem; line-height: 1.15; }
+.cc-gm-clock-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.cc-gm-clock-buttons .mantine-Button-root { min-height: 44px; height: auto; padding: 6px 10px; }
+.cc-gm-clock-buttons .mantine-Button-label { white-space: normal; line-height: 1.2; }
+.cc-gm-button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 6px 10px; border-radius: 32px; border: 1px solid var(--cc-border); background: #1f2935; color: inherit; font-size: 0.875rem; font-weight: 700; text-align: center; text-decoration: none; line-height: 1.2; }
+.cc-gm-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.cc-gm-todo .cc-todo-action { padding-inline: 12px; }
+@media (min-width: 48em) {
+  .cc-gm-sides { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cc-gm-clock-buttons { display: flex; flex-wrap: wrap; }
+  .cc-gm-needs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

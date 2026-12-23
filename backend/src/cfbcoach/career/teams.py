@@ -1,9 +1,14 @@
 """Every college team of a career's world as the career pages and the loop read them: names,
 colors, level, conference (the season's membership), prestige and the team rating (FBS from the
 roster, FCS the stored strength rating). The NFL's teams aren't here: the college season leaves
-them be (world/leagues.py)."""
+them be (world/leagues.py).
 
-from collections.abc import Mapping
+A user who coaches in the NFL has no college team, and every college team is the AI's. What asks
+for "the user's team" (``teams.by_key[meta.team]``) then gets his club, a row of level "NFL" that no
+college row names: the maps answer for a club when it is asked for by its key or id, but never list
+one (``in``, ``get`` and iterating see college teams only)."""
+
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -12,7 +17,7 @@ from sqlalchemy import Connection, select
 from cfbcoach.defs.loader import load_world
 from cfbcoach.persistence.schema import conference, membership, team
 from cfbcoach.season.rankings import TeamPrior
-from cfbcoach.world.leagues import college_team
+from cfbcoach.world.leagues import NFL_LEVEL, college_team, nfl_team
 from cfbcoach.world.team_ratings import team_ratings
 
 
@@ -53,6 +58,40 @@ class Teams:
                       key=lambda t: t.key)
 
 
+class _WithClubs[K](dict[K, TeamRow]):
+    """College teams, answering for an NFL club too when it is asked for by name (the module's
+    docstring). ``find`` looks one up."""
+
+    def __init__(self, rows: Mapping[K, TeamRow], find: Callable[[K], TeamRow | None]) -> None:
+        super().__init__(rows)
+        self._find = find
+
+    def __missing__(self, key: K) -> TeamRow:
+        club = self._find(key)
+        if club is None:
+            raise KeyError(key)
+        return club
+
+
+def club_row(conn: Connection, season: int, *, key: str | None = None,
+             team_id: int | None = None) -> TeamRow | None:
+    """An NFL club as a ``TeamRow``: its conference is the AFC or the NFC, and it has no
+    prestige."""
+    wanted = team.c.key == key if key is not None else team.c.id == team_id
+    r = conn.execute(select(team).where(nfl_team(), wanted)).first()
+    if r is None:
+        return None
+    conf = conn.execute(select(conference.c.key, conference.c.short_name)
+                        .join(membership, membership.c.conference_id == conference.c.id)
+                        .where(membership.c.team_id == r.id, membership.c.season <= season)
+                        .order_by(membership.c.season.desc()).limit(1)).first()
+    rated = team_ratings(conn, load_world("nfl").roster, [int(r.id)], league="nfl").get(int(r.id))
+    return TeamRow(int(r.id), r.key, r.school, r.abbr, r.nickname, r.color_primary,
+                   r.color_secondary, NFL_LEVEL, "" if conf is None else conf.key,
+                   "" if conf is None else conf.short_name, NFL_LEVEL, 0,
+                   None if rated is None else int(rated.overall))
+
+
 def load_teams_info(conn: Connection, season: int) -> Teams:
     ratings = team_ratings(conn, load_world().roster)
     confs = {r.id: r for r in conn.execute(
@@ -73,7 +112,9 @@ def load_teams_info(conn: Connection, season: int) -> Teams:
         rows[r.key] = TeamRow(r.id, r.key, r.school, r.abbr, r.nickname, r.color_primary,
                               r.color_secondary, r.level, conf.key, conf.short_name, conf.tier,
                               int(r.prestige), None if overall is None else int(overall))
-    return Teams(by_key=rows, by_id={t.id: t for t in rows.values()},
+    return Teams(by_key=_WithClubs(rows, lambda key: club_row(conn, season, key=key)),
+                 by_id=_WithClubs({t.id: t for t in rows.values()},
+                                  lambda tid: club_row(conn, season, team_id=tid)),
                  conference_names={c.key: c.name for c in confs.values()},
                  conference_tiers={c.key: c.tier for c in confs.values()})
 

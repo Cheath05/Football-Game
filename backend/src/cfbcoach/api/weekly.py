@@ -40,7 +40,7 @@ class TodoLink(BaseModel):
 
 class TodoItem(BaseModel):
     key: str
-    kind: Literal["depth", "injury", "plan", "recruiting", "deadline"]
+    kind: Literal["depth", "injury", "plan", "recruiting", "deadline", "office", "staff"]
     title: str
     detail: str | None
     link: TodoLink
@@ -93,7 +93,7 @@ class ScoutPlayer(BaseModel):
 
 class RecentResult(BaseModel):
     game_id: int
-    result: Literal["W", "L"]
+    result: Literal["W", "L", "T"]
     score: str  # theirs first: "31-24"
     where: Literal["vs", "at"]
     opponent: TeamBrief
@@ -187,7 +187,7 @@ class GameInjury(BaseModel):
 
 class GameSummaryOut(BaseModel):
     game_id: int
-    result: Literal["W", "L"]
+    result: Literal["W", "L", "T"]
     score: str  # the user's first
     opponent: TeamBrief
     player_of_game: SummaryPlayer | None

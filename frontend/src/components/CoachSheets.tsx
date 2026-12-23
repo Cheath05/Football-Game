@@ -7,6 +7,7 @@ import { type CoachOut, type JobOffer, useCoach, useOfferMove, useRetire } from 
 import { useAdvanceSummary } from '../lib/advance'
 import { useDevice } from '../lib/device'
 import { longDate } from '../lib/format'
+import { recordText } from '../lib/league'
 import { money } from '../lib/management'
 
 /** The coach career's sheets (M9), in the frame so they come up on any page once Continue stops:
@@ -22,7 +23,7 @@ export default function CoachSheets() {
   const opened = key !== null && key !== later
   if (!opened) return null
   return coach.offers.length > 0 ? (
-    <Sheet title={coach.status === 'unemployed' ? 'Schools want you' : 'A job offer'} onClose={() => setLater(key)}>
+    <Sheet title={coach.status === 'unemployed' ? 'Teams want you' : 'A job offer'} onClose={() => setLater(key)}>
       <Offers coach={coach} onDone={() => setLater(key)} />
     </Sheet>
   ) : (
@@ -72,7 +73,9 @@ export function Offers({ coach, onDone }: { coach: CoachOut; onDone?: () => void
     <Stack gap="md" className="cc-summary" data-testid="coach-offers">
       <Text size="sm" c="dimmed">
         {coach.status === 'employed'
-          ? `Taking one leaves ${coach.school ?? 'your school'}: your staff may not follow, and some of your commits may look elsewhere.`
+          ? coach.league === 'nfl'
+            ? `Taking one leaves the ${coach.school ?? 'club'} today: the rest of the season is your next team’s.`
+            : `Taking one leaves ${coach.school ?? 'your school'}: your staff may not follow, and some of your commits may look elsewhere.`
           : 'Take a job to coach again next season.'}{' '}
         Your reputation is {Math.round(coach.reputation)}.
       </Text>
@@ -99,7 +102,7 @@ function OfferRow({ offer, busy, onMove }: { offer: JobOffer; busy: boolean; onM
   return (
     <li className="cc-staff-row">
       <div className="cc-staff-who">
-        <span className="cc-label">Prestige {offer.prestige}</span>
+        <span className="cc-label">{offer.league === 'nfl' ? `NFL · roster ${offer.prestige}/100` : `College · prestige ${offer.prestige}`}</span>
         <span className="cc-staff-name">{offer.school}</span>
         <span className="cc-staff-sub">
           {money(offer.salary)} a year for {offer.years} years · answer by {longDate(offer.expires)}
@@ -126,12 +129,11 @@ export function Fired({ coach, onLook }: { coach: CoachOut; onLook?: () => void 
   return (
     <Stack gap="md" className="cc-summary" data-testid="coach-fired">
       <Text size="sm">
-        {last ? `${last.school} let you go ${last.note ? `(${last.note})` : `after ${last.wins}-${last.losses}`}.` : 'Your school let you go.'} Your reputation is now{' '}
+        {last ? `${last.school} let you go ${last.note ? `(${last.note})` : `after ${recordText(last)}`}.` : 'You were let go.'} Your reputation is now{' '}
         {Math.round(coach.reputation)}.
       </Text>
       <Text size="sm" c="dimmed">
-        Out of work, you can still follow the season, but you can’t change a team. Schools with an opening make offers when the coaching carousel turns after the regular
-        season; the better your reputation, the better the jobs.
+        Out of work, you can still follow the season, but you can’t change a team. Teams with an opening make offers after their regular seasons: colleges in December, NFL clubs in January{coach.mode === 'coach' ? '' : ' (in a coach career)'}; the better your reputation, the better the jobs.
       </Text>
       {retire.error && (
         <Alert color="red" variant="light" role="alert">

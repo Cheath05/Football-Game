@@ -59,7 +59,7 @@ export default function GameSummaryCard({ gameId, headline = false }: { gameId: 
         </table>
       )}
       <p className="cc-postgame-rank" data-tone={tone}>
-        {s.ranking.status === 'pending' && <span className="cc-postgame-label">Poll not out yet · </span>}
+        {s.ranking.status === 'pending' && s.opponent.level !== 'NFL' && <span className="cc-postgame-label">Poll not out yet · </span>}
         {s.ranking.text}
       </p>
       {s.injuries.length > 0 && (

@@ -6,6 +6,7 @@ import { useCandidates, usePlaybooks, useStaff, useStaffMove } from '../api/hook
 import type { Coach, StaffOut } from '../api/types'
 import QueryProblem from '../components/QueryProblem'
 import { ratingColor } from '../lib/players'
+import { useLeague } from '../lib/league'
 import { SKILLS, money } from '../lib/management'
 import { usePageHeader } from '../lib/pageHeader'
 
@@ -17,7 +18,8 @@ const SHORT: Record<(typeof RATINGS)[number], string> = { play_calling: 'CALL', 
 // role, with a way to hire one into an open job. Other programs poach good assistants: the news says
 // when.
 export default function StaffPage() {
-  usePageHeader('Staff')
+  const nfl = useLeague() === 'nfl'
+  usePageHeader(nfl ? 'Coordinators' : 'Staff')
   const staff = useStaff()
   const move = useStaffMove()
   const [role, setRole] = useState<string | null>(null)
@@ -39,7 +41,12 @@ export default function StaffPage() {
   const shownRole = role ?? open[0]?.role ?? 'OC'
   return (
     <div className="cc-manage">
-      <Title order={2}>Staff</Title>
+      <Title order={2}>{nfl ? 'Coordinators' : 'Staff'}</Title>
+      {nfl && (
+        <Text size="sm" c="dimmed">
+          Your coordinators call the plays you don’t: a better play-caller picks better plays, and each has a playbook he likes.
+        </Text>
+      )}
       {move.error && (
         <Alert color="red" variant="light" role="alert">
           {errorText(move.error)}
@@ -49,7 +56,7 @@ export default function StaffPage() {
       <section className="cc-stat-section" aria-labelledby="staff-jobs">
         <div className="cc-section-head">
           <h3 className="cc-stat-title" id="staff-jobs">
-            Your staff
+            {nfl ? 'Your coordinators' : 'Your staff'}
           </h3>
           <Text size="sm" c="dimmed">
             {open.length === 0 ? 'Every job filled' : `${open.length} open ${open.length === 1 ? 'job' : 'jobs'}`}
@@ -138,7 +145,9 @@ function Budget({ staff: s }: { staff: StaffOut }) {
 
 /** A coach's four ratings, the one his role is about first and marked. */
 function Ratings({ coach }: { coach: Coach }) {
-  const order = [...RATINGS].sort((a, b) => Number(b === coach.skill) - Number(a === coach.skill))
+  // a pro coordinator is hired for his play-calling: the rest is a college coach's work
+  const shown = useLeague() === 'nfl' ? RATINGS.slice(0, 1) : RATINGS
+  const order = [...shown].sort((a, b) => Number(b === coach.skill) - Number(a === coach.skill))
   return (
     <div className="cc-figures cc-staff-ratings" role="list" aria-label="Ratings">
       {order.map((r) => (

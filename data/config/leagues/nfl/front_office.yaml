@@ -75,6 +75,7 @@ roster:
   camp_size: 84              # clubs fill up to this many for camp
   practice: 16
   practice_veterans: 6       # players with more than two seasons on the practice squad
+  practice_best: 75          # nobody rated above this signs for one
   plan: {QB: 2, RB: 3, FB: 0, WR: 5, TE: 3, OT: 4, OG: 4, C: 2, EDGE: 5, DT: 5, LB: 5, CB: 5, S: 4, K: 1, P: 1, LS: 1}
   most: {QB: 3, RB: 5, FB: 1, WR: 7, TE: 5, OT: 6, OG: 5, C: 3, EDGE: 7, DT: 7, LB: 7, CB: 7, S: 6, K: 1, P: 1, LS: 1}
   camp: {QB: 4, RB: 6, FB: 1, WR: 11, TE: 6, OT: 7, OG: 7, C: 4, EDGE: 9, DT: 8, LB: 9, CB: 9, S: 7, K: 2, P: 1, LS: 1}

@@ -1,11 +1,14 @@
 """The AI clubs' rosters (docs/NFL.md, N3): filling up for camp, the final cutdown to 53 with waiver
 claims and practice squads, and the season's week-to-week moves (injured reserve, players promoted
-or signed where a club is thin). ``user``: a club the AI leaves alone.
+or signed where a club is thin). ``user``: a club the AI leaves alone (nfl/gm.py). For it the waiver
+wire stays open a day at the cutdown, for the user's claims (``cutdown`` with ``hold``, then
+``after_waivers``), and ``legal`` is the least his assistant does before a game.
 """
 
 from collections import Counter
+from collections.abc import Mapping, Sequence
 
-from cfbcoach.nfl.market import clubs, comply, make_room, winning
+from cfbcoach.nfl.market import clubs, comply, fit_under, make_room, winning
 from cfbcoach.nfl.office import (
     ACTIVE,
     PRACTICE,
@@ -93,64 +96,165 @@ def choose_active(office: FrontOffice, team: int) -> list[Pro]:
     return (kept + rest)[: r.active]
 
 
-def cutdown(office: FrontOffice, user: int | None = None) -> None:
-    """The final cutdown: injured reserve, 53 players, waivers in the order of last season's
-    records, and the practice squads. The season's cap rule starts (every contract counts)."""
+def cut_to_53(office: FrontOffice, team: int) -> None:
+    """A club's own final cut: the badly hurt to injured reserve, and the players over 53."""
     r = office.defs.roster
+    for i in sorted(office.rosters[team]):
+        p = office.pros[i]
+        if p.injury_weeks >= r.ir_weeks and p.slot == ACTIVE:
+            office.set_slot(p, RESERVE)
+    kept = {p.id for p in choose_active(office, team)}
+    for i in sorted(office.rosters[team]):
+        if i not in kept and office.pros[i].slot == ACTIVE:
+            office.apply(Release(team, i))
+
+
+def cutdown(office: FrontOffice, user: int | None = None, *, hold: bool = False) -> None:
+    """The final cutdown: injured reserve, 53 players, waivers in the order of last season's
+    records, and the practice squads. The season's cap rule starts (every contract counts).
+    ``hold``: the claims and what follows wait for ``after_waivers``."""
     office.offseason = False
     office.week = 0
     office.ask_level = 0.3
     for t in office.rosters:
         office.recount(t)
-    mine = clubs(office, user)
-    for t in mine:
-        for i in sorted(office.rosters[t]):
-            p = office.pros[i]
-            if p.injury_weeks >= r.ir_weeks and p.slot == ACTIVE:
-                office.set_slot(p, RESERVE)
-        kept = {p.id for p in choose_active(office, t)}
-        for i in sorted(office.rosters[t]):
-            if i not in kept and office.pros[i].slot == ACTIVE:
-                office.apply(Release(t, i))
-    _claims(office, user)
+    for t in clubs(office, user):
+        cut_to_53(office, t)
+    if hold:
+        comply(office, user)  # the others are legal overnight too
+    else:
+        after_waivers(office, user)
+
+
+def after_waivers(office: FrontOffice, user: int | None = None,
+                  claims: Sequence[tuple[int, int | None]] = (),
+                  squad: Sequence[int] = ()) -> dict[int, int | None]:
+    """The waiver wire clears, the practice squads are signed and the clubs come under the cap.
+    ``claims``: the user's, (the player, the man he drops for him), in his order; ``squad``: those
+    he wants on his practice squad. Returns who got each player the user claimed (None: nobody)."""
+    got = _claims(office, user, dict(claims))
     office.waivers.clear()
-    _practice_squads(office, user)
+    _practice_squads(office, user, squad)
     comply(office, user)
-    for t in mine:
+    for t in clubs(office, user):
         top_up(office, t)
+    return got
 
 
-def _claims(office: FrontOffice, user: int | None) -> None:
-    """The best players waived, claimed by the first club in line they would help."""
+def _drop_for(office: FrontOffice, team: int, p: Pro) -> Pro | None:
+    """The man a club would let go to claim ``p`` off waivers (None: it doesn't want him)."""
+    r = office.defs.roster
+    others = [q for q in office.depth(team, p.position) if q.slot == ACTIVE]
+    if not others or len(others) < r.plan[p.position]:
+        return None
+    last = min(others, key=lambda q: (keep_score(office, q), q.id))
+    if keep_score(office, p) < keep_score(office, last) + 2:
+        return None
+    if last.contract is not None and last.contract.average > 4_000_000:
+        return None
+    return last
+
+
+def _claims(office: FrontOffice, user: int | None,
+            wanted: Mapping[int, int | None]) -> dict[int, int | None]:
+    """The best players waived, claimed by the first club in line they would help; the user's
+    claims (``wanted``: player -> the man dropped) at his club's place in the line."""
     r = office.defs.roster
     made: Counter[int] = Counter()
-    waived = sorted((office.pros[i] for i in office.waivers),
-                    key=lambda p: (-keep_score(office, p), p.id))[:60]
+    ranked = sorted((office.pros[i] for i in office.waivers),
+                    key=lambda p: (-keep_score(office, p), p.id))
+    waived = ranked[:60] + [p for p in ranked[60:] if p.id in wanted]
+    got: dict[int, int | None] = dict.fromkeys(wanted)
     for p in waived:
         for t in worst_first(office):
-            if t == user or made[t] >= r.claims:
+            if t == user:
+                if p.id in wanted and _user_claim(office, t, p, wanted[p.id]):
+                    got[p.id] = t
+                    break
                 continue
-            others = [q for q in office.depth(t, p.position) if q.slot == ACTIVE]
-            if not others or len(others) < r.plan[p.position]:
+            if made[t] >= r.claims or office.waivers[p.id].team_id == t:
                 continue
-            last = min(others, key=lambda q: (keep_score(office, q), q.id))
-            if keep_score(office, p) < keep_score(office, last) + 2:
-                continue
-            if last.contract is not None and last.contract.average > 4_000_000:
-                continue
-            contract = office.waivers[p.id]
-            if contract.team_id == t:
+            last = _drop_for(office, t, p)
+            if last is None:
                 continue
             office.apply(Release(t, last.id))
             if office.try_apply(Claim(t, p.id)):
                 made[t] += 1
+                if p.id in got:
+                    got[p.id] = t
                 break
+    return got
 
 
-def _practice_squads(office: FrontOffice, user: int | None) -> None:
-    """Each club's own cuts first, the young ones, then the best left at any position."""
+def wish_claims(office: FrontOffice, team: int) -> list[tuple[int, int]]:
+    """The claims the AI would put in for a club: (the player, the man he would replace)."""
+    out: list[tuple[int, int]] = []
+    ranked = sorted((office.pros[i] for i in office.waivers),
+                    key=lambda p: (-keep_score(office, p), p.id))
+    for p in ranked[:60]:
+        if len(out) >= office.defs.roster.claims:
+            break
+        last = _drop_for(office, team, p) if office.waivers[p.id].team_id != team else None
+        if last is not None and all(last.id != q for _, q in out):
+            out.append((p.id, last.id))
+    return out
+
+
+def wish_squad(office: FrontOffice, team: int) -> list[int]:
+    """The practice squad the AI would want for a club, the best first, with some to spare."""
     r = office.defs.roster
-    order = [t for t in worst_first(office) if t != user]
+    most = {p: max(1, round(n / 3)) for p, n in r.most.items()}
+    have = Counter(office.pros[i].position for i in office.rosters[team]
+                   if office.pros[i].slot == PRACTICE)
+    pool = sorted((p for i in office.free if (p := office.pros[i]).years_pro <= 2
+                   and p.position not in ("K", "P", "LS", "FB")),
+                  key=lambda p: (-keep_score(office, p), p.id))
+    out: list[int] = []
+    for p in pool:
+        if len(out) >= r.practice + 8:
+            break
+        if have[p.position] <= most[p.position]:
+            have[p.position] += 1
+            out.append(p.id)
+    return out
+
+
+def _user_claim(office: FrontOffice, team: int, p: Pro, drop: int | None) -> bool:
+    if p.id not in office.waivers:
+        return False
+    if drop is not None and len(office.active(team)) >= office.roster_limit():
+        q = office.pros.get(drop)
+        if q is None or q.team != team or q.slot != ACTIVE \
+                or not office.try_apply(Release(team, drop)):
+            return False
+    return office.try_apply(Claim(team, p.id))
+
+
+def claim_now(office: FrontOffice, p: Pro, user: int) -> int | None:
+    """A player the user just waived: the first club in line he would help takes him at once.
+    Returns its id."""
+    if p.id not in office.waivers:
+        return None
+    for t in worst_first(office):
+        if t == user:
+            continue
+        last = _drop_for(office, t, p)
+        if last is None:
+            continue
+        full = len(office.active(t)) >= office.roster_limit()
+        if full:
+            office.apply(Release(t, last.id))
+        if office.try_apply(Claim(t, p.id)):
+            return t
+    return None
+
+
+def _practice_squads(office: FrontOffice, user: int | None, wanted: Sequence[int] = ()) -> None:
+    """Each club's own cuts first, the young ones, then the best left at any position. The user's
+    club takes those he ``wanted``, a man a round like the others."""
+    r = office.defs.roster
+    order = [t for t in worst_first(office) if t != user or wanted]
+    asked = [i for i in wanted if i in office.pros]
     counts: dict[int, Counter[str]] = {t: Counter() for t in order}
     size = dict.fromkeys(order, 0)
     for t in order:
@@ -168,6 +272,15 @@ def _practice_squads(office: FrontOffice, user: int | None) -> None:
         still = []
         for t in order:
             if size[t] >= r.practice:
+                continue
+            if t == user:
+                while asked:
+                    man = asked.pop(0)
+                    if man not in taken and office.try_apply(PracticeSquad(t, man)):
+                        taken.add(man)
+                        size[t] += 1
+                        still.append(t)
+                        break
                 continue
             for p in ranked:
                 if p.id in taken or counts[t][p.position] >= most[p.position]:
@@ -239,6 +352,64 @@ def top_up(office: FrontOffice, team: int, pool: dict[str, list[Pro]] | None = N
     return done
 
 
+def short_at(office: FrontOffice, team: int) -> dict[str, int]:
+    """The positions where a club hasn't the healthy players a game needs: how many are missing."""
+    out = {}
+    for position, need in office.defs.roster.thin.items():
+        healthy = sum(p.slot == ACTIVE and p.injury_weeks == 0
+                      for p in office.depth(team, position))
+        if healthy < need:
+            out[position] = need - healthy
+    return out
+
+
+def trim(office: FrontOffice, team: int) -> int:
+    """No more players than the season allows (the badly hurt to injured reserve first), and under
+    the cap. Returns how many moves it took."""
+    r = office.defs.roster
+    done = 0
+    over = len(office.active(team)) - office.roster_limit()
+    for i in sorted(office.rosters[team]) if over > 0 else ():
+        if office.pros[i].slot == ACTIVE and office.pros[i].injury_weeks >= r.ir_weeks:
+            done += not office.offseason and office.try_apply(InjuredReserve(team, i))
+    if not office.offseason and len(office.active(team)) > r.active:
+        kept = {p.id for p in choose_active(office, team)}
+        for p in office.active(team):
+            if p.id not in kept:
+                done += office.try_apply(Release(team, p.id))
+    return done + fit_under(office, team)
+
+
+def legal(office: FrontOffice, team: int, pool: dict[str, list[Pro]] | None = None,
+          least: int = 0) -> int:
+    """The least a club needs to play: ``trim``, enough healthy men at every position, and
+    ``least`` players in all. Returns how many moves it took."""
+    r = office.defs.roster
+    done = trim(office, team)
+    missing = short_at(office, team)
+    lacking = max(sum(missing.values()), least - len(office.active(team)))
+    if lacking > 0:
+        done += make_room(office, team, lacking * r.help)
+        if office.room(team) < lacking * r.help:
+            done += fit_under(office, team, lacking * r.help)
+        found = pool if pool is not None else _pool(office)
+        for position, n in missing.items():
+            if len(office.active(team)) >= r.active:
+                hurt = next((p for p in office.active(team) if p.injury_weeks >= r.ir_weeks), None)
+                if hurt is not None:
+                    done += office.try_apply(InjuredReserve(team, hurt.id))
+            for _ in range(n):
+                done += add_at(office, team, position, found)
+        counts = Counter(p.position for p in office.active(team))
+        for position in sorted(r.plan, key=lambda p: (counts[p] - r.plan[p], p)):
+            while len(office.active(team)) < least and counts[position] < r.plan[position]:
+                if not add_at(office, team, position, found):
+                    break
+                counts[position] += 1
+                done += 1
+    return done
+
+
 def week_moves(office: FrontOffice, user: int | None = None, *,
                resting: frozenset[int] = frozenset()) -> int:
     """A week's moves in the season: players back from injured reserve, the badly hurt onto it, and
@@ -270,7 +441,8 @@ def week_moves(office: FrontOffice, user: int | None = None, *,
             for position in sorted(r.plan, key=lambda p: (-r.plan[p], p)):
                 if squad >= r.practice - 1:
                     break
-                man = next((p for p in pool[position] if p.team is None), None)
+                man = next((p for p in pool[position]
+                            if p.team is None and p.overall <= r.practice_best), None)
                 if man is not None and position not in ("K", "P", "LS", "FB") \
                         and office.try_apply(PracticeSquad(t, man.id)):
                     pool[position].remove(man)

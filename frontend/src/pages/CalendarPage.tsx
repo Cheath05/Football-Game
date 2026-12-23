@@ -12,6 +12,8 @@ import { careerTeam } from '../lib/career'
 import { useDevice } from '../lib/device'
 import { longDate } from '../lib/format'
 import { briefColors, matchup, rankPrefix, resultFor, shortDate } from '../lib/games'
+import { gamePath, useLeague } from '../lib/league'
+import { placeName } from '../lib/nfl'
 import { usePageHeader } from '../lib/pageHeader'
 
 // The season a month at a time, July to the next July: the user's games (home or away, the opponent
@@ -21,6 +23,19 @@ import { usePageHeader } from '../lib/pageHeader'
 // after National Signing Day (or the Super Bowl, while the NFL plays on) the draft and the rollover come with the next season.
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+
+// What the same colours mean in an NFL user's calendar.
+const NFL_LABELS: Record<KeyDateKind, string> = {
+  season: 'Season',
+  poll: 'College football',
+  recruiting: 'Front office',
+  postseason: 'Playoffs',
+  cfp: 'College playoff',
+  bowls: 'Super Bowl',
+  awards: 'Honors',
+  portal: 'Trade deadline',
+  draft: 'NFL Draft',
+}
 
 const KIND_LABELS: Record<KeyDateKind, string> = {
   season: 'Season',
@@ -75,6 +90,7 @@ export default function CalendarPage() {
   const search = useSearch({ from: '/calendar' })
   const navigate = useNavigate()
   const { phone } = useDevice()
+  const nfl = useLeague() === 'nfl'
   const { run, pending } = useContinue()
   const [open, setOpen] = useState<string | null>(null)
   const data = calendar.data
@@ -149,7 +165,7 @@ export default function CalendarPage() {
             {kinds.map((k) => (
               <span key={k} className="cc-cal-key">
                 <span className="cc-cal-swatch" data-kind={k} />
-                {KIND_LABELS[k]}
+                {(nfl ? NFL_LABELS : KIND_LABELS)[k]}
               </span>
             ))}
             <span className="cc-cal-key">
@@ -267,7 +283,7 @@ function matchupText(game: GameLine, team: string): string {
   const m = matchup(game, team)
   if (!m) return ''
   const result = resultFor(game, team)
-  return `${m.where} ${rankPrefix(m.them.rank)}${m.them.school}${gameTag(game) ? ` (${gameTag(game)})` : ''}${result ? `, ${result.text}` : ''}`
+  return `${m.where} ${rankPrefix(m.them.rank)}${placeName(m.them)}${gameTag(game) ? ` (${gameTag(game)})` : ''}${result ? `, ${result.text}` : ''}`
 }
 
 /** What's coming, soonest first: his next four games and the next four key dates. */
@@ -284,6 +300,7 @@ function upNext(data: CalendarOut, team: string): { key: string; date: string; l
 /** A day opened: his game (its report once played), the key dates, and simming to it. */
 function DaySheet({ day, data, team, pending, onClose, onSim }: { day: Day | null; data: CalendarOut; team: string; pending: boolean; onClose: () => void; onSim: (iso: string) => void }) {
   const navigate = useNavigate()
+  const nfl = useLeague() === 'nfl'
   if (!day) return null
   const coming = day.iso > data.today
   const reachable = coming && data.last_stop !== null && day.iso <= data.last_stop
@@ -302,12 +319,12 @@ function DaySheet({ day, data, team, pending, onClose, onSim }: { day: Day | nul
               <div className="cc-cal-sheet-text">
                 <span className="cc-cal-sheet-name">
                   {m.where} {rankPrefix(m.them.rank)}
-                  {m.them.school}
+                  {placeName(m.them)}
                 </span>
-                <span className="cc-dim">{[gameTag(g), g.conference_game && 'Conference game', g.neutral && 'Neutral site', result ? result.text : m.them.record].filter(Boolean).join(' · ')}</span>
+                <span className="cc-dim">{[gameTag(g), g.league !== 'nfl' && g.conference_game && 'Conference game', g.division_game && 'Division game', g.neutral && 'Neutral site', result ? result.text : m.them.record].filter(Boolean).join(' · ')}</span>
               </div>
               {g.status === 'final' && (
-                <Button variant="default" size="md" onClick={() => void navigate({ to: '/games/$id', params: { id: String(g.game_id) } })}>
+                <Button variant="default" size="md" onClick={() => void navigate({ to: gamePath(g), params: { id: String(g.game_id) } })}>
                   Report
                 </Button>
               )}
@@ -339,7 +356,9 @@ function DaySheet({ day, data, team, pending, onClose, onSim }: { day: Day | nul
         {coming && !reachable && (
           <>
             <Text size="sm">
-              After {data.last_stop ? shortDate(data.last_stop) : 'National Signing Day'} the NFL Draft and the move to the next season happen together: Next season plays out whatever is left of this one, then starts the {data.season + 1} season on July 1.
+              {nfl
+                ? `The summer comes with Next season: it plays out whatever is left of this one, then starts the ${data.season + 1} season on July 1.`
+                : `After ${data.last_stop ? shortDate(data.last_stop) : 'National Signing Day'} the NFL Draft and the move to the next season happen together: Next season plays out whatever is left of this one, then starts the ${data.season + 1} season on July 1.`}
             </Text>
             <Button size="md" onClick={() => onSim(day.iso)} loading={pending} data-testid="calendar-next-season">
               Start next season

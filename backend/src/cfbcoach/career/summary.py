@@ -9,6 +9,7 @@ from typing import Any
 from sqlalchemy import Connection, or_, select
 
 from cfbcoach.career.history import postseason
+from cfbcoach.career.meta import read_career
 from cfbcoach.career.queries import Record, View, _tables
 from cfbcoach.persistence.schema import game, news, team_season
 
@@ -25,6 +26,10 @@ def _ordinal(n: int) -> str:
 
 
 def season_summary(conn: Connection, season: int | None = None) -> dict[str, Any]:
+    if read_career(conn).league == "nfl":
+        from cfbcoach.nfl.home import season_summary as pro
+
+        return pro(conn, season)
     view = View(conn, season)
     year, meta = view.season, view.meta
     user = view.team(meta.team)

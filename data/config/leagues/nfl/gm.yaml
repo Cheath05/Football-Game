@@ -1,0 +1,63 @@
+# The user as an NFL club's general manager (docs/NFL.md, N4b; defs/nfl_gm.py): his assistant, what
+# players want from him, and how the other clubs trade with him. The AI's own clubs play by
+# front_office.yaml alone: nothing here changes a league the user doesn't run a club in.
+
+assistant:
+  # The areas an assistant can run for him. Off: he decides, and at each deadline the assistant does only
+  # what the rules make necessary.
+  areas: {contracts: false, free_agency: false, trades: false, squads: false, draft: false}
+  log: 80                    # lines of the assistant's log kept
+
+# What a player wants for a deal shaped the user's way, as shares of the yearly pay.
+terms:
+  no_guarantee: 0.30         # this much more with nothing guaranteed where a deal usually has some
+  more_guarantee: 0.10       # a little less for more guaranteed than usual: at most...
+  all_guaranteed: 0.06       # ...this much
+  one_year: 0.06             # a single year for a player worth...
+  one_year_from: 0.02        # ...this share of the cap, or more
+sunk_most: 0.90              # what next year can't be got out of, at most, as a share of its cap
+tag_again: 0.20              # a second tag in a row costs this much more
+
+free_agents:
+  floor: 0.95                # nobody signs for less than this much of his market (times how long he waited)
+  lowest: 0.70               # however long he waited: a one-year deal for this much of his market
+  long_deals: 0.80           # below this much of it, a deal of more than a year is at the full market
+  waits: 0.003               # players worth this share of the cap hear every bid while the waves are on
+
+# His own players' new deals: next year's market times a mood (even between the two), less from a club
+# that won everything; some would rather test free agency and want more to stay.
+resign:
+  mood: [0.97, 1.12]
+  winning: 0.05
+  tests_market: 0.15
+  test_premium: 0.18
+
+# Clubs drive a harder bargain with him than with each other: what he gives never counts for more than its
+# worth and what he gets never for less, so no chain of trades makes something from nothing.
+trades:
+  stack: 2.0                 # pieces added together: (sum of worth^stack)^(1/stack), so ten late picks aren't a first
+  pieces: 4                  # ...and only his best this many count
+  future: 0.90               # a coming year's pick he wants, a year (front_office.yaml's `future` for those he sends)
+  outlook: 0.6               # how much a club's record so far moves where its next pick is expected
+  flip_days: 300             # a player he signed this lately has no trade value: they could have signed him
+  hurt: 4                    # out this many weeks: nobody takes him in the season
+  finds: 4                   # packages shown when he asks what a club wants for a player
+
+# Offers from other clubs: chances a year to get one, and how many days each stands.
+offers:
+  spring: 2                  # offers looked for as the second wave signs...
+  weeks: {6: 1, 8: 1}        # ...and before these weeks of the season
+  chance: 0.75               # each comes this often
+  days: 12
+  max_open: 3
+  value: [350, 2400]         # what the player they want is worth, in trade points
+  pays: [0.90, 1.0]          # what they offer of the most they would give
+
+# The user's view of the draft's prospects: his scouts' grade (the same fuzzy view an AI club has) and his
+# overall as they see him.
+scouting:
+  grade: 0.94                # their grade as shown, a share of the board's: the best stand apart below 99
+  overall_sd: 1.6
+  half_width: 2
+  board: 120                 # prospects sent to the page at once
+  clock_offers: 3            # clubs that would move up to his pick, at most

@@ -403,10 +403,10 @@ Agents do the work in parallel where the pieces don't overlap. Only one heavy jo
 
 ### N3, the front office (22 Dec 2026)
 
-All 32 clubs are run by the AI. Everything a club does is an action the N4 user will share
-(`nfl/office.py`): `office.propose(action)` answers with a `Verdict` (whether, why not, the cap change,
-the dead money, the room after), `office.apply(action)` does it or raises `Refused`. The AI's steps take
-`user`, a club they leave alone (`nfl/offseason.py`'s `USER_TEAM`, None for now).
+All 32 clubs are run by the AI (since N4 all but the user's, which he runs himself). Everything a club
+does is an action the user shares (`nfl/office.py`): `office.propose(action)` answers with a `Verdict`
+(whether, why not, the cap change, the dead money, the room after), `office.apply(action)` does it or
+raises `Refused`. The AI's steps take `user`, a club they leave alone (N4b: `nfl/user.py`'s `user_club`).
 
 - **Tunables:** all in `data/config/leagues/nfl/front_office.yaml` (`defs/nfl_front.py`).
 - **Contracts** (`nfl/contracts.py`): yearly salaries, a signing bonus spread over up to five years,
@@ -463,6 +463,98 @@ the dead money, the room after), `office.apply(action)` does it or raises `Refus
 - **Tests:** `tests/unit/test_nfl_contracts.py`, `tests/career/test_nfl_front.py`,
   `tests/career/test_career_nfl.py` (college unchanged; only players done with college turn pro), vitest, and
   `frontend/e2e/nflfront.mjs`.
+
+### N4a, coaching an NFL club (22 Dec 2026)
+
+`CareerMeta.league` ("ncaa", or "nfl") says where the user coaches. In the NFL `team` is his club's
+key and `school` its name; `nfl/user.py` `user_club(conn, meta)` is his club's id, None while he is
+out of work. The general manager's side (every front-office decision and its pages) is N4b.
+
+**Starting.** `POST /api/career/new` takes `league`. `GET /api/career/nfl-clubs` lists the 32 by
+division with rating, place, cap room, the real 2025 record and the owner's expected wins; `opening`
+marks the few weak clubs a coach career may start at. `nfl/start.py`, `nfl/job.py` `start`.
+
+**The season** (`career/pro_loop.py`, which `career/loop.py` `advance` hands over to). Both leagues'
+events run in date order, exactly as for a college user; only the stops differ. Continue goes to the
+morning of his next game, then plays that day and goes on to the next one; a week without his game is
+played to its end. In the spring
+it goes from one of the front offices' big days to the next, then to the draft's end. The phase in
+`meta` is the NFL's (preseason until the Monday of week 1, postseason once the seeds are set,
+offseason after the Super Bowl); code of college football's that asks for a phase gets its own from
+`college_meta`. Every college program is an AI's. Sim to reaches the draft's last day.
+`nfl/user_stops.py` `pending(conn, meta, day)` lists the front-office decisions the loop stops for,
+each once, on its own day, before anything of that day.
+
+**His games** (`nfl/club.py`, used by `nfl/season.py` and `nfl/watch.py`). The club has rows in the
+same tables as a college program: `depth_chart`, `team_state` (practice), the game plan and playbooks.
+After each roster day and before each game day the chart is tidied (`tidy_depth`): players no longer
+active, or hurt, are out, and holes are filled from the automatic chart, or by a man who can fill in
+(a back at fullback). Watched, instant and replayed games are the same; what he called is
+kept in the game's setup row, so a replay follows it. His games keep the whole report
+(`bulk:nfl-report:<season>:<id>`), never a quick result. `nfl/gameday.py` gives the scouting report
+and the summary in the college pages' shapes.
+
+**Coaching.** Playbooks, scheme fit, sliders and the depth chart are the college pages. Practice
+focuses that only grow players are left out, because pros don't grow in practice. Coordinators
+(`nfl/coaches.py`) are `staff` rows with status `nfl`, so college football never sees them.
+
+**The job** (`nfl/job.py`, tuned in `data/config/leagues/nfl/coach.yaml`). The owner's expected wins
+come from the roster's rating against the league's on July 1, his goals from its place among the 32.
+The verdict comes the day after the regular season; a playoff club keeps its coach. The same day, in
+coach mode, clubs that fell short of their rosters and colleges may make offers, open for 14 days; a
+college coach hears from the NFL once his own season is over. `job.move` handles every move with the
+NFL on either side: the season so far goes in his history, the old team gets a new head coach or an
+AI, `meta` changes, and he starts there the next season. `CoachSeason.league` splits the history, and
+the summary has a record for each league. What a season has to remember is in the `game_meta` row
+`nfl-user` (`UserSeason`). No schema step: still v13.
+
+**Pages.** `lib/league.ts` is the frontend's one place that asks which league. `nav.ts` has a menu for
+each (NFL tabs: Home, Roster, Schedule, Front office, More), Home is `components/NflHome.tsx`
+(`GET /api/nfl/home`), and the college-only pages' endpoints (recruiting, portal, money) answer 422.
+
+### N4b, the user as general manager (22 Dec 2026)
+
+A user who coaches in the NFL runs his club's front office. Every decision is an office action, so a
+refusal is the same sentence wherever it is made. While he himself acts, `office.acting` is his club and a
+few more rules hold for it; the AI's clubs, and his own while his assistant acts, play exactly as in N3:
+with every switch on, the league is the AI-only league, table for table.
+
+- **Tunables:** `data/config/leagues/nfl/gm.yaml` (`defs/nfl_gm.py`).
+- **His state** (`nfl/gm.py`, the `nfl-gm` row of `game_meta`; no schema step): the assistant's switches and
+  log, bids and how they went, waiver claims, the practice-squad and undrafted lists, trade offers. It
+  belongs to one club: a new job (`job.move`, `gm.new_job`) starts it afresh, but for the switches, and the
+  AI runs the club he left from that day on.
+- **The steps** (`nfl/offseason.py`): `Seat.skip(area)` is the club a step leaves alone. In an area that is
+  his, the assistant does the least the rules need when a deadline comes (cuts to 53, minimum players where a
+  position would be empty, the cap put right, the picks he left), and it goes in the log and the news. The
+  waiver wire clears the day after the cutdown (step `nfl_waivers`) only when he runs his own squad.
+- **Stops** (`nfl/user_stops.py`): `pending(conn, meta, day)` gives the decisions due by a day, each with a
+  key that names it for good. The career's loop stops once for each; running past one is always safe.
+  After the draft one says when the picks' deals won't fit under the cap on July 1 (`gm.rookie_bill`).
+- **Pages:** `/nfl/office` (what needs you, the cap for four years, needs, contracts, the assistant),
+  `/nfl/market` (bids, results, signings, waivers, the practice squad), `/nfl/trades`, `/nfl/draft-room`. A
+  player's sheet prices every move and quotes an offer as it is put together (`nfl/gm_views.py`,
+  `nfl/gm_actions.py`, `nfl/gm_draft.py`; `api/nfl_gm.py`, `/api/nfl/gm/*`).
+- **What a player wants** (`FrontOffice.wants`): a free agent his market, less the longer nobody signs him
+  but never far under it, and only for one year; one of his own next year's market by his mood; more with
+  less guaranteed. While the waves are on, good players hear every club's offer and answer when the wave
+  signs; the page shows how many clubs are in and roughly how high.
+- **Trades** (`nfl/trades.py`, `nfl/gm_trades.py`): priced against him. Need never lifts what he sends above
+  its worth, many small pieces don't add up to a big one, and a man he has just signed has no value for 300
+  days. "What would you want?" finds the cheapest packages that do. Clubs make him offers in the spring and
+  before the deadline, each one they would accept themselves.
+- **The draft room:** his scouts' grade is the view an AI club has (the board, seen a little differently by
+  each), with ranges for overall and potential instead of the ratings. The college game still decides who is
+  drafted, so he picks from those players only: near the end of the last round the board gets short, and
+  whoever is left on it at the end has been taken by somebody.
+- **Nothing to farm:** a player he let go doesn't come back that league year (minimum players may); a second
+  tag in a row costs a fifth more and a tagged player isn't traded; next year's cap can't be loaded beyond
+  what can be got out of (`sunk_most`).
+- **Tests:** `tests/career/test_nfl_gm.py` with `tests/career/gm_player.py` (a user who answers every stop
+  and tries plenty that should be refused, the club checked after each move), vitest, and
+  `frontend/e2e/nflgm.mjs`; both halves of N4 through the career's own loop, and a change of jobs in the
+  middle of the spring, in `tests/career/test_nfl_gm_career.py`. `POST /api/nfl/gm/test` (only with
+  `CFBCOACH_TEST_HOOKS=1`) makes a career an NFL club's.
 
 ## Research (21 Dec 2026; sources in the research notes, summarised)
 

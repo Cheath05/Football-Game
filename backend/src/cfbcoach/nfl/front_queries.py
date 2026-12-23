@@ -35,6 +35,7 @@ from cfbcoach.nfl.tables import (
     nfl_transaction,
 )
 from cfbcoach.nfl.teams import NflTeams, load_nfl_teams
+from cfbcoach.nfl.user import user_club
 from cfbcoach.persistence.schema import STAT_GROUPS, champion, player
 from cfbcoach.world.leagues import pro_player
 from cfbcoach.world.nfl import FREE_AGENT, age_on
@@ -329,7 +330,9 @@ def draft(conn: Connection, year: int | None = None) -> dict[str, Any]:
             select(draft_entry.c.player_id, draft_entry.c.team_id).where(
                 draft_entry.c.player_id.in_(ids[i:i + 900])))}
     college = load_teams_info(conn, view.meta.season)
-    mine = college.by_key[view.meta.team].id
+    school_of_his = college.by_key.get(view.meta.team)
+    mine = None if school_of_his is None else school_of_his.id
+    club = user_club(conn, view.meta)
     rounds: dict[int, list[dict[str, Any]]] = defaultdict(list)
     for r in rows:
         school = college.by_id.get(schools.get(int(r.player_id), 0)) if r.player_id else None
@@ -344,7 +347,7 @@ def draft(conn: Connection, year: int | None = None) -> dict[str, Any]:
                 "position": r.position},
             "rated": int(r.rated) if r.years_pro is not None else None,
             "college": None if school is None else school.brief(),
-            "mine": school is not None and school.id == mine})
+            "mine": school is not None and school.id == mine or r.team_id == club})
     calendar = nfl_calendar(view.meta.season)
     return {"year": which, "years": years, "held": bool(ids),
             "rounds": [{"round": n, "picks": rounds[n]} for n in sorted(rounds)],

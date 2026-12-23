@@ -2,11 +2,15 @@ import { Skeleton, Stack, Text } from '@mantine/core'
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router'
 
 import { ApiError } from '../api/client'
+import { useCareer } from '../api/hooks'
 import { useNflGame } from '../api/nfl'
 import GameReportView from '../components/game/GameReportView'
+import GameSummaryCard from '../components/GameSummaryCard'
 import PageBack from '../components/PageBack'
 import WatchButton from '../components/WatchButton'
 import QueryProblem from '../components/QueryProblem'
+import { careerTeam } from '../lib/career'
+import { careerLeague } from '../lib/league'
 import { placeName } from '../lib/nfl'
 import { usePageHeader } from '../lib/pageHeader'
 import { NotFoundPage } from './NotFoundPage'
@@ -23,7 +27,11 @@ export default function NflGamePage() {
   const gameId = Number(id)
   const game = useNflGame(gameId)
   const report = game.data
-  usePageHeader(report ? `${placeName(report.away)} at ${placeName(report.home)}` : null, '/nfl')
+  const team = useCareer().data
+  const club = team && careerLeague(team.meta) === 'nfl' ? careerTeam(team.meta) : null
+  const mine = !!report && !!club && (report.home.key === club || report.away.key === club) // his own keeps its whole report
+  const parent = mine ? '/schedule' : '/nfl'
+  usePageHeader(report ? `${placeName(report.away)} at ${placeName(report.home)}` : null, parent)
 
   if (!Number.isInteger(gameId) || gameId <= 0) return <NotFoundPage />
   if (game.error) {
@@ -39,7 +47,7 @@ export default function NflGamePage() {
   }
   return (
     <Stack gap="md">
-      <PageBack parent="/nfl" />
+      <PageBack parent={parent} />
       {!report ? (
         <>
           <Skeleton h={150} radius="lg" />
@@ -69,12 +77,17 @@ export default function NflGamePage() {
             })
           }
           playbookName={noPlaybook}
-          boxNote={report.watchable ? 'The box score only: watch it again for the play-by-play, drives and scoring.' : (report.watch_note ?? undefined)}
+          boxNote={report.plays.length ? undefined : report.watchable ? 'The box score only: watch it again for the play-by-play, drives and scoring.' : (report.watch_note ?? undefined)}
           actions={
-            report.watchable ? (
-              <div className="cc-game-buttons">
-                <WatchButton request={{ league: 'nfl', replay: gameId }} label="Watch again" variant="default" />
-              </div>
+            mine || report.watchable ? (
+              <>
+                {mine && <GameSummaryCard gameId={gameId} />}
+                {report.watchable && (
+                  <div className="cc-game-buttons">
+                    <WatchButton request={{ league: 'nfl', replay: gameId }} label="Watch again" variant="default" />
+                  </div>
+                )}
+              </>
             ) : undefined
           }
         />

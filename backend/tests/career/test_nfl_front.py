@@ -189,7 +189,10 @@ def test_practice_squads_wait_for_the_season(office: FrontOffice) -> None:
     assert illegal(office) == []
     squad = [i for i in office.rosters[team] if office.pros[i].slot == "practice"]
     assert 13 <= len(squad) <= 16 and len(office.active(team)) <= 53
-    young = [i for i in sorted(office.free) if office.pros[i].years_pro <= 2]
+    best = office.defs.roster.practice_best
+    assert all(p.overall <= best for p in office.pros.values() if p.slot == "practice")
+    young = [i for i in sorted(office.free)
+             if office.pros[i].years_pro <= 2 and office.pros[i].overall <= best]
     for i in young[: 16 - len(squad)]:
         office.apply(PracticeSquad(team, i))
     assert "full" in str(office.propose(PracticeSquad(team, young[-1])).reason)
